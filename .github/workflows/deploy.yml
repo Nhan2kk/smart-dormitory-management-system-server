@@ -1,0 +1,74 @@
+name: Deploy Backend to Google Compute Engine
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+concurrency:
+  group: sdms-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Production
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to Compute Engine
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.GCP_VM_HOST }}
+          username: ${{ secrets.GCP_VM_USER }}
+          key: ${{ secrets.GCP_VM_SSH_KEY }}
+          script_stop: true
+          command_timeout: 20m
+          script: |
+            set -e
+
+            echo "=== Go to backend directory ==="
+            cd ~/smart-dormitory-management-system-server
+
+            echo "=== Pull latest source ==="
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "=== Validate Docker Compose ==="
+            docker compose config --quiet
+
+            echo "=== Build and deploy ==="
+            docker compose up -d --build --remove-orphans
+
+            echo "=== Waiting for backend ==="
+
+            for i in $(seq 1 30); do
+              if curl --fail --silent \
+                http://localhost:8080/api/sdms/v1/actuator/health \
+                > /tmp/sdms-health.json; then
+
+                cat /tmp/sdms-health.json
+                echo ""
+                echo "Backend is healthy."
+                break
+              fi
+
+              if [ "$i" -eq 30 ]; then
+                echo "Backend health check failed."
+                docker compose ps
+                docker compose logs --tail=200 backend
+                exit 1
+              fi
+
+              echo "Waiting... attempt $i/30"
+              sleep 5
+            done
+
+            echo "=== Container status ==="
+            docker compose ps
+
+            echo "=== Remove unused Docker images ==="
+            docker image prune -f
+
+            echo "=== Deployment completed ==="

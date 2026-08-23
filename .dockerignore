@@ -10,3 +10,4 @@ logs
 *.iml
 README.md
 DEPLOY_EC2.md
+DEPLOY_GCP.md
