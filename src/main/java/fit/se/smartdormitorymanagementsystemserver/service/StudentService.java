@@ -2,10 +2,12 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentStatisticsResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -25,19 +27,66 @@ public class StudentService {
     @Transactional(readOnly = true)
     public PageResponse<StudentResponse> getStudents(
             int page, int size, String keyword, String statusValue, String roomNumber) {
+        return getStudents(page, size, keyword, statusValue, null, null, roomNumber, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<StudentResponse> getStudents(
+            int page,
+            int size,
+            String keyword,
+            String statusValue,
+            String faculty,
+            String course,
+            String roomNumber,
+            String residencyStatus) {
         validatePage(page, size);
         String normalizedKeyword = normalizeKeyword(keyword);
+        String normalizedFaculty = normalizeKeyword(faculty);
+        String normalizedCourse = normalizeKeyword(course);
         String normalizedRoomNumber = normalizeKeyword(roomNumber);
-        StudentStatus status = parseStatus(statusValue);
+        StudentStatus status = resolveStatusFilter(statusValue, residencyStatus);
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         return PageResponse.from(
                 studentRepository
-                        .findAll(buildSpecification(normalizedKeyword, status, normalizedRoomNumber), pageable)
+                        .findAll(
+                                buildSpecification(
+                                        normalizedKeyword,
+                                        normalizedFaculty,
+                                        normalizedCourse,
+                                        status,
+                                        normalizedRoomNumber),
+                                pageable)
                         .map(StudentResponse::from));
     }
 
+    @Transactional(readOnly = true)
+    public StudentStatisticsResponse getStudentStatistics() {
+        List<Student> students = studentRepository.findAll();
+        long totalStudents = students.size();
+        long maleCount = students.stream()
+                .filter(student -> "male".equals(StudentResponse.from(student).gender()))
+                .count();
+        long femaleCount = students.stream()
+                .filter(student -> "female".equals(StudentResponse.from(student).gender()))
+                .count();
+        return new StudentStatisticsResponse(totalStudents, maleCount, femaleCount);
+    }
+
+    @Transactional(readOnly = true)
+    public StudentResponse getStudentById(String id) {
+        Student student = studentRepository
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên"));
+        return StudentResponse.from(student);
+    }
+
     private Specification<Student> buildSpecification(
-            String keyword, StudentStatus status, String roomNumber) {
+            String keyword,
+            String faculty,
+            String course,
+            StudentStatus status,
+            String roomNumber) {
         Specification<Student> specification =
                 (root, query, criteriaBuilder) -> criteriaBuilder.conjunction();
 
@@ -50,6 +99,18 @@ public class StudentService {
                             criteriaBuilder.lower(root.<String>get("fullName")), pattern),
                     criteriaBuilder.like(
                             criteriaBuilder.lower(root.<String>get("email")), pattern)));
+        }
+        if (faculty != null) {
+            specification = specification.and((root, query, criteriaBuilder) ->
+                    criteriaBuilder.equal(
+                            criteriaBuilder.lower(root.<String>get("faculty")),
+                            faculty.toLowerCase(Locale.ROOT)));
+        }
+        if (course != null) {
+            specification = specification.and((root, query, criteriaBuilder) ->
+                    criteriaBuilder.equal(
+                            criteriaBuilder.lower(root.<String>get("course")),
+                            course.toLowerCase(Locale.ROOT)));
         }
         if (status != null) {
             specification = specification.and(
@@ -67,6 +128,22 @@ public class StudentService {
             return null;
         }
         return keyword.trim();
+    }
+
+    private StudentStatus resolveStatusFilter(String statusValue, String residencyStatus) {
+        StudentStatus status = parseStatus(statusValue);
+        if (status != null) {
+            return status;
+        }
+        if (residencyStatus == null || residencyStatus.isBlank() || residencyStatus.equalsIgnoreCase("all")) {
+            return null;
+        }
+        return switch (residencyStatus.trim().toLowerCase(Locale.ROOT)) {
+            case "resident" -> StudentStatus.ACTIVE;
+            case "pending" -> StudentStatus.RESERVED;
+            case "checked_out" -> StudentStatus.INACTIVE;
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái lưu trú không hợp lệ");
+        };
     }
 
     private StudentStatus parseStatus(String status) {

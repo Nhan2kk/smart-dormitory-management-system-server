@@ -1,0 +1,13 @@
+package fit.se.smartdormitorymanagementsystemserver.dto.building;
+
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
+
+public record BuildingRequest(
+        @NotBlank(message = "name không được để trống") String name,
+        String status,
+        @NotNull(message = "baseRoomPrice không được để trống")
+                @DecimalMin(value = "0", message = "baseRoomPrice phải >= 0")
+                BigDecimal baseRoomPrice) {}

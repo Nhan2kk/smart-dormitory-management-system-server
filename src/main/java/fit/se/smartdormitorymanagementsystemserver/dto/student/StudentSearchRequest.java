@@ -10,4 +10,7 @@ public record StudentSearchRequest(
                 int size,
         String keyword,
         String status,
-        String roomNumber) {}
+        String faculty,
+        String course,
+        String roomNumber,
+        String residencyStatus) {}

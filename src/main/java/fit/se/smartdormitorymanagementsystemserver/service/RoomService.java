@@ -1,0 +1,273 @@
+package fit.se.smartdormitorymanagementsystemserver.service;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.room.BedResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.room.BedUpdateRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.Bed;
+import fit.se.smartdormitorymanagementsystemserver.models.Building;
+import fit.se.smartdormitorymanagementsystemserver.models.Floor;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class RoomService {
+    private final RoomRepository roomRepository;
+    private final BuildingRepository buildingRepository;
+    private final FloorRepository floorRepository;
+    private final BedRepository bedRepository;
+    private final StudentRepository studentRepository;
+
+    public RoomService(
+            RoomRepository roomRepository,
+            BuildingRepository buildingRepository,
+            FloorRepository floorRepository,
+            BedRepository bedRepository,
+            StudentRepository studentRepository) {
+        this.roomRepository = roomRepository;
+        this.buildingRepository = buildingRepository;
+        this.floorRepository = floorRepository;
+        this.bedRepository = bedRepository;
+        this.studentRepository = studentRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoomResponse> getRooms(
+            int page, int size, String keyword, String buildingId, String floorId, String statusValue) {
+        validatePage(page, size);
+        String normalizedKeyword = normalize(keyword);
+        String normalizedBuildingId = normalize(buildingId);
+        String normalizedFloorId = normalize(floorId);
+        RoomStatus status = parseStatus(statusValue);
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Specification<Room> specification = buildSpecification(
+                normalizedKeyword, normalizedBuildingId, normalizedFloorId, status);
+        return PageResponse.from(roomRepository.findAll(specification, pageable).map(this::toResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public RoomResponse getRoomById(String id) {
+        return toResponse(findOrThrow(id));
+    }
+
+    @Transactional
+    public RoomResponse createRoom(RoomRequest request) {
+        if (roomRepository.existsByCodeIgnoreCase(request.code().trim())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Mã phòng đã tồn tại");
+        }
+        Room room = new Room();
+        applyRequest(room, request, true);
+        Room saved = roomRepository.save(room);
+        generateBeds(saved, request.capacity());
+        return toResponse(roomRepository.save(saved));
+    }
+
+    @Transactional
+    public RoomResponse updateRoom(String id, RoomRequest request) {
+        Room room = findOrThrow(id);
+        if (roomRepository.existsByCodeIgnoreCaseAndIdNot(request.code().trim(), id)) {
+            throw new ApiException(HttpStatus.CONFLICT, "Mã phòng đã tồn tại");
+        }
+        applyRequest(room, request, false);
+        resizeBeds(room, request.capacity());
+        return toResponse(roomRepository.save(room));
+    }
+
+    @Transactional
+    public void deleteRoom(String id) {
+        Room room = findOrThrow(id);
+        if (bedRepository.countByRoomIdAndStatus(id, BedStatus.OCCUPIED) > 0) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "Không thể xóa phòng đang có sinh viên ở");
+        }
+        roomRepository.delete(room);
+    }
+
+    @Transactional
+    public RoomResponse updateBedStatus(String roomId, String bedId, BedUpdateRequest request) {
+        Room room = findOrThrow(roomId);
+        Bed bed = bedRepository
+                .findById(bedId)
+                .filter(b -> b.getRoom().getId().equals(roomId))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy giường"));
+
+        BedStatus status = parseBedStatus(request.status());
+        if (status == BedStatus.OCCUPIED) {
+            String studentId = request.studentId();
+            if (studentId == null || studentId.isBlank()) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST, "studentId không được để trống khi giường có người ở");
+            }
+            if (studentRepository.findById(studentId).isEmpty()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy sinh viên");
+            }
+            bed.setStudentId(studentId);
+        } else {
+            bed.setStudentId(null);
+        }
+        bed.setStatus(status);
+        bedRepository.save(bed);
+        return toResponse(room);
+    }
+
+    private void applyRequest(Room room, RoomRequest request, boolean isCreate) {
+        Building building = buildingRepository
+                .findById(request.buildingId())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tòa"));
+        Floor floor = floorRepository
+                .findById(request.floorId())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tầng"));
+        if (!floor.getBuilding().getId().equals(building.getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Tầng không thuộc tòa đã chọn");
+        }
+        room.setCode(request.code().trim());
+        room.setBuilding(building);
+        room.setFloor(floor);
+        room.setType(request.type());
+        room.setArea(request.area());
+        room.setCapacity(request.capacity());
+        room.setHasBunkBeds(request.hasBunkBeds());
+        room.setPrice(request.price());
+        room.setNotes(request.notes());
+        RoomStatus status = parseStatus(request.status());
+        if (status != null) {
+            room.setStatus(status);
+        } else if (isCreate) {
+            room.setStatus(RoomStatus.EMPTY);
+        }
+    }
+
+    private void generateBeds(Room room, int capacity) {
+        for (int i = 1; i <= capacity; i++) {
+            Bed bed = new Bed();
+            bed.setCode(String.format("%02d", i));
+            bed.setRoom(room);
+            bed.setStatus(BedStatus.AVAILABLE);
+            room.getBeds().add(bed);
+        }
+    }
+
+    private void resizeBeds(Room room, int newCapacity) {
+        List<Bed> beds = bedRepository.findByRoomIdOrderByCodeAsc(room.getId());
+        int currentCount = beds.size();
+        if (newCapacity == currentCount) {
+            return;
+        }
+        if (newCapacity > currentCount) {
+            for (int i = currentCount + 1; i <= newCapacity; i++) {
+                Bed bed = new Bed();
+                bed.setCode(String.format("%02d", i));
+                bed.setRoom(room);
+                bed.setStatus(BedStatus.AVAILABLE);
+                bedRepository.save(bed);
+            }
+            return;
+        }
+        int toRemove = currentCount - newCapacity;
+        List<Bed> removable = beds.stream()
+                .filter(bed -> bed.getStatus() != BedStatus.OCCUPIED)
+                .sorted(Comparator.comparing(Bed::getCode).reversed())
+                .toList();
+        if (removable.size() < toRemove) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Không thể giảm sức chứa vì còn giường đang có người ở");
+        }
+        bedRepository.deleteAll(removable.subList(0, toRemove));
+    }
+
+    private RoomResponse toResponse(Room room) {
+        List<Bed> beds = bedRepository.findByRoomIdOrderByCodeAsc(room.getId());
+        int occupants = (int) beds.stream().filter(bed -> bed.getStatus() == BedStatus.OCCUPIED).count();
+        List<BedResponse> bedResponses = beds.stream()
+                .map(bed -> BedResponse.from(bed, resolveStudentName(bed.getStudentId())))
+                .toList();
+        return RoomResponse.from(room, occupants, bedResponses);
+    }
+
+    private String resolveStudentName(String studentId) {
+        if (studentId == null) {
+            return null;
+        }
+        return studentRepository.findById(studentId).map(student -> student.getFullName()).orElse(null);
+    }
+
+    private Room findOrThrow(String id) {
+        return roomRepository
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy phòng"));
+    }
+
+    private Specification<Room> buildSpecification(
+            String keyword, String buildingId, String floorId, RoomStatus status) {
+        Specification<Room> specification = (root, query, cb) -> cb.conjunction();
+        if (keyword != null) {
+            String pattern = "%" + keyword.toLowerCase(Locale.ROOT) + "%";
+            specification = specification.and(
+                    (root, query, cb) -> cb.like(cb.lower(root.get("code")), pattern));
+        }
+        if (buildingId != null) {
+            specification = specification.and(
+                    (root, query, cb) -> cb.equal(root.get("building").get("id"), buildingId));
+        }
+        if (floorId != null) {
+            specification = specification.and(
+                    (root, query, cb) -> cb.equal(root.get("floor").get("id"), floorId));
+        }
+        if (status != null) {
+            specification =
+                    specification.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        return specification;
+    }
+
+    private String normalize(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private RoomStatus parseStatus(String status) {
+        if (status == null || status.isBlank() || status.equalsIgnoreCase("all")) {
+            return null;
+        }
+        try {
+            return RoomStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái phòng không hợp lệ");
+        }
+    }
+
+    private BedStatus parseBedStatus(String status) {
+        try {
+            return BedStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái giường không hợp lệ");
+        }
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
+        }
+    }
+}

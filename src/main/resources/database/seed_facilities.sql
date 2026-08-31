@@ -1,0 +1,151 @@
+-- Dữ liệu giả lập cho phân hệ Cơ sở vật chất (Buildings / Floors / Rooms / Beds / Assets).
+-- Toàn bộ câu lệnh đều idempotent (dùng ON CONFLICT hoặc WHERE NOT EXISTS) vì
+-- spring.sql.init.mode=always sẽ chạy lại file này mỗi lần ứng dụng khởi động.
+--
+-- Logic dữ liệu:
+--   * Mã phòng (A101, A102, B201, ...) khớp với cột students.room_number đã seed ở seed.sql,
+--     để dữ liệu giường (bed) và dữ liệu sinh viên nhất quán với nhau.
+--   * Sinh viên có status = RESERVED hoặc INACTIVE (sv003, sv007, sv009) không được gán giường
+--     nào, đúng với nghiệp vụ: RESERVED = chưa nhận phòng, INACTIVE = đã rời ký túc xá.
+--   * Mỗi phòng có nhiều giường theo capacity nhưng chỉ 1 giường có người ở (occupants=1),
+--     phản ánh thực tế ký túc xá luôn còn giường trống để xếp phòng mới.
+
+-- =====================================================================================
+-- 1. BUILDINGS
+-- =====================================================================================
+INSERT INTO buildings (id, name, status, base_room_price, created_at, updated_at)
+SELECT gen_random_uuid(), b.name, b.status, b.base_room_price, NOW(), NOW()
+FROM (VALUES
+    ('Tòa A', 'ACTIVE',   1500000::numeric),
+    ('Tòa B', 'ACTIVE',   1400000::numeric),
+    ('Tòa C', 'ACTIVE',   1600000::numeric),
+    ('Tòa D', 'INACTIVE', 1200000::numeric)
+) AS b(name, status, base_room_price)
+WHERE NOT EXISTS (SELECT 1 FROM buildings existing WHERE existing.name = b.name);
+
+-- =====================================================================================
+-- 2. FLOORS
+-- =====================================================================================
+INSERT INTO floors (id, name, symbol, building_id, status, template, base_room_price, created_at, updated_at)
+SELECT gen_random_uuid(), f.name, f.symbol, bld.id, f.status, f.template, f.base_room_price, NOW(), NOW()
+FROM (VALUES
+    ('Tòa A', 'Tầng 1', 'T1', 'ACTIVE', 'layout-1', NULL::numeric),
+    ('Tòa A', 'Tầng 2', 'T2', 'ACTIVE', 'layout-1', NULL::numeric),
+    ('Tòa A', 'Tầng 3', 'T3', 'EMPTY',  'layout-1', NULL::numeric),
+    ('Tòa B', 'Tầng 1', 'T1', 'ACTIVE', 'layout-1', NULL::numeric),
+    ('Tòa B', 'Tầng 2', 'T2', 'ACTIVE', 'layout-1', NULL::numeric),
+    ('Tòa C', 'Tầng 1', 'T1', 'ACTIVE', 'layout-1', NULL::numeric),
+    ('Tòa C', 'Tầng 3', 'T3', 'ACTIVE', 'layout-1', NULL::numeric)
+) AS f(building_name, name, symbol, status, template, base_room_price)
+JOIN buildings bld ON bld.name = f.building_name
+WHERE NOT EXISTS (
+    SELECT 1 FROM floors existing
+    WHERE existing.building_id = bld.id AND existing.symbol = f.symbol
+);
+
+-- =====================================================================================
+-- 3. ROOMS
+-- =====================================================================================
+INSERT INTO rooms (id, code, building_id, floor_id, type, area, capacity, has_bunk_beds, status, price, notes, created_at, updated_at)
+SELECT gen_random_uuid(), rd.code, bld.id, fl.id, rd.type, rd.area, rd.capacity, rd.has_bunk_beds, rd.status, rd.price, rd.notes, NOW(), NOW()
+FROM (VALUES
+    ('A101', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
+    ('A102', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
+    ('A103', 'Tòa A', 'T1', 'Phòng 2 người', 12::numeric, 2, FALSE, 'ACTIVE',      1900000::numeric, NULL),
+    ('A201', 'Tòa A', 'T2', 'Phòng 4 người', 18::numeric, 4, TRUE,  'EMPTY',       1600000::numeric, NULL),
+    ('A202', 'Tòa A', 'T2', 'Phòng 4 người', 18::numeric, 4, TRUE,  'MAINTENANCE', 1600000::numeric, 'Đang sửa hệ thống điện, tạm ngưng nhận sinh viên'),
+    ('B101', 'Tòa B', 'T1', 'Phòng 4 người', 16::numeric, 4, TRUE,  'EMPTY',       1500000::numeric, NULL),
+    ('B102', 'Tòa B', 'T1', 'Phòng 4 người', 16::numeric, 4, TRUE,  'EMPTY',       1500000::numeric, NULL),
+    ('B201', 'Tòa B', 'T2', 'Phòng 4 người', 16::numeric, 4, TRUE,  'ACTIVE',      1500000::numeric, NULL),
+    ('B202', 'Tòa B', 'T2', 'Phòng 6 người', 22::numeric, 6, TRUE,  'ACTIVE',      1300000::numeric, NULL),
+    ('C101', 'Tòa C', 'T1', 'Phòng 2 người', 14::numeric, 2, FALSE, 'EMPTY',       2000000::numeric, NULL),
+    ('C301', 'Tòa C', 'T3', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1700000::numeric, NULL),
+    ('C302', 'Tòa C', 'T3', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1700000::numeric, NULL)
+) AS rd(code, building_name, floor_symbol, type, area, capacity, has_bunk_beds, status, price, notes)
+JOIN buildings bld ON bld.name = rd.building_name
+JOIN floors fl ON fl.building_id = bld.id AND fl.symbol = rd.floor_symbol
+ON CONFLICT (code) DO NOTHING;
+
+-- =====================================================================================
+-- 4. BEDS (sinh tự động theo capacity của từng phòng, giường 01 gán cho sinh viên đang ở
+--    đúng theo students.room_number đã seed sẵn; các phòng maintenance thì toàn bộ giường
+--    ở trạng thái maintenance)
+-- =====================================================================================
+INSERT INTO beds (id, code, room_id, status, student_id, created_at, updated_at)
+SELECT
+    gen_random_uuid(),
+    LPAD(gs::text, 2, '0'),
+    r.id,
+    CASE
+        WHEN gs = 1 AND rd.occupant_username IS NOT NULL THEN 'OCCUPIED'
+        WHEN rd.default_bed_status IS NOT NULL THEN rd.default_bed_status
+        ELSE 'AVAILABLE'
+    END,
+    CASE WHEN gs = 1 THEN occ.id ELSE NULL END,
+    NOW(),
+    NOW()
+FROM (VALUES
+    ('A101', 4, 'sv001', NULL),
+    ('A102', 4, 'sv002', NULL),
+    ('A103', 2, 'sv005', NULL),
+    ('A201', 4, NULL,    NULL),
+    ('A202', 4, NULL,    'MAINTENANCE'),
+    ('B101', 4, NULL,    NULL),
+    ('B102', 4, NULL,    NULL),
+    ('B201', 4, 'sv004', NULL),
+    ('B202', 6, 'sv006', NULL),
+    ('C101', 2, NULL,    NULL),
+    ('C301', 4, 'sv008', NULL),
+    ('C302', 4, 'sv010', NULL)
+) AS rd(room_code, capacity, occupant_username, default_bed_status)
+JOIN rooms r ON r.code = rd.room_code
+CROSS JOIN LATERAL generate_series(1, rd.capacity) AS gs
+LEFT JOIN users occ ON occ.username = rd.occupant_username
+WHERE NOT EXISTS (
+    SELECT 1 FROM beds existing
+    WHERE existing.room_id = r.id AND existing.code = LPAD(gs::text, 2, '0')
+);
+
+-- =====================================================================================
+-- 5. ASSETS
+-- =====================================================================================
+INSERT INTO assets (id, code, name, type, building_id, floor_id, room_id, condition, status, in_use_date, notes, created_by, created_at, updated_by, updated_at)
+SELECT gen_random_uuid(), ad.code, ad.name, ad.type, bld.id, fl.id, rm.id, ad.condition, ad.status, ad.in_use_date, ad.notes, ad.created_by, NOW(), ad.created_by, NOW()
+FROM (VALUES
+    ('TS-A-GEN',      'Máy phát điện dự phòng',        'GENERATOR',         'Tòa A', NULL, NULL,   'GOOD',        'ACTIVE',   '2023-01-10'::date, 'Bảo trì định kỳ 6 tháng/lần', 'admin'),
+    ('TS-A-PUMP',     'Máy bơm nước Tòa A',             'WATER_PUMP',        'Tòa A', NULL, NULL,   'GOOD',        'ACTIVE',   '2023-01-10'::date, NULL, 'admin'),
+    ('TS-A-T1-EXT',   'Bình chữa cháy Tầng 1 - Tòa A',  'FIRE_EXTINGUISHER', 'Tòa A', 'T1', NULL,   'GOOD',        'ACTIVE',   '2023-02-01'::date, NULL, 'admin'),
+    ('TS-A-T2-EXT',   'Bình chữa cháy Tầng 2 - Tòa A',  'FIRE_EXTINGUISHER', 'Tòa A', 'T2', NULL,   'GOOD',        'ACTIVE',   '2023-02-01'::date, NULL, 'admin'),
+    ('TS-A101-AC',    'Điều hòa Panasonic 1.5HP',       'AC',                'Tòa A', 'T1', 'A101', 'GOOD',        'ACTIVE',   '2023-03-01'::date, NULL, 'employee01'),
+    ('TS-A101-FAN',   'Quạt trần',                      'FAN',               'Tòa A', 'T1', 'A101', 'GOOD',        'ACTIVE',   '2023-03-01'::date, NULL, 'employee01'),
+    ('TS-A101-WARD',  'Tủ quần áo 4 ngăn',              'WARDROBE',          'Tòa A', 'T1', 'A101', 'GOOD',        'ACTIVE',   '2023-03-01'::date, NULL, 'employee01'),
+    ('TS-A102-AC',    'Điều hòa Casper 1.5HP',          'AC',                'Tòa A', 'T1', 'A102', 'DAMAGED',     'ACTIVE',   '2023-03-01'::date, 'Không lên nguồn, cần kiểm tra', 'employee01'),
+    ('TS-A102-TABLE', 'Bàn học gấp',                    'TABLE',             'Tòa A', 'T1', 'A102', 'GOOD',        'ACTIVE',   '2023-03-01'::date, NULL, 'employee01'),
+    ('TS-A103-AC',    'Điều hòa LG 1HP',                'AC',                'Tòa A', 'T1', 'A103', 'MAINTENANCE', 'ACTIVE',   '2022-11-15'::date, 'Đang bảo trì vệ sinh dàn lạnh', 'employee01'),
+    ('TS-A202-AC',    'Điều hòa cũ (chờ thanh lý)',     'AC',                'Tòa A', 'T2', 'A202', 'DAMAGED',     'INACTIVE', '2019-05-01'::date, 'Đã tháo, chờ thanh lý', 'employee01'),
+    ('TS-B201-AC',    'Điều hòa Daikin 1.5HP',          'AC',                'Tòa B', 'T2', 'B201', 'GOOD',        'ACTIVE',   '2023-04-10'::date, NULL, 'employee01'),
+    ('TS-B202-AC',    'Điều hòa Daikin 2HP',            'AC',                'Tòa B', 'T2', 'B202', 'GOOD',        'ACTIVE',   '2023-04-10'::date, NULL, 'employee01'),
+    ('TS-B202-LADDER','Thang giường tầng',              'OTHER',             'Tòa B', 'T2', 'B202', 'GOOD',        'ACTIVE',   '2023-04-10'::date, NULL, 'employee01'),
+    ('TS-C301-AC',    'Điều hòa Toshiba 1.5HP',         'AC',                'Tòa C', 'T3', 'C301', 'GOOD',        'ACTIVE',   '2023-05-20'::date, NULL, 'employee01'),
+    ('TS-C302-AC',    'Điều hòa Toshiba 1.5HP',         'AC',                'Tòa C', 'T3', 'C302', 'GOOD',        'ACTIVE',   '2023-05-20'::date, NULL, 'employee01')
+) AS ad(code, name, type, building_name, floor_symbol, room_code, condition, status, in_use_date, notes, created_by)
+JOIN buildings bld ON bld.name = ad.building_name
+LEFT JOIN floors fl ON fl.building_id = bld.id AND fl.symbol = ad.floor_symbol
+LEFT JOIN rooms rm ON rm.code = ad.room_code
+ON CONFLICT (code) DO NOTHING;
+
+-- =====================================================================================
+-- 6. ASSET MAINTENANCE RECORDS
+-- =====================================================================================
+INSERT INTO asset_maintenance_records (id, asset_id, maintenance_date, description, cost, performed_by, created_at)
+SELECT gen_random_uuid(), a.id, md.maintenance_date, md.description, md.cost, md.performed_by, NOW()
+FROM (VALUES
+    ('TS-A103-AC', '2026-06-15'::date, 'Vệ sinh dàn lạnh, bơm gas',                                  150000::numeric, 'Nguyễn Văn Bảo (kỹ thuật)'),
+    ('TS-A102-AC', '2026-08-20'::date, 'Ghi nhận sự cố không lên nguồn, chờ linh kiện thay thế',      NULL::numeric,   'Nguyễn Văn Bảo (kỹ thuật)'),
+    ('TS-A202-AC', '2025-12-01'::date, 'Kiểm tra tổng thể trước khi thanh lý',                        0::numeric,      'Trần Thị Thanh Mai')
+) AS md(asset_code, maintenance_date, description, cost, performed_by)
+JOIN assets a ON a.code = md.asset_code
+WHERE NOT EXISTS (
+    SELECT 1 FROM asset_maintenance_records existing
+    WHERE existing.asset_id = a.id AND existing.description = md.description
+);

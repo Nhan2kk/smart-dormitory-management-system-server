@@ -1,0 +1,155 @@
+package fit.se.smartdormitorymanagementsystemserver.service;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.Building;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class BuildingService {
+    private final BuildingRepository buildingRepository;
+    private final FloorRepository floorRepository;
+    private final RoomRepository roomRepository;
+    private final BedRepository bedRepository;
+
+    public BuildingService(
+            BuildingRepository buildingRepository,
+            FloorRepository floorRepository,
+            RoomRepository roomRepository,
+            BedRepository bedRepository) {
+        this.buildingRepository = buildingRepository;
+        this.floorRepository = floorRepository;
+        this.roomRepository = roomRepository;
+        this.bedRepository = bedRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<BuildingResponse> getBuildings(int page, int size, String keyword, String statusValue) {
+        validatePage(page, size);
+        String normalizedKeyword = normalize(keyword);
+        BuildingStatus status = parseStatus(statusValue);
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Specification<Building> specification = buildSpecification(normalizedKeyword, status);
+        return PageResponse.from(buildingRepository.findAll(specification, pageable).map(this::toResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public BuildingResponse getBuildingById(String id) {
+        return toResponse(findOrThrow(id));
+    }
+
+    @Transactional
+    public BuildingResponse createBuilding(BuildingRequest request) {
+        Building building = new Building();
+        applyRequest(building, request);
+        return toResponse(buildingRepository.save(building));
+    }
+
+    @Transactional
+    public BuildingResponse updateBuilding(String id, BuildingRequest request) {
+        Building building = findOrThrow(id);
+        applyRequest(building, request);
+        return toResponse(buildingRepository.save(building));
+    }
+
+    @Transactional
+    public void deleteBuilding(String id) {
+        Building building = findOrThrow(id);
+        if (floorRepository.countByBuildingId(id) > 0 || roomRepository.countByBuildingId(id) > 0) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Không thể xóa tòa đang có tầng hoặc phòng, hãy vô hiệu hóa thay thế");
+        }
+        buildingRepository.delete(building);
+    }
+
+    private void applyRequest(Building building, BuildingRequest request) {
+        building.setName(request.name().trim());
+        building.setBaseRoomPrice(request.baseRoomPrice());
+        BuildingStatus status = parseStatus(request.status());
+        if (status != null) {
+            building.setStatus(status);
+        } else if (building.getStatus() == null) {
+            building.setStatus(BuildingStatus.ACTIVE);
+        }
+    }
+
+    private BuildingResponse toResponse(Building building) {
+        int floors = (int) floorRepository.countByBuildingId(building.getId());
+        int rooms = (int) roomRepository.countByBuildingId(building.getId());
+        int occupiedRooms = occupiedRoomsCount(building.getId());
+        return BuildingResponse.from(building, floors, rooms, occupiedRooms);
+    }
+
+    private int occupiedRoomsCount(String buildingId) {
+        List<Room> rooms = roomRepository.findByBuildingId(buildingId);
+        int occupied = 0;
+        for (Room room : rooms) {
+            if (bedRepository.countByRoomIdAndStatus(room.getId(), BedStatus.OCCUPIED) > 0) {
+                occupied++;
+            }
+        }
+        return occupied;
+    }
+
+    private Building findOrThrow(String id) {
+        return buildingRepository
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tòa"));
+    }
+
+    private Specification<Building> buildSpecification(String keyword, BuildingStatus status) {
+        Specification<Building> specification = (root, query, cb) -> cb.conjunction();
+        if (keyword != null) {
+            String pattern = "%" + keyword.toLowerCase(Locale.ROOT) + "%";
+            specification = specification.and(
+                    (root, query, cb) -> cb.like(cb.lower(root.get("name")), pattern));
+        }
+        if (status != null) {
+            specification =
+                    specification.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        return specification;
+    }
+
+    private String normalize(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private BuildingStatus parseStatus(String status) {
+        if (status == null || status.isBlank() || status.equalsIgnoreCase("all")) {
+            return null;
+        }
+        try {
+            return BuildingStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái tòa không hợp lệ");
+        }
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
+        }
+    }
+}
