@@ -5,7 +5,7 @@
 -- Logic dữ liệu:
 --   * Mã phòng (A101, A102, B201, ...) khớp với cột students.room_number đã seed ở seed.sql,
 --     để dữ liệu giường (bed) và dữ liệu sinh viên nhất quán với nhau.
---   * Sinh viên có status = RESERVED hoặc INACTIVE (sv003, sv007, sv009) không được gán giường
+--   * Sinh viên có status = RESERVED hoặc INACTIVE (20260003, 20260007, 20260009) không được gán giường
 --     nào, đúng với nghiệp vụ: RESERVED = chưa nhận phòng, INACTIVE = đã rời ký túc xá.
 --   * Mỗi phòng có nhiều giường theo capacity nhưng chỉ 1 giường có người ở (occupants=1),
 --     phản ánh thực tế ký túc xá luôn còn giường trống để xếp phòng mới.
@@ -85,18 +85,18 @@ SELECT
     NOW(),
     NOW()
 FROM (VALUES
-    ('A101', 4, 'sv001', NULL),
-    ('A102', 4, 'sv002', NULL),
-    ('A103', 2, 'sv005', NULL),
+    ('A101', 4, '22721461', NULL),
+    ('A102', 4, '22715701', NULL),
+    ('A103', 2, '20260005', NULL),
     ('A201', 4, NULL,    NULL),
     ('A202', 4, NULL,    'MAINTENANCE'),
     ('B101', 4, NULL,    NULL),
     ('B102', 4, NULL,    NULL),
-    ('B201', 4, 'sv004', NULL),
-    ('B202', 6, 'sv006', NULL),
+    ('B201', 4, '20260004', NULL),
+    ('B202', 6, '20260006', NULL),
     ('C101', 2, NULL,    NULL),
-    ('C301', 4, 'sv008', NULL),
-    ('C302', 4, 'sv010', NULL)
+    ('C301', 4, '20260008', NULL),
+    ('C302', 4, '20260010', NULL)
 ) AS rd(room_code, capacity, occupant_username, default_bed_status)
 JOIN rooms r ON r.code = rd.room_code
 CROSS JOIN LATERAL generate_series(1, rd.capacity) AS gs

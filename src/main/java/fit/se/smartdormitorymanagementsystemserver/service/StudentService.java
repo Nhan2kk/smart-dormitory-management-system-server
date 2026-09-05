@@ -7,6 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.StudentEmergencyContactRepository;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.data.domain.PageRequest;
@@ -19,9 +20,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StudentService {
     private final StudentRepository studentRepository;
+    private final StudentEmergencyContactRepository emergencyContactRepository;
 
-    public StudentService(StudentRepository studentRepository) {
+    public StudentService(
+            StudentRepository studentRepository,
+            StudentEmergencyContactRepository emergencyContactRepository) {
         this.studentRepository = studentRepository;
+        this.emergencyContactRepository = emergencyContactRepository;
     }
 
     @Transactional(readOnly = true)
@@ -78,7 +83,23 @@ public class StudentService {
         Student student = studentRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên"));
-        return StudentResponse.from(student);
+        return toDetailResponse(student);
+    }
+
+    @Transactional(readOnly = true)
+    public StudentResponse getCurrentStudent(String username) {
+        Student student = studentRepository
+                .findByUsername(username)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "Tài khoản hiện tại không có hồ sơ sinh viên"));
+        return toDetailResponse(student);
+    }
+
+    private StudentResponse toDetailResponse(Student student) {
+        return StudentResponse.from(
+                student,
+                emergencyContactRepository.findAllByStudentIdOrderByCreatedAtAsc(student.getId()));
     }
 
     private Specification<Student> buildSpecification(

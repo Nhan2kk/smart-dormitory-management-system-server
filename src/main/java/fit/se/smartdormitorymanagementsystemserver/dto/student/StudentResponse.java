@@ -2,8 +2,10 @@ package fit.se.smartdormitorymanagementsystemserver.dto.student;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.models.StudentEmergencyContact;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public record StudentResponse(
         String id,
@@ -17,16 +19,51 @@ public record StudentResponse(
         String address,
         String faculty,
         String course,
-        String emergencyContact,
+        String educationSystem,
+        LocalDate enrollmentDate,
+        String educationLevel,
+        String campus,
+        String className,
+        String major,
+        String specialization,
+        String university,
+        String coursePeriod,
+        String currentAcademicYear,
+        String placeOfBirth,
+        String nationality,
+        String ethnicity,
+        String religion,
+        String studentType,
+        String policyCategory,
+        String region,
+        String documentType,
+        LocalDate documentIssueDate,
+        String documentIssuedBy,
+        LocalDate documentExpiryDate,
+        String contactAddress,
+        String accountHolder,
+        String accountNumber,
+        String bankName,
+        String bankBranch,
+        String building,
+        Integer floor,
         String roomNumber,
+        String bedNumber,
         String residencyStatus,
         LocalDate startDate,
         LocalDate endDate,
         String notes,
         String status,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt,
+        List<StudentEmergencyContactResponse> emergencyContacts) {
 
     public static StudentResponse from(Student student) {
+        return from(student, List.of());
+    }
+
+    public static StudentResponse from(
+            Student student, List<StudentEmergencyContact> emergencyContacts) {
         return new StudentResponse(
                 student.getId(),
                 student.getStudentCode(),
@@ -39,14 +76,46 @@ public record StudentResponse(
                 student.getAddress(),
                 student.getFaculty(),
                 student.getCourse(),
-                student.getEmergencyContact(),
+                student.getEducationSystem(),
+                student.getEnrollmentDate(),
+                student.getEducationLevel(),
+                student.getCampus(),
+                student.getClassName(),
+                student.getMajor(),
+                student.getSpecialization(),
+                student.getUniversity(),
+                student.getCoursePeriod(),
+                student.getCurrentAcademicYear(),
+                student.getPlaceOfBirth(),
+                student.getNationality(),
+                student.getEthnicity(),
+                student.getReligion(),
+                student.getStudentType(),
+                student.getPolicyCategory(),
+                student.getRegion(),
+                student.getDocumentType(),
+                student.getDocumentIssueDate(),
+                student.getDocumentIssuedBy(),
+                student.getDocumentExpiryDate(),
+                student.getContactAddress(),
+                student.getAccountHolder(),
+                student.getAccountNumber(),
+                student.getBankName(),
+                student.getBankBranch(),
+                student.getBuilding(),
+                student.getFloor(),
                 student.getRoomNumber(),
+                student.getBedNumber(),
                 resolveResidencyStatus(student),
                 student.getStartDate(),
                 student.getEndDate(),
                 student.getNotes(),
                 student.getStatus().name().toLowerCase(),
-                student.getCreatedAt());
+                student.getCreatedAt(),
+                student.getUpdatedAt(),
+                emergencyContacts.stream()
+                        .map(StudentEmergencyContactResponse::from)
+                        .toList());
     }
 
     private static String normalizeGender(String gender) {
