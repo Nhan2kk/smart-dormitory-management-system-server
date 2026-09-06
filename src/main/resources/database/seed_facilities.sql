@@ -43,6 +43,20 @@ WHERE NOT EXISTS (
     WHERE existing.building_id = bld.id AND existing.symbol = f.symbol
 );
 
+-- Regulation categories are business metadata in PostgreSQL. Document binaries are
+-- stored in Cloudinary and searchable chunks/vectors are stored by the AI service in MongoDB.
+INSERT INTO regulation_categories (id, name, display_order, created_at, updated_at) VALUES
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40001', 'Nội quy chung', 10, NOW(), NOW()),
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40002', 'An ninh - An toàn', 20, NOW(), NOW()),
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40003', 'Điện nước - Thiết bị', 30, NOW(), NOW()),
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40004', 'Vệ sinh - Môi trường', 40, NOW(), NOW()),
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40005', 'Khách ra vào', 50, NOW(), NOW()),
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40006', 'Xử lý vi phạm', 60, NOW(), NOW()),
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40007', 'Học tập & Sinh hoạt', 70, NOW(), NOW()),
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40008', 'Dịch vụ - Tiện ích', 80, NOW(), NOW()),
+    ('3d5e8761-0a22-4ad0-bdde-1be94df40009', 'Khác', 90, NOW(), NOW())
+ON CONFLICT (name) DO NOTHING;
+
 -- =====================================================================================
 -- 3. ROOMS
 -- =====================================================================================

@@ -1,0 +1,88 @@
+package fit.se.smartdormitorymanagementsystemserver.controller;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationCategoryRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationCategoryResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationDocumentResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationUpdateRequest;
+import fit.se.smartdormitorymanagementsystemserver.enums.RegulationStatus;
+import fit.se.smartdormitorymanagementsystemserver.service.RegulationService;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+@RestController
+@RequestMapping("/regulations")
+public class RegulationController {
+    private final RegulationService service;
+
+    public RegulationController(RegulationService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public PageResponse<RegulationDocumentResponse> list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String categoryId,
+            @RequestParam(required = false) RegulationStatus status) {
+        return service.list(page, size, keyword, categoryId, status);
+    }
+
+    @GetMapping("/{id}")
+    public RegulationDocumentResponse get(@PathVariable String id) {
+        return service.get(id);
+    }
+
+    @PostMapping(consumes = "multipart/form-data")
+    public ResponseEntity<RegulationDocumentResponse> upload(
+            @RequestPart MultipartFile file,
+            @RequestPart String title,
+            @RequestPart String categoryId,
+            @RequestPart(required = false) String published) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(service.upload(file, title, categoryId, published == null || Boolean.parseBoolean(published)));
+    }
+
+    @PatchMapping("/{id}")
+    public RegulationDocumentResponse update(
+            @PathVariable String id, @Valid @RequestBody RegulationUpdateRequest request) {
+        return service.update(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable String id) {
+        service.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/categories")
+    public List<RegulationCategoryResponse> categories() {
+        return service.categories();
+    }
+
+    @PostMapping("/categories")
+    public ResponseEntity<RegulationCategoryResponse> createCategory(
+            @Valid @RequestBody RegulationCategoryRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createCategory(request));
+    }
+
+    @DeleteMapping("/categories/{id}")
+    public ResponseEntity<Void> deleteCategory(@PathVariable String id) {
+        service.deleteCategory(id);
+        return ResponseEntity.noContent().build();
+    }
+}

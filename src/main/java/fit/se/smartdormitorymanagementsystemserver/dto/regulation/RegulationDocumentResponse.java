@@ -1,0 +1,32 @@
+package fit.se.smartdormitorymanagementsystemserver.dto.regulation;
+
+import fit.se.smartdormitorymanagementsystemserver.enums.RegulationStatus;
+import fit.se.smartdormitorymanagementsystemserver.models.RegulationDocument;
+import java.time.OffsetDateTime;
+
+public record RegulationDocumentResponse(
+        String id,
+        String title,
+        String categoryId,
+        String categoryName,
+        String originalFilename,
+        String contentType,
+        long sizeBytes,
+        String checksum,
+        String fileUrl,
+        String aiDocumentId,
+        int aiVersion,
+        int chunkCount,
+        RegulationStatus status,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt) {
+    public static RegulationDocumentResponse from(RegulationDocument document) {
+        return new RegulationDocumentResponse(
+                document.getId(), document.getTitle(), document.getCategory().getId(),
+                document.getCategory().getName(), document.getOriginalFilename(),
+                document.getContentType(), document.getSizeBytes(), document.getChecksum(),
+                document.getCloudinaryUrl(), document.getAiDocumentId(), document.getAiVersion(),
+                document.getChunkCount(), document.getStatus(),
+                document.getCreatedAt(), document.getUpdatedAt());
+    }
+}
