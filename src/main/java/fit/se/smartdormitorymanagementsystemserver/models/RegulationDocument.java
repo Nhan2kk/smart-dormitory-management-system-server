@@ -59,6 +59,9 @@ public class RegulationDocument {
     @Column(name = "chunk_count", nullable = false)
     private int chunkCount;
 
+    @Column(name = "ai_error", length = 1000)
+    private String aiError;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private RegulationStatus status;

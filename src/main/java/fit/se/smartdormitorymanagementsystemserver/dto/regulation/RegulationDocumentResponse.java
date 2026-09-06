@@ -17,6 +17,7 @@ public record RegulationDocumentResponse(
         String aiDocumentId,
         int aiVersion,
         int chunkCount,
+        String aiError,
         RegulationStatus status,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {
@@ -26,7 +27,7 @@ public record RegulationDocumentResponse(
                 document.getCategory().getName(), document.getOriginalFilename(),
                 document.getContentType(), document.getSizeBytes(), document.getChecksum(),
                 document.getCloudinaryUrl(), document.getAiDocumentId(), document.getAiVersion(),
-                document.getChunkCount(), document.getStatus(),
+                document.getChunkCount(), document.getAiError(), document.getStatus(),
                 document.getCreatedAt(), document.getUpdatedAt());
     }
 }

@@ -82,40 +82,51 @@ public class RegulationService {
         validateFile(file);
         RegulationCategory category = findCategory(categoryId);
         String id = UUID.randomUUID().toString();
-        String publicId = null;
+        byte[] content;
         try {
-            byte[] content = file.getBytes();
-            String filename = file.getOriginalFilename() == null ? "document" : file.getOriginalFilename();
-            String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType();
-            var stored = storage.upload(content, id);
-            publicId = stored.publicId();
+            content = file.getBytes();
+        } catch (IOException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Không đọc được tệp tải lên");
+        }
+
+        String filename = file.getOriginalFilename() == null ? "document" : file.getOriginalFilename();
+        String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType();
+        var stored = storage.upload(content, id);
+
+        RegulationDocument document = new RegulationDocument();
+        document.setId(id);
+        document.setTitle(title.trim());
+        document.setCategory(category);
+        document.setOriginalFilename(filename);
+        document.setContentType(contentType);
+        document.setSizeBytes(content.length);
+        document.setChecksum(sha256(content));
+        document.setCloudinaryPublicId(stored.publicId());
+        document.setCloudinaryUrl(stored.secureUrl());
+        document.setAiDocumentId(id);
+        document.setStatus(RegulationStatus.PROCESSING);
+        document.setCreatedBy(currentUsername());
+        try {
+            document = documentRepository.saveAndFlush(document);
+        } catch (RuntimeException exception) {
+            storage.deleteQuietly(stored.publicId());
+            throw exception;
+        }
+
+        try {
             var indexed = aiClient.index(content, filename, contentType, id, currentUsername());
             if (!published) aiClient.setActive(indexed.id(), false);
-
-            RegulationDocument document = new RegulationDocument();
-            document.setId(id);
-            document.setTitle(title.trim());
-            document.setCategory(category);
-            document.setOriginalFilename(filename);
-            document.setContentType(contentType);
-            document.setSizeBytes(content.length);
-            document.setChecksum(sha256(content));
-            document.setCloudinaryPublicId(stored.publicId());
-            document.setCloudinaryUrl(stored.secureUrl());
             document.setAiDocumentId(indexed.id());
             document.setAiVersion(indexed.version());
             document.setChunkCount(indexed.chunkCount());
+            document.setAiError(null);
             document.setStatus(published ? RegulationStatus.PUBLISHED : RegulationStatus.HIDDEN);
-            document.setCreatedBy(currentUsername());
             return RegulationDocumentResponse.from(documentRepository.save(document));
-        } catch (IOException exception) {
-            if (publicId != null) storage.deleteQuietly(publicId);
-            aiClient.deleteQuietly(id);
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Không đọc được tệp tải lên");
         } catch (RuntimeException exception) {
-            if (publicId != null) storage.deleteQuietly(publicId);
             aiClient.deleteQuietly(id);
-            throw exception;
+            document.setStatus(RegulationStatus.FAILED);
+            document.setAiError(limitError(exception.getMessage()));
+            return RegulationDocumentResponse.from(documentRepository.save(document));
         }
     }
 
@@ -195,6 +206,13 @@ public class RegulationService {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException(exception);
         }
+    }
+
+    private String limitError(String message) {
+        String value = message == null || message.isBlank()
+                ? "Dịch vụ AI không thể lập chỉ mục tài liệu"
+                : message.trim();
+        return value.length() <= 1000 ? value : value.substring(0, 1000);
     }
 
     private String currentUsername() {
