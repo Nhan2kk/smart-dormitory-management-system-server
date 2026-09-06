@@ -121,12 +121,14 @@ public class RegulationService {
             document.setChunkCount(indexed.chunkCount());
             document.setAiError(null);
             document.setStatus(published ? RegulationStatus.PUBLISHED : RegulationStatus.HIDDEN);
-            return RegulationDocumentResponse.from(documentRepository.save(document));
+            documentRepository.save(document);
+            return get(id);
         } catch (RuntimeException exception) {
             aiClient.deleteQuietly(id);
             document.setStatus(RegulationStatus.FAILED);
             document.setAiError(limitError(exception.getMessage()));
-            return RegulationDocumentResponse.from(documentRepository.save(document));
+            documentRepository.save(document);
+            return get(id);
         }
     }
 
@@ -181,7 +183,7 @@ public class RegulationService {
     }
 
     private RegulationDocument findDocument(String id) {
-        return documentRepository.findById(id)
+        return documentRepository.findOneById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy quy định"));
     }
 
