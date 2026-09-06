@@ -1,24 +1,25 @@
-name: Deploy Backend to Google Compute Engine
+name: Deploy Backend
 
 on:
   push:
-    branches:
-      - main
-
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: sdms-production-deploy
+  group: backend-production
   cancel-in-progress: false
 
 jobs:
   deploy:
-    name: Deploy Production
+    name: Trien khai Backend
     runs-on: ubuntu-latest
-
+    timeout-minutes: 25
     steps:
-      - name: Deploy to Compute Engine
-        uses: appleboy/ssh-action@v1
+      - name: Trien khai len Google Compute Engine
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.GCP_VM_HOST }}
           username: ${{ secrets.GCP_VM_USER }}
@@ -26,49 +27,49 @@ jobs:
           script_stop: true
           command_timeout: 20m
           script: |
-            set -e
+            set -eu
+            exec 9>/tmp/sdms-deploy.lock
+            flock -w 900 9 || { echo "Khong the lay khoa trien khai."; exit 1; }
 
-            echo "=== Go to backend directory ==="
-            cd ~/smart-dormitory-management-system-server
+            BACKEND_DIR=/opt/sdms/smart-dormitory-management-system-server
+            STACK_DIR=/opt/sdms/smart-dormitory-management-system-iot
+            COMPOSE_FILE=deploy/compose.stack.yml
 
-            echo "=== Pull latest source ==="
-            git fetch origin main
-            git reset --hard origin/main
+            cd "$BACKEND_DIR"
+            git pull --ff-only origin main
 
-            echo "=== Validate Docker Compose ==="
-            docker compose config --quiet
+            cd "$STACK_DIR"
+            if sudo docker image inspect sdms-backend:latest >/dev/null 2>&1; then
+              sudo docker tag sdms-backend:latest sdms-backend:rollback
+            fi
 
-            echo "=== Build and deploy ==="
-            docker compose up -d --build --remove-orphans
+            sudo docker compose -f "$COMPOSE_FILE" config --quiet
+            sudo docker compose -f "$COMPOSE_FILE" build backend
 
-            echo "=== Waiting for backend ==="
+            # Container cu duoc giu lai trong lan chuyen doi dau tien de rollback.
+            sudo docker stop sdms-backend >/dev/null 2>&1 || true
+            sudo docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate backend
 
-            for i in $(seq 1 30); do
+            for attempt in $(seq 1 30); do
               if curl --fail --silent \
-                http://localhost:8080/api/sdms/v1/actuator/health \
-                > /tmp/sdms-health.json; then
-
-                cat /tmp/sdms-health.json
-                echo ""
-                echo "Backend is healthy."
-                break
+                http://127.0.0.1:8080/api/sdms/v1/actuator/health >/tmp/sdms-backend-health.json; then
+                cat /tmp/sdms-backend-health.json
+                echo "Backend da san sang."
+                sudo docker image prune -f
+                exit 0
               fi
-
-              if [ "$i" -eq 30 ]; then
-                echo "Backend health check failed."
-                docker compose ps
-                docker compose logs --tail=200 backend
-                exit 1
-              fi
-
-              echo "Waiting... attempt $i/30"
               sleep 5
             done
 
-            echo "=== Container status ==="
-            docker compose ps
-
-            echo "=== Remove unused Docker images ==="
-            docker image prune -f
-
-            echo "=== Deployment completed ==="
+            echo "Backend khong san sang sau khi trien khai."
+            sudo docker compose -f "$COMPOSE_FILE" logs --tail=200 backend
+            sudo docker compose -f "$COMPOSE_FILE" stop backend
+            if sudo docker image inspect sdms-backend:rollback >/dev/null 2>&1; then
+              sudo docker tag sdms-backend:rollback sdms-backend:latest
+              sudo docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate backend
+              echo "Da rollback Backend ve image truoc."
+            elif sudo docker container inspect sdms-backend >/dev/null 2>&1; then
+              sudo docker start sdms-backend
+              echo "Da khoi dong lai container Backend cu."
+            fi
+            exit 1
