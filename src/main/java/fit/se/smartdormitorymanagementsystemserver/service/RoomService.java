@@ -182,13 +182,13 @@ public class RoomService {
         }
         int toRemove = currentCount - newCapacity;
         List<Bed> removable = beds.stream()
-                .filter(bed -> bed.getStatus() != BedStatus.OCCUPIED)
+                .filter(bed -> bed.getStatus() == BedStatus.AVAILABLE || bed.getStatus() == BedStatus.MAINTENANCE)
                 .sorted(Comparator.comparing(Bed::getCode).reversed())
                 .toList();
         if (removable.size() < toRemove) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
-                    "Không thể giảm sức chứa vì còn giường đang có người ở");
+                    "Không thể giảm sức chứa vì còn giường đang có người ở hoặc đã được giữ chỗ");
         }
         bedRepository.deleteAll(removable.subList(0, toRemove));
     }

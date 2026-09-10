@@ -1,0 +1,306 @@
+package fit.se.smartdormitorymanagementsystemserver.service;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
+import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.Bed;
+import fit.se.smartdormitorymanagementsystemserver.models.Building;
+import fit.se.smartdormitorymanagementsystemserver.models.Floor;
+import fit.se.smartdormitorymanagementsystemserver.models.Registration;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class RegistrationService {
+    private static final List<RegistrationStatus> ACTIVE_STATUSES =
+            List.of(RegistrationStatus.PENDING_PAYMENT, RegistrationStatus.PAID, RegistrationStatus.APPROVED);
+
+    private final RegistrationRepository registrationRepository;
+    private final BuildingRepository buildingRepository;
+    private final FloorRepository floorRepository;
+    private final RoomRepository roomRepository;
+    private final BedRepository bedRepository;
+    private final StudentRepository studentRepository;
+    private final CurrentUserService currentUserService;
+    private final ResidencyRecordService residencyRecordService;
+    private final CheckInService checkInService;
+    private final long paymentDeadlineHours;
+
+    public RegistrationService(
+            RegistrationRepository registrationRepository,
+            BuildingRepository buildingRepository,
+            FloorRepository floorRepository,
+            RoomRepository roomRepository,
+            BedRepository bedRepository,
+            StudentRepository studentRepository,
+            CurrentUserService currentUserService,
+            ResidencyRecordService residencyRecordService,
+            CheckInService checkInService,
+            @Value("${app.registration.payment-deadline-hours:72}") long paymentDeadlineHours) {
+        this.registrationRepository = registrationRepository;
+        this.buildingRepository = buildingRepository;
+        this.floorRepository = floorRepository;
+        this.roomRepository = roomRepository;
+        this.bedRepository = bedRepository;
+        this.studentRepository = studentRepository;
+        this.currentUserService = currentUserService;
+        this.residencyRecordService = residencyRecordService;
+        this.checkInService = checkInService;
+        this.paymentDeadlineHours = paymentDeadlineHours;
+    }
+
+    @Transactional
+    public RegistrationResponse create(RegistrationRequest requestDto) {
+        Student student = currentUserService.getCurrentStudent();
+        if (!registrationRepository.findByStudentIdAndStatusIn(student.getId(), ACTIVE_STATUSES).isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Bạn đã có 1 đăng ký KTX đang hoạt động");
+        }
+
+        Building building = buildingRepository
+                .findById(requestDto.buildingId())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tòa"));
+        Floor floor = floorRepository
+                .findById(requestDto.floorId())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tầng"));
+        if (!floor.getBuilding().getId().equals(building.getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Tầng không thuộc tòa đã chọn");
+        }
+        Room room = roomRepository
+                .findById(requestDto.roomId())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy phòng"));
+        if (!room.getFloor().getId().equals(floor.getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Phòng không thuộc tầng đã chọn");
+        }
+        Bed bed = bedRepository
+                .findById(requestDto.bedId())
+                .filter(b -> b.getRoom().getId().equals(room.getId()))
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy giường"));
+        if (bed.getStatus() != BedStatus.AVAILABLE) {
+            throw new ApiException(HttpStatus.CONFLICT, "Giường đã được chọn bởi sinh viên khác");
+        }
+        PricingPeriod pricingPeriod = parsePricingPeriod(requestDto.pricingPeriod());
+
+        Registration registration = new Registration();
+        registration.setStudentId(student.getId());
+        registration.setBuilding(building);
+        registration.setFloor(floor);
+        registration.setRoom(room);
+        registration.setBed(bed);
+        registration.setPricingPeriod(pricingPeriod);
+        registration.setTotalAmount(computeTotalAmount(room, pricingPeriod));
+        registration.setStatus(RegistrationStatus.PENDING_PAYMENT);
+        registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plusHours(paymentDeadlineHours));
+        Registration saved = registrationRepository.save(registration);
+
+        bed.setStatus(BedStatus.RESERVED);
+        bed.setStudentId(student.getId());
+        bedRepository.save(bed);
+
+        return RegistrationResponse.from(saved);
+    }
+
+    @Transactional
+    public RegistrationResponse getMine() {
+        Student student = currentUserService.getCurrentStudent();
+        Registration registration = registrationRepository
+                .findFirstByStudentIdOrderByCreatedAtDesc(student.getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Chưa có đăng ký KTX nào"));
+        expireIfNeeded(registration);
+        return RegistrationResponse.from(registration);
+    }
+
+    @Transactional
+    public RegistrationResponse pay(String id) {
+        Student student = currentUserService.getCurrentStudent();
+        Registration registration = findOrThrow(id);
+        if (!registration.getStudentId().equals(student.getId())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký");
+        }
+        expireIfNeeded(registration);
+        if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT) {
+            throw new ApiException(HttpStatus.CONFLICT, "Đăng ký không ở trạng thái chờ thanh toán");
+        }
+        registration.setStatus(RegistrationStatus.PAID);
+        Registration saved = finalizeApproval(registration, null, "system");
+        return RegistrationResponse.from(saved);
+    }
+
+    @Transactional
+    public RegistrationResponse cancel(String id) {
+        Student student = currentUserService.getCurrentStudent();
+        Registration registration = findOrThrow(id);
+        if (!registration.getStudentId().equals(student.getId())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký");
+        }
+        if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
+                && registration.getStatus() != RegistrationStatus.PAID) {
+            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể huỷ đăng ký khi chưa được duyệt");
+        }
+        releaseBed(registration);
+        registration.setStatus(RegistrationStatus.CANCELLED);
+        return RegistrationResponse.from(registrationRepository.save(registration));
+    }
+
+    @Transactional(readOnly = true)
+    public RegistrationResponse getById(String id) {
+        Registration registration = findOrThrow(id);
+        var user = currentUserService.getCurrentUser();
+        if (!registration.getStudentId().equals(user.getId())) {
+            currentUserService.requireStaff();
+        }
+        return RegistrationResponse.from(registration);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RegistrationResponse> search(int page, int size, String status) {
+        currentUserService.requireStaff();
+        validatePage(page, size);
+        RegistrationStatus parsedStatus = parseStatusOrNull(status);
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Specification<Registration> specification = (root, query, cb) -> cb.conjunction();
+        if (parsedStatus != null) {
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("status"), parsedStatus));
+        }
+        return PageResponse.from(registrationRepository.findAll(specification, pageable)
+                .map(RegistrationResponse::from));
+    }
+
+    @Transactional
+    public RegistrationResponse approve(String id, String note) {
+        currentUserService.requireStaff();
+        Registration registration = findOrThrow(id);
+        if (registration.getStatus() != RegistrationStatus.PAID) {
+            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể duyệt đăng ký đã thanh toán");
+        }
+        Registration saved =
+                finalizeApproval(registration, note, currentUserService.getCurrentUser().getUsername());
+        return RegistrationResponse.from(saved);
+    }
+
+    /** Hoàn tất đăng ký ngay khi thanh toán thành công — không còn cần nhân viên xét duyệt: gán
+     * giường, cập nhật hồ sơ sinh viên, sinh hồ sơ lưu trú và biên bản nhận phòng để sinh viên vào
+     * thẳng /student/check-in. */
+    private Registration finalizeApproval(Registration registration, String note, String processedBy) {
+        Bed bed = registration.getBed();
+        bed.setStatus(BedStatus.OCCUPIED);
+        bedRepository.save(bed);
+
+        studentRepository.findById(registration.getStudentId()).ifPresent(student -> {
+            student.setRoomNumber(registration.getRoom().getCode());
+            student.setStatus(StudentStatus.ACTIVE);
+            studentRepository.save(student);
+        });
+
+        residencyRecordService.recordNewStay(
+                registration.getStudentId(),
+                registration.getId(),
+                registration.getBuilding(),
+                registration.getFloor(),
+                registration.getRoom(),
+                registration.getBed());
+
+        registration.setStatus(RegistrationStatus.APPROVED);
+        registration.setProcessedNote(note);
+        registration.setProcessedBy(processedBy);
+        registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        Registration saved = registrationRepository.save(registration);
+
+        checkInService.createForApprovedRegistration(saved);
+        return saved;
+    }
+
+    @Transactional
+    public RegistrationResponse reject(String id, String note) {
+        currentUserService.requireStaff();
+        Registration registration = findOrThrow(id);
+        if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
+                && registration.getStatus() != RegistrationStatus.PAID) {
+            throw new ApiException(HttpStatus.CONFLICT, "Đăng ký đã được xử lý trước đó");
+        }
+        releaseBed(registration);
+        registration.setStatus(RegistrationStatus.REJECTED);
+        registration.setProcessedNote(note);
+        registration.setProcessedBy(currentUserService.getCurrentUser().getUsername());
+        registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        return RegistrationResponse.from(registrationRepository.save(registration));
+    }
+
+    private void expireIfNeeded(Registration registration) {
+        if (registration.getStatus() == RegistrationStatus.PENDING_PAYMENT
+                && registration.getPaymentDeadline() != null
+                && registration.getPaymentDeadline().isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
+            releaseBed(registration);
+            registration.setStatus(RegistrationStatus.EXPIRED);
+            registrationRepository.save(registration);
+        }
+    }
+
+    private void releaseBed(Registration registration) {
+        Bed bed = registration.getBed();
+        if (bed.getStatus() == BedStatus.RESERVED) {
+            bed.setStatus(BedStatus.AVAILABLE);
+            bed.setStudentId(null);
+            bedRepository.save(bed);
+        }
+    }
+
+    private BigDecimal computeTotalAmount(Room room, PricingPeriod pricingPeriod) {
+        BigDecimal price = room.getPrice() != null ? room.getPrice() : BigDecimal.ZERO;
+        return price.multiply(BigDecimal.valueOf(pricingPeriod.getMonths()));
+    }
+
+    private Registration findOrThrow(String id) {
+        return registrationRepository
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký"));
+    }
+
+    private PricingPeriod parsePricingPeriod(String value) {
+        try {
+            return PricingPeriod.fromWireValue(value);
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "pricingPeriod không hợp lệ");
+        }
+    }
+
+    private RegistrationStatus parseStatusOrNull(String value) {
+        if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
+            return null;
+        }
+        try {
+            return RegistrationStatus.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "status không hợp lệ");
+        }
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
+        }
+    }
+}

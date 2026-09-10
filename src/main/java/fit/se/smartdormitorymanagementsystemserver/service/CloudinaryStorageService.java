@@ -9,26 +9,39 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+/** Client Cloudinary dùng chung cho mọi tính năng cần lưu file nhị phân (tài liệu quy định, ảnh/
+ * tài liệu đính kèm của các yêu cầu sinh viên...). Mỗi tính năng tự chọn `folder`/`resourceType`
+ * phù hợp khi gọi {@link #upload}; class này không giữ state riêng cho từng loại tài liệu. */
 @Service
 public class CloudinaryStorageService {
-    public record StoredFile(String publicId, String secureUrl) {}
+    public record StoredFile(String publicId, String secureUrl, String resourceType) {}
 
     private final Cloudinary cloudinary;
-    private final String folder;
+    private final String defaultFolder;
     private final boolean configured;
 
     public CloudinaryStorageService(
             @Value("${app.cloudinary.cloud-name:}") String cloudName,
             @Value("${app.cloudinary.api-key:}") String apiKey,
             @Value("${app.cloudinary.api-secret:}") String apiSecret,
-            @Value("${app.cloudinary.folder:sdms/regulations}") String folder) {
+            @Value("${app.cloudinary.folder:sdms/regulations}") String defaultFolder) {
         this.configured = !cloudName.isBlank() && !apiKey.isBlank() && !apiSecret.isBlank();
         this.cloudinary = new Cloudinary(ObjectUtils.asMap(
                 "cloud_name", cloudName, "api_key", apiKey, "api_secret", apiSecret, "secure", true));
-        this.folder = folder;
+        this.defaultFolder = defaultFolder;
     }
 
-    public StoredFile upload(byte[] bytes, String documentId) {
+    /** Giữ nguyên cho RegulationService: upload dạng "raw" vào folder mặc định
+     * ({@code app.cloudinary.folder}, ví dụ {@code sdms/regulations}). */
+    public StoredFile upload(byte[] bytes, String publicId) {
+        return upload(bytes, publicId, defaultFolder, "raw");
+    }
+
+    /** Upload 1 file nhị phân lên Cloudinary.
+     *
+     * @param resourceType {@code "image"} để Cloudinary tối ưu/biến đổi ảnh, hoặc {@code "raw"}
+     *     cho mọi loại tài liệu khác (pdf, docx, txt...). */
+    public StoredFile upload(byte[] bytes, String publicId, String folder, String resourceType) {
         requireConfiguration();
         try {
             @SuppressWarnings("unchecked")
@@ -36,22 +49,31 @@ public class CloudinaryStorageService {
                     bytes,
                     ObjectUtils.asMap(
                             "folder", folder,
-                            "public_id", documentId,
-                            "resource_type", "raw",
+                            "public_id", publicId,
+                            "resource_type", resourceType,
                             "overwrite", true,
                             "invalidate", true));
-            return new StoredFile((String) result.get("public_id"), (String) result.get("secure_url"));
+            return new StoredFile(
+                    (String) result.get("public_id"),
+                    (String) result.get("secure_url"),
+                    (String) result.get("resource_type"));
         } catch (IOException exception) {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "Không thể tải tệp lên Cloudinary");
         }
     }
 
+    /** Giữ nguyên cho RegulationService: xoá 1 file "raw". */
     public void deleteQuietly(String publicId) {
+        deleteQuietly(publicId, "raw");
+    }
+
+    public void deleteQuietly(String publicId, String resourceType) {
         if (!configured || publicId == null || publicId.isBlank()) return;
         try {
-            cloudinary.uploader().destroy(publicId, ObjectUtils.asMap("resource_type", "raw", "invalidate", true));
+            cloudinary.uploader().destroy(
+                    publicId, ObjectUtils.asMap("resource_type", resourceType, "invalidate", true));
         } catch (IOException ignored) {
-            // Cleanup is best-effort; database/AI deletion must remain retryable.
+            // Cleanup is best-effort; database deletion must remain retryable regardless.
         }
     }
 

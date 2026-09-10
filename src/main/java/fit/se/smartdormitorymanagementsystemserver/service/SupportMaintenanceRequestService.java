@@ -1,0 +1,306 @@
+package fit.se.smartdormitorymanagementsystemserver.service;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceProcessRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestCreateRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.IssueLocation;
+import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceIssueType;
+import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenancePriority;
+import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceSource;
+import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceStatus;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.Asset;
+import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
+import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
+import fit.se.smartdormitorymanagementsystemserver.repository.SupportMaintenanceRequestRepository;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Locale;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SupportMaintenanceRequestService {
+    private final SupportMaintenanceRequestRepository requestRepository;
+    private final CurrentUserService currentUserService;
+    private final ResidencyRecordService residencyRecordService;
+    private final AttachmentService attachmentService;
+    private final AssetService assetService;
+
+    public SupportMaintenanceRequestService(
+            SupportMaintenanceRequestRepository requestRepository,
+            CurrentUserService currentUserService,
+            ResidencyRecordService residencyRecordService,
+            AttachmentService attachmentService,
+            AssetService assetService) {
+        this.requestRepository = requestRepository;
+        this.currentUserService = currentUserService;
+        this.residencyRecordService = residencyRecordService;
+        this.attachmentService = attachmentService;
+        this.assetService = assetService;
+    }
+
+    @Transactional
+    public SupportMaintenanceRequestResponse create(SupportMaintenanceRequestCreateRequest requestDto) {
+        Student student = currentUserService.getCurrentStudent();
+        attachmentService.validateExists(requestDto.attachmentIds());
+
+        SupportMaintenanceRequest request = new SupportMaintenanceRequest();
+        applyStudentSnapshot(request, student);
+        request.setTitle(requestDto.title().trim());
+        request.setDescription(requestDto.description().trim());
+        request.setIssueType(parseIssueType(requestDto.issueType()));
+        IssueLocation issueLocation = parseIssueLocation(requestDto.issueLocation());
+        request.setIssueLocation(issueLocation);
+        request.setPriority(parsePriority(requestDto.priority()));
+        request.setSource(SupportMaintenanceSource.STUDENT_SUBMITTED);
+        if (requestDto.attachmentIds() != null) {
+            request.getAttachmentIds().addAll(requestDto.attachmentIds());
+        }
+
+        residencyRecordService.findCurrent(student.getId()).ifPresent(residency -> {
+            request.setBuilding(residency.getBuilding());
+            if (issueLocation == IssueLocation.ROOM) {
+                request.setRoom(residency.getRoom());
+            }
+        });
+
+        return toResponse(requestRepository.save(request));
+    }
+
+    public SupportMaintenanceRequest createFromCheckIn(
+            Student student, ResidencyRecord residency, Asset asset, String note) {
+        SupportMaintenanceRequest request = new SupportMaintenanceRequest();
+        applyStudentSnapshot(request, student);
+        request.setTitle(asset.getName() + " gặp sự cố khi nhận phòng");
+        request.setDescription(note != null && !note.isBlank() ? note : asset.getName() + " gặp sự cố.");
+        request.setIssueType(guessIssueType(asset.getType()));
+        request.setIssueLocation(IssueLocation.ROOM);
+        request.setPriority(SupportMaintenancePriority.MEDIUM);
+        request.setSource(SupportMaintenanceSource.CHECK_IN);
+        request.setOriginCheckInAssetId(asset.getId());
+        if (residency != null) {
+            request.setBuilding(residency.getBuilding());
+            request.setRoom(residency.getRoom());
+        }
+        return requestRepository.save(request);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<SupportMaintenanceRequestResponse> getMine(int page, int size) {
+        validatePage(page, size);
+        String studentId = currentUserService.getCurrentStudent().getId();
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
+        return PageResponse.from(requestRepository.findByStudentId(studentId, pageable).map(this::toResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public SupportMaintenanceRequestResponse getById(String id) {
+        SupportMaintenanceRequest request = findOrThrow(id);
+        var user = currentUserService.getCurrentUser();
+        if (!request.getStudentId().equals(user.getId())) {
+            currentUserService.requireStaff();
+        }
+        return toResponse(request);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<SupportMaintenanceRequestResponse> search(
+            int page,
+            int size,
+            String keyword,
+            String status,
+            String priority,
+            String issueType,
+            String buildingId) {
+        currentUserService.requireStaff();
+        validatePage(page, size);
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
+        Specification<SupportMaintenanceRequest> specification = buildSpecification(
+                normalize(keyword), parseStatus(status), parsePriorityOrNull(priority),
+                parseIssueTypeOrNull(issueType), normalize(buildingId));
+        return PageResponse.from(requestRepository.findAll(specification, pageable).map(this::toResponse));
+    }
+
+    @Transactional
+    public SupportMaintenanceRequestResponse approve(String id, SupportMaintenanceProcessRequest processRequest) {
+        currentUserService.requireStaff();
+        SupportMaintenanceRequest request = findOrThrow(id);
+        if (request.getStatus() != SupportMaintenanceStatus.PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
+        }
+        request.setStatus(SupportMaintenanceStatus.APPROVED);
+        applyProcessing(request, processRequest);
+
+        if (request.getOriginCheckInAssetId() != null) {
+            assetService.addMaintenanceRecord(
+                    request.getOriginCheckInAssetId(),
+                    new AssetMaintenanceRecordRequest(
+                            LocalDate.now(),
+                            request.getDescription(),
+                            null,
+                            request.getProcessedBy()));
+        }
+        return toResponse(requestRepository.save(request));
+    }
+
+    @Transactional
+    public SupportMaintenanceRequestResponse reject(String id, SupportMaintenanceProcessRequest processRequest) {
+        currentUserService.requireStaff();
+        SupportMaintenanceRequest request = findOrThrow(id);
+        if (request.getStatus() != SupportMaintenanceStatus.PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
+        }
+        request.setStatus(SupportMaintenanceStatus.REJECTED);
+        applyProcessing(request, processRequest);
+        return toResponse(requestRepository.save(request));
+    }
+
+    private void applyProcessing(SupportMaintenanceRequest request, SupportMaintenanceProcessRequest processRequest) {
+        request.setProcessedNote(processRequest != null ? processRequest.note() : null);
+        request.setProcessedBy(currentUserService.getCurrentUser().getUsername());
+        request.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
+    }
+
+    private void applyStudentSnapshot(SupportMaintenanceRequest request, Student student) {
+        request.setStudentId(student.getId());
+        request.setStudentCode(student.getStudentCode());
+        request.setStudentName(student.getFullName());
+        request.setFaculty(student.getFaculty());
+        request.setClassName(student.getCourse());
+        request.setPhone(student.getPhone());
+        request.setEmail(student.getEmail());
+    }
+
+    private SupportMaintenanceIssueType guessIssueType(String assetType) {
+        if (assetType == null) {
+            return SupportMaintenanceIssueType.APPLIANCE;
+        }
+        String normalized = assetType.toLowerCase(Locale.ROOT);
+        if (normalized.contains("điện") || normalized.contains("electric")) {
+            return SupportMaintenanceIssueType.ELECTRICAL;
+        }
+        if (normalized.contains("nước") || normalized.contains("water") || normalized.contains("plumb")) {
+            return SupportMaintenanceIssueType.PLUMBING;
+        }
+        if (normalized.contains("internet") || normalized.contains("wifi") || normalized.contains("mạng")) {
+            return SupportMaintenanceIssueType.INTERNET;
+        }
+        if (normalized.contains("khóa") || normalized.contains("cửa") || normalized.contains("lock") || normalized.contains("door")) {
+            return SupportMaintenanceIssueType.DOOR_LOCK;
+        }
+        return SupportMaintenanceIssueType.APPLIANCE;
+    }
+
+    private SupportMaintenanceRequestResponse toResponse(SupportMaintenanceRequest request) {
+        return SupportMaintenanceRequestResponse.from(
+                request, attachmentService.resolveSummaries(request.getAttachmentIds()));
+    }
+
+    private SupportMaintenanceRequest findOrThrow(String id) {
+        return requestRepository
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu"));
+    }
+
+    private Specification<SupportMaintenanceRequest> buildSpecification(
+            String keyword,
+            SupportMaintenanceStatus status,
+            SupportMaintenancePriority priority,
+            SupportMaintenanceIssueType issueType,
+            String buildingId) {
+        Specification<SupportMaintenanceRequest> specification = (root, query, cb) -> cb.conjunction();
+        if (keyword != null) {
+            String pattern = "%" + keyword.toLowerCase(Locale.ROOT) + "%";
+            specification = specification.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("title")), pattern),
+                    cb.like(cb.lower(root.get("studentName")), pattern),
+                    cb.like(cb.lower(root.get("studentCode")), pattern)));
+        }
+        if (status != null) {
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (priority != null) {
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("priority"), priority));
+        }
+        if (issueType != null) {
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("issueType"), issueType));
+        }
+        if (buildingId != null) {
+            specification = specification.and(
+                    (root, query, cb) -> cb.equal(root.get("building").get("id"), buildingId));
+        }
+        return specification;
+    }
+
+    private String normalize(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private SupportMaintenanceIssueType parseIssueType(String value) {
+        try {
+            return SupportMaintenanceIssueType.fromWireValue(value);
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "issueType không hợp lệ");
+        }
+    }
+
+    private SupportMaintenanceIssueType parseIssueTypeOrNull(String value) {
+        if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
+            return null;
+        }
+        return parseIssueType(value);
+    }
+
+    private IssueLocation parseIssueLocation(String value) {
+        try {
+            return IssueLocation.fromWireValue(value);
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "issueLocation không hợp lệ");
+        }
+    }
+
+    private SupportMaintenancePriority parsePriority(String value) {
+        try {
+            return SupportMaintenancePriority.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "priority không hợp lệ");
+        }
+    }
+
+    private SupportMaintenancePriority parsePriorityOrNull(String value) {
+        if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
+            return null;
+        }
+        return parsePriority(value);
+    }
+
+    private SupportMaintenanceStatus parseStatus(String value) {
+        if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
+            return null;
+        }
+        try {
+            return SupportMaintenanceStatus.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "status không hợp lệ");
+        }
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
+        }
+    }
+}

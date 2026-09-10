@@ -1,0 +1,96 @@
+package fit.se.smartdormitorymanagementsystemserver.models;
+
+import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
+import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import lombok.Data;
+
+@Data
+@Entity
+@Table(name = "registrations")
+public class Registration {
+    /** Khóa chính đồng thời là "mã yêu cầu" hiển thị cho người dùng (vd REG-A1B2C3D4E5), theo đề
+     * xuất tại STUDENT_FLOWS_FE_INTEGRATION.md mục 2.4 — đơn giản hoá bằng cách không tách riêng
+     * UUID nội bộ và mã hiển thị. */
+    @Id
+    @Column(length = 40, nullable = false, updatable = false)
+    private String id;
+
+    /** Id của sinh viên (users.id). Không dùng FK ràng buộc cứng, cùng lý do với Bed.studentId. */
+    @Column(name = "student_id", nullable = false, length = 36)
+    private String studentId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "building_id", nullable = false)
+    private Building building;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "floor_id", nullable = false)
+    private Floor floor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "room_id", nullable = false)
+    private Room room;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bed_id", nullable = false)
+    private Bed bed;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pricing_period", nullable = false, length = 20)
+    private PricingPeriod pricingPeriod;
+
+    @Column(name = "total_amount", nullable = false, precision = 14, scale = 2)
+    private BigDecimal totalAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private RegistrationStatus status = RegistrationStatus.PENDING_PAYMENT;
+
+    @Column(name = "payment_deadline")
+    private OffsetDateTime paymentDeadline;
+
+    @Column(name = "processed_note", columnDefinition = "TEXT")
+    private String processedNote;
+
+    @Column(name = "processed_by", length = 100)
+    private String processedBy;
+
+    @Column(name = "processed_at")
+    private OffsetDateTime processedAt;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
+
+    @PrePersist
+    void onCreate() {
+        if (id == null || id.isBlank()) {
+            id = "REG-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
+        }
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+}

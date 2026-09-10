@@ -1,0 +1,109 @@
+package fit.se.smartdormitorymanagementsystemserver.models;
+
+import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import lombok.Data;
+
+/** Hồ sơ lưu trú của sinh viên — trước khi triển khai 5 luồng tự phục vụ, resource này chưa tồn
+ * tại trong backend (FE mới chỉ mock trang quản trị /records). Mỗi bản ghi là 1 sự kiện trong
+ * vòng đời lưu trú: nhận phòng mới (NEW), chuyển phòng (ROOM_TRANSFER) hoặc trả phòng (CHECKOUT).
+ * Vị trí lưu trú hiện tại của 1 sinh viên = bản ghi mới nhất theo effectiveDate mà recordType khác
+ * CHECKOUT. */
+@Data
+@Entity
+@Table(name = "residency_records")
+public class ResidencyRecord {
+    @Id
+    @Column(length = 36, nullable = false, updatable = false)
+    private String id;
+
+    @Column(name = "student_id", nullable = false, length = 36)
+    private String studentId;
+
+    /** Mã sinh viên (snapshot từ Student.studentCode tại thời điểm ghi nhận), theo cùng phong cách
+     * denormalize với RoomTransferRequest/RoomCheckoutRequest/SupportMaintenanceRequest. */
+    @Column(name = "student_code", length = 30)
+    private String studentCode;
+
+    /** Mã hồ sơ lưu trú hiển thị cho người dùng, dạng RSDyyyyMMdd + số thứ tự 3 chữ số tăng dần
+     * từ 001, reset theo ngày (vd RSD20260910001). Khác với id (UUID nội bộ). */
+    @Column(length = 20, unique = true)
+    private String code;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "record_type", nullable = false, length = 30)
+    private ResidencyRecordType recordType;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "building_id")
+    private Building building;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "floor_id")
+    private Floor floor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "room_id")
+    private Room room;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bed_id")
+    private Bed bed;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "old_building_id")
+    private Building oldBuilding;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "old_floor_id")
+    private Floor oldFloor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "old_room_id")
+    private Room oldRoom;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "old_bed_id")
+    private Bed oldBed;
+
+    @Column(name = "registration_id", length = 40)
+    private String registrationId;
+
+    @Column(name = "room_transfer_request_id", length = 40)
+    private String roomTransferRequestId;
+
+    @Column(name = "room_checkout_request_id", length = 40)
+    private String roomCheckoutRequestId;
+
+    @Column(name = "effective_date", nullable = false)
+    private OffsetDateTime effectiveDate;
+
+    @Column(name = "ended_reason", columnDefinition = "TEXT")
+    private String endedReason;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    @PrePersist
+    void onCreate() {
+        if (id == null || id.isBlank()) {
+            id = UUID.randomUUID().toString();
+        }
+        if (effectiveDate == null) {
+            effectiveDate = OffsetDateTime.now(ZoneOffset.UTC);
+        }
+        createdAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+}

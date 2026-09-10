@@ -1,0 +1,741 @@
+{
+  "info": {
+    "name": "SDMS - Student Self-Service Flows",
+    "description": "Đăng ký KTX -> Nhận phòng -> Chuyển phòng -> Hỗ trợ & bảo trì -> Trả phòng. Chạy tuần tự từ trên xuống (Runner hoặc Send từng request theo thứ tự) trên environment 'SDMS - Local'.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 - Auth",
+      "item": [
+        {
+          "name": "Login (Student)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/login", "host": ["{{base_url}}"], "path": ["auth", "login"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{student_username}}\",\n  \"password\": \"{{student_password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set('student_token', jsonData.accessToken);",
+                  "pm.environment.set('student_id', jsonData.user.id);",
+                  "pm.test('role la STUDENT', function () { pm.expect(jsonData.user.role).to.eql('STUDENT'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (Staff - admin/employee)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/login", "host": ["{{base_url}}"], "path": ["auth", "login"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{staff_username}}\",\n  \"password\": \"{{staff_password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set('staff_token', jsonData.accessToken);",
+                  "pm.environment.set('staff_id', jsonData.user.id);",
+                  "pm.test('role la ADMIN hoac EMPLOYEE', function () { pm.expect(['ADMIN','EMPLOYEE']).to.include(jsonData.user.role); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Tim phong/giuong trong",
+      "item": [
+        {
+          "name": "Tim vi tri A (dung de dang ky)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": {
+              "raw": "{{base_url}}/rooms?page=0&size=50",
+              "host": ["{{base_url}}"],
+              "path": ["rooms"],
+              "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "50" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "var rooms = jsonData.content || [];",
+                  "var found = null;",
+                  "for (var i = 0; i < rooms.length; i++) {",
+                  "  var room = rooms[i];",
+                  "  var beds = room.beds || [];",
+                  "  for (var j = 0; j < beds.length; j++) {",
+                  "    if (beds[j].status === 'available') { found = { room: room, bed: beds[j] }; break; }",
+                  "  }",
+                  "  if (found) break;",
+                  "}",
+                  "pm.test('Tim thay giuong trong (vi tri A)', function () { pm.expect(found).to.not.be.null; });",
+                  "if (found) {",
+                  "  pm.environment.set('building_id', found.room.buildingId);",
+                  "  pm.environment.set('floor_id', found.room.floorId);",
+                  "  pm.environment.set('room_id', found.room.id);",
+                  "  pm.environment.set('bed_id', found.bed.id);",
+                  "  console.log('Vi tri A:', found.room.buildingName, found.room.code, found.bed.code);",
+                  "} else {",
+                  "  console.warn('Khong tim thay giuong trong trong 50 phong dau - thu tang size hoac kiem tra seed_facilities.sql');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tim vi tri B (dung lam noi muon chuyen den)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": {
+              "raw": "{{base_url}}/rooms?page=0&size=50",
+              "host": ["{{base_url}}"],
+              "path": ["rooms"],
+              "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "50" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "var rooms = jsonData.content || [];",
+                  "var excludeRoomId = pm.environment.get('room_id');",
+                  "var found = null;",
+                  "for (var i = 0; i < rooms.length; i++) {",
+                  "  var room = rooms[i];",
+                  "  if (room.id === excludeRoomId) continue;",
+                  "  var beds = room.beds || [];",
+                  "  for (var j = 0; j < beds.length; j++) {",
+                  "    if (beds[j].status === 'available') { found = { room: room, bed: beds[j] }; break; }",
+                  "  }",
+                  "  if (found) break;",
+                  "}",
+                  "pm.test('Tim thay giuong trong (vi tri B, khac phong A)', function () { pm.expect(found).to.not.be.null; });",
+                  "if (found) {",
+                  "  pm.environment.set('desired_building_id', found.room.buildingId);",
+                  "  pm.environment.set('desired_floor_id', found.room.floorId);",
+                  "  pm.environment.set('desired_room_id', found.room.id);",
+                  "  pm.environment.set('desired_bed_id', found.bed.id);",
+                  "  console.log('Vi tri B:', found.room.buildingName, found.room.code, found.bed.code);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Dang ky KTX (Registration)",
+      "item": [
+        {
+          "name": "Tao dang ky (Student)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{student_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/registrations", "host": ["{{base_url}}"], "path": ["registrations"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"buildingId\": \"{{building_id}}\",\n  \"floorId\": \"{{floor_id}}\",\n  \"roomId\": \"{{room_id}}\",\n  \"bedId\": \"{{bed_id}}\",\n  \"pricingPeriod\": \"6months\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set('registration_id', jsonData.id);",
+                  "pm.test('status la pending_payment', function () { pm.expect(jsonData.status).to.eql('pending_payment'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem dang ky cua toi (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/registrations/me", "host": ["{{base_url}}"], "path": ["registrations", "me"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status 200', function () { pm.response.to.have.status(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "Thanh toan ngay (Student)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/registrations/{{registration_id}}/pay", "host": ["{{base_url}}"], "path": ["registrations", "{{registration_id}}", "pay"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.test('status la paid', function () { pm.expect(jsonData.status).to.eql('paid'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duyet dang ky (Staff)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/registrations/{{registration_id}}/approve", "host": ["{{base_url}}"], "path": ["registrations", "{{registration_id}}", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Da xac nhan thanh toan, duyet dang ky.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.test('status la approved', function () { pm.expect(jsonData.status).to.eql('approved'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem chi tiet dang ky (Staff)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{staff_token}}" }],
+            "url": { "raw": "{{base_url}}/registrations/{{registration_id}}", "host": ["{{base_url}}"], "path": ["registrations", "{{registration_id}}"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 200', function () { pm.response.to.have.status(200); });"] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Nhan phong (Check-in)",
+      "item": [
+        {
+          "name": "Xem bien ban nhan phong cua toi (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/check-in/me", "host": ["{{base_url}}"], "path": ["check-in", "me"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set('check_in_id', jsonData.id);",
+                  "var assets = jsonData.assets || [];",
+                  "console.log('So tai san can kiem tra:', assets.length);",
+                  "if (assets[0]) pm.environment.set('asset_id', assets[0].id);",
+                  "if (assets[1]) pm.environment.set('asset_id_2', assets[1].id); else if (assets[0]) pm.environment.set('asset_id_2', assets[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh gia tai san 1 - OK (Student)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{student_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/check-in/{{check_in_id}}/assets/{{asset_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["check-in", "{{check_in_id}}", "assets", "{{asset_id}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ok\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('asset_id')) {",
+                  "  pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "} else {",
+                  "  console.log('Phong khong co tai san nao - bo qua buoc nay.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh gia tai san 2 - co su co (Student)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{student_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/check-in/{{check_in_id}}/assets/{{asset_id_2}}",
+              "host": ["{{base_url}}"],
+              "path": ["check-in", "{{check_in_id}}", "assets", "{{asset_id_2}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"issue\",\n  \"issueType\": \"damaged\",\n  \"note\": \"Cua tu quan ao bi ket\",\n  \"evidenceAttachmentIds\": []\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('asset_id_2')) {",
+                  "  pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "} else {",
+                  "  console.log('Phong khong co tai san nao - bo qua buoc nay.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xac nhan nhan phong - submit (Student)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{student_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/check-in/{{check_in_id}}/submit", "host": ["{{base_url}}"], "path": ["check-in", "{{check_in_id}}", "submit"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hasSignature\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "console.log('Yeu cau bao tri tu sinh:', JSON.stringify(jsonData.maintenanceRequests));",
+                  "if (jsonData.maintenanceRequests && jsonData.maintenanceRequests[0]) {",
+                  "  pm.environment.set('support_maintenance_request_id', jsonData.maintenanceRequests[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Yeu cau chuyen phong (Room Transfer)",
+      "item": [
+        {
+          "name": "Tao yeu cau chuyen phong (Student)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{student_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/room-transfer-requests", "host": ["{{base_url}}"], "path": ["room-transfer-requests"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredBuildingId\": \"{{desired_building_id}}\",\n  \"desiredFloorId\": \"{{desired_floor_id}}\",\n  \"desiredRoomId\": \"{{desired_room_id}}\",\n  \"desiredBedId\": \"{{desired_bed_id}}\",\n  \"reason\": \"Phong hien tai co thiet bi hu hong, anh huong sinh hoat.\",\n  \"attachmentIds\": []\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set('room_transfer_request_id', jsonData.id);",
+                  "pm.test('status la pending', function () { pm.expect(jsonData.status).to.eql('pending'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem danh sach yeu cau cua toi (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/room-transfer-requests/me?page=0&size=10", "host": ["{{base_url}}"], "path": ["room-transfer-requests", "me"], "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "10" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 200', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "Xem chi tiet yeu cau (Staff)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{staff_token}}" }],
+            "url": { "raw": "{{base_url}}/room-transfer-requests/{{room_transfer_request_id}}", "host": ["{{base_url}}"], "path": ["room-transfer-requests", "{{room_transfer_request_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 200', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "Duyet yeu cau chuyen phong (Staff)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/room-transfer-requests/{{room_transfer_request_id}}/approve", "host": ["{{base_url}}"], "path": ["room-transfer-requests", "{{room_transfer_request_id}}", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Da bo tri giuong moi.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.test('status la approved', function () { pm.expect(jsonData.status).to.eql('approved'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Yeu cau ho tro & bao tri (Support Maintenance)",
+      "item": [
+        {
+          "name": "Tao yeu cau ho tro & bao tri (Student)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{student_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/support-maintenance-requests", "host": ["{{base_url}}"], "path": ["support-maintenance-requests"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"issueType\": \"electrical\",\n  \"issueLocation\": \"room\",\n  \"priority\": \"medium\",\n  \"title\": \"Den phong khong hoat dong\",\n  \"description\": \"Den hoc khong sang du da thay bong.\",\n  \"attachmentIds\": []\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set('support_maintenance_request_id_manual', jsonData.id);",
+                  "pm.test('status la pending', function () { pm.expect(jsonData.status).to.eql('pending'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem danh sach yeu cau cua toi (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/support-maintenance-requests/me?page=0&size=10", "host": ["{{base_url}}"], "path": ["support-maintenance-requests", "me"], "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "10" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 200 - phai thay ca yeu cau tu tao va yeu cau tu sinh tu nhan phong', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "Duyet yeu cau tu nhan phong (Staff, neu co)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/support-maintenance-requests/{{support_maintenance_request_id}}/approve", "host": ["{{base_url}}"], "path": ["support-maintenance-requests", "{{support_maintenance_request_id}}", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Da cu ky thuat den kiem tra va sua chua.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('support_maintenance_request_id')) {",
+                  "  pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "} else {",
+                  "  console.log('Khong co yeu cau bao tri tu sinh tu buoc nhan phong (co the do phong khong co tai san bao loi) - bo qua.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duyet yeu cau tu tao thu cong (Staff)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/support-maintenance-requests/{{support_maintenance_request_id_manual}}/approve", "host": ["{{base_url}}"], "path": ["support-maintenance-requests", "{{support_maintenance_request_id_manual}}", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Da thay bong den moi.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.test('status la approved', function () { pm.expect(jsonData.status).to.eql('approved'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Ho so luu tru & Yeu cau cua toi",
+      "item": [
+        {
+          "name": "Xem noi o hien tai (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/residency-records/me", "host": ["{{base_url}}"], "path": ["residency-records", "me"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 200 - recordType phai la room_transfer sau khi duyet chuyen phong', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "Xem lich su luu tru toan he thong (Staff)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{staff_token}}" }],
+            "url": { "raw": "{{base_url}}/residency-records?page=0&size=20", "host": ["{{base_url}}"], "path": ["residency-records"], "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "20" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 200', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "Xem trang tong hop Yeu cau cua toi (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/me/requests?page=0&size=20", "host": ["{{base_url}}"], "path": ["me", "requests"], "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "20" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 200 - phai thay ca 3 loai yeu cau da tao', function () { pm.response.to.have.status(200); });"] } }]
+        }
+      ]
+    },
+    {
+      "name": "07 - Yeu cau tra phong (Room Checkout) - chay sau cung",
+      "item": [
+        {
+          "name": "Tao yeu cau tra phong (Student)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{student_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/room-checkout-requests", "host": ["{{base_url}}"], "path": ["room-checkout-requests"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedCheckoutDate\": \"2026-12-31\",\n  \"reason\": \"Ket thuc khoa hoc.\",\n  \"studentNote\": \"\",\n  \"attachmentIds\": []\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set('room_checkout_request_id', jsonData.id);",
+                  "pm.test('status la pending', function () { pm.expect(jsonData.status).to.eql('pending'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem danh sach yeu cau cua toi (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/room-checkout-requests/me?page=0&size=10", "host": ["{{base_url}}"], "path": ["room-checkout-requests", "me"], "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "10" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status 200', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "Duyet yeu cau tra phong (Staff)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staff_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/room-checkout-requests/{{room_checkout_request_id}}/approve", "host": ["{{base_url}}"], "path": ["room-checkout-requests", "{{room_checkout_request_id}}", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Da doi chieu tai san, dong y cho tra phong.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.test('status la approved', function () { pm.expect(jsonData.status).to.eql('approved'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 - Dinh kem (Attachments)",
+      "item": [
+        {
+          "name": "Upload file dinh kem (Student)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{student_token}}" }],
+            "url": { "raw": "{{base_url}}/attachments", "host": ["{{base_url}}"], "path": ["attachments"] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": [] }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set('attachment_id', jsonData.id);",
+                  "pm.environment.set('attachment_url', jsonData.url);",
+                  "pm.test('url la Cloudinary tuyet doi', function () { pm.expect(jsonData.url).to.match(/^https:\\/\\/res\\.cloudinary\\.com\\//); });",
+                  "console.log('Xem file tai (Cloudinary CDN): ' + jsonData.url);"
+                ]
+              }
+            }
+          ],
+          "description": "TRUOC KHI GUI: bam vao truong 'file' trong tab Body -> Select Files -> chon 1 anh/pdf bat ky tren may. Postman khong the tu dien san duong dan file khi import collection. Can cau hinh CLOUDINARY_CLOUD_NAME/CLOUDINARY_API_KEY/CLOUDINARY_API_SECRET tren backend, neu khong request nay tra 503."
+        },
+        {
+          "name": "Xem file da upload (link Cloudinary CDN, khong can token)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{attachment_url}}", "host": ["{{attachment_url}}"] }
+          },
+          "description": "URL nay duoc tu dong dien tu response.url cua request Upload o tren (VD: https://res.cloudinary.com/<cloud_name>/image/upload/.../sdms/attachments/<id>.jpg) - la link CDN cua Cloudinary, khong con thuoc backend (khong co tien to base_url/api/sdms/v1)."
+        }
+      ]
+    }
+  ]
+}

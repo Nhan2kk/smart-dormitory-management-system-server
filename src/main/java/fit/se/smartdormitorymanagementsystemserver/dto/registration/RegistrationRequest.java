@@ -1,0 +1,10 @@
+package fit.se.smartdormitorymanagementsystemserver.dto.registration;
+
+import jakarta.validation.constraints.NotBlank;
+
+public record RegistrationRequest(
+        @NotBlank(message = "buildingId không được để trống") String buildingId,
+        @NotBlank(message = "floorId không được để trống") String floorId,
+        @NotBlank(message = "roomId không được để trống") String roomId,
+        @NotBlank(message = "bedId không được để trống") String bedId,
+        @NotBlank(message = "pricingPeriod không được để trống") String pricingPeriod) {}

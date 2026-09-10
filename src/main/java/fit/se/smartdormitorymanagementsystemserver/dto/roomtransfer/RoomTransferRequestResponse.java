@@ -1,0 +1,75 @@
+package fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+public record RoomTransferRequestResponse(
+        String id,
+        String studentId,
+        String studentCode,
+        String studentName,
+        String faculty,
+        String className,
+        String phone,
+        String email,
+        OffsetDateTime submittedAt,
+        String status,
+        RoomTransferLocationResponse currentLocation,
+        RoomTransferLocationResponse desiredLocation,
+        String reason,
+        List<AttachmentSummaryResponse> attachments,
+        String processedNote,
+        String processedBy,
+        OffsetDateTime processedAt,
+        String originCheckInId,
+        List<RequestTimelineItem> history) {
+
+    public static RoomTransferRequestResponse from(
+            RoomTransferRequest request, List<AttachmentSummaryResponse> attachments) {
+        return new RoomTransferRequestResponse(
+                request.getId(),
+                request.getStudentId(),
+                request.getStudentCode(),
+                request.getStudentName(),
+                request.getFaculty(),
+                request.getClassName(),
+                request.getPhone(),
+                request.getEmail(),
+                request.getSubmittedAt(),
+                request.getStatus().name().toLowerCase(),
+                RoomTransferLocationResponse.of(
+                        request.getCurrentBuilding(),
+                        request.getCurrentFloor(),
+                        request.getCurrentRoom(),
+                        request.getCurrentBed()),
+                RoomTransferLocationResponse.of(
+                        request.getDesiredBuilding(),
+                        request.getDesiredFloor(),
+                        request.getDesiredRoom(),
+                        request.getDesiredBed()),
+                request.getReason(),
+                attachments,
+                request.getProcessedNote(),
+                request.getProcessedBy(),
+                request.getProcessedAt(),
+                request.getOriginCheckInId(),
+                buildHistory(request));
+    }
+
+    private static List<RequestTimelineItem> buildHistory(RoomTransferRequest request) {
+        List<RequestTimelineItem> history = new ArrayList<>();
+        history.add(new RequestTimelineItem("submitted", request.getSubmittedAt(), null));
+        switch (request.getStatus()) {
+            case PENDING -> history.add(new RequestTimelineItem("awaiting_approval", request.getSubmittedAt(), null));
+            case APPROVED -> history.add(
+                    new RequestTimelineItem("approved", request.getProcessedAt(), request.getProcessedBy()));
+            case REJECTED -> history.add(
+                    new RequestTimelineItem("rejected", request.getProcessedAt(), request.getProcessedBy()));
+        }
+        return history;
+    }
+}

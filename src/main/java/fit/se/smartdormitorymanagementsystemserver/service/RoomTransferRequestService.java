@@ -1,0 +1,356 @@
+package fit.se.smartdormitorymanagementsystemserver.service;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRoomTransferCreateRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferProcessRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestCreateRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.Bed;
+import fit.se.smartdormitorymanagementsystemserver.models.Building;
+import fit.se.smartdormitorymanagementsystemserver.models.Floor;
+import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
+import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferRequestRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class RoomTransferRequestService {
+    private final RoomTransferRequestRepository requestRepository;
+    private final CurrentUserService currentUserService;
+    private final ResidencyRecordService residencyRecordService;
+    private final AttachmentService attachmentService;
+    private final BuildingRepository buildingRepository;
+    private final FloorRepository floorRepository;
+    private final RoomRepository roomRepository;
+    private final BedRepository bedRepository;
+    private final StudentRepository studentRepository;
+
+    public RoomTransferRequestService(
+            RoomTransferRequestRepository requestRepository,
+            CurrentUserService currentUserService,
+            ResidencyRecordService residencyRecordService,
+            AttachmentService attachmentService,
+            BuildingRepository buildingRepository,
+            FloorRepository floorRepository,
+            RoomRepository roomRepository,
+            BedRepository bedRepository,
+            StudentRepository studentRepository) {
+        this.requestRepository = requestRepository;
+        this.currentUserService = currentUserService;
+        this.residencyRecordService = residencyRecordService;
+        this.attachmentService = attachmentService;
+        this.buildingRepository = buildingRepository;
+        this.floorRepository = floorRepository;
+        this.roomRepository = roomRepository;
+        this.bedRepository = bedRepository;
+        this.studentRepository = studentRepository;
+    }
+
+    @Transactional
+    public RoomTransferRequestResponse create(RoomTransferRequestCreateRequest requestDto) {
+        Student student = currentUserService.getCurrentStudent();
+        attachmentService.validateExists(requestDto.attachmentIds());
+        RoomTransferRequest request = buildRequest(
+                student,
+                requestDto.desiredBuildingId(),
+                requestDto.desiredFloorId(),
+                requestDto.desiredRoomId(),
+                requestDto.desiredBedId(),
+                requestDto.reason(),
+                requestDto.attachmentIds(),
+                null);
+        return toResponse(requestRepository.save(request));
+    }
+
+    @Transactional
+    public RoomTransferRequestResponse createFromCheckIn(
+            String checkInId, Student student, CheckInRoomTransferCreateRequest requestDto) {
+        if (requestRepository.existsByOriginCheckInId(checkInId)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "Biên bản nhận phòng này đã có yêu cầu chuyển phòng");
+        }
+        RoomTransferRequest request = buildRequest(
+                student,
+                requestDto.desiredBuildingId(),
+                requestDto.desiredFloorId(),
+                requestDto.desiredRoomId(),
+                requestDto.desiredBedId(),
+                requestDto.reason(),
+                null,
+                checkInId);
+        return toResponse(requestRepository.save(request));
+    }
+
+    private RoomTransferRequest buildRequest(
+            Student student,
+            String desiredBuildingId,
+            String desiredFloorId,
+            String desiredRoomId,
+            String desiredBedId,
+            String reason,
+            List<String> attachmentIds,
+            String originCheckInId) {
+        if (requestRepository.existsByStudentIdAndStatus(student.getId(), RoomTransferStatus.PENDING)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "Bạn đã có 1 yêu cầu chuyển phòng đang chờ duyệt");
+        }
+
+        Building desiredBuilding = buildingRepository
+                .findById(desiredBuildingId)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tòa mong muốn"));
+        Floor desiredFloor = null;
+        if (desiredFloorId != null && !desiredFloorId.isBlank()) {
+            desiredFloor = floorRepository
+                    .findById(desiredFloorId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tầng mong muốn"));
+        }
+        Room desiredRoom = roomRepository
+                .findById(desiredRoomId)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy phòng mong muốn"));
+        if (!desiredRoom.getBuilding().getId().equals(desiredBuilding.getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Phòng mong muốn không thuộc tòa đã chọn");
+        }
+        Bed desiredBed = bedRepository
+                .findById(desiredBedId)
+                .filter(bed -> bed.getRoom().getId().equals(desiredRoom.getId()))
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy giường mong muốn"));
+        if (desiredBed.getStatus() != BedStatus.AVAILABLE) {
+            throw new ApiException(HttpStatus.CONFLICT, "Giường mong muốn hiện không còn trống");
+        }
+
+        ResidencyRecord current = residencyRecordService
+                .findCurrent(student.getId())
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.BAD_REQUEST, "Sinh viên chưa có nơi ở hiện tại để yêu cầu chuyển phòng"));
+
+        RoomTransferRequest request = new RoomTransferRequest();
+        request.setOriginCheckInId(originCheckInId);
+        applyStudentSnapshot(request, student);
+        request.setCurrentBuilding(current.getBuilding());
+        request.setCurrentFloor(current.getFloor());
+        request.setCurrentRoom(current.getRoom());
+        request.setCurrentBed(current.getBed());
+        request.setDesiredBuilding(desiredBuilding);
+        request.setDesiredFloor(desiredFloor);
+        request.setDesiredRoom(desiredRoom);
+        request.setDesiredBed(desiredBed);
+        request.setReason(reason.trim());
+        if (attachmentIds != null) {
+            request.getAttachmentIds().addAll(attachmentIds);
+        }
+        return request;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoomTransferRequestResponse> getMine(int page, int size) {
+        validatePage(page, size);
+        String studentId = currentUserService.getCurrentStudent().getId();
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
+        return PageResponse.from(requestRepository.findByStudentId(studentId, pageable).map(this::toResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public RoomTransferRequestResponse getById(String id) {
+        RoomTransferRequest request = findOrThrow(id);
+        var user = currentUserService.getCurrentUser();
+        if (!request.getStudentId().equals(user.getId())) {
+            currentUserService.requireStaff();
+        }
+        return toResponse(request);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoomTransferRequestResponse> search(
+            int page,
+            int size,
+            String keyword,
+            String status,
+            String currentBuildingId,
+            String desiredBuildingId,
+            String fromDate,
+            String toDate) {
+        currentUserService.requireStaff();
+        validatePage(page, size);
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
+        Specification<RoomTransferRequest> specification = buildSpecification(
+                normalize(keyword),
+                parseStatus(status),
+                normalize(currentBuildingId),
+                normalize(desiredBuildingId));
+        specification = applyDateRange(specification, fromDate, toDate);
+        return PageResponse.from(requestRepository.findAll(specification, pageable).map(this::toResponse));
+    }
+
+    @Transactional
+    public RoomTransferRequestResponse approve(String id, RoomTransferProcessRequest processRequest) {
+        currentUserService.requireStaff();
+        RoomTransferRequest request = findOrThrow(id);
+        if (request.getStatus() != RoomTransferStatus.PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
+        }
+        Bed desiredBed = request.getDesiredBed();
+        if (desiredBed.getStatus() != BedStatus.AVAILABLE) {
+            throw new ApiException(HttpStatus.CONFLICT, "Giường mong muốn hiện không còn trống");
+        }
+
+        Bed oldBed = request.getCurrentBed();
+        if (oldBed != null) {
+            oldBed.setStatus(BedStatus.AVAILABLE);
+            oldBed.setStudentId(null);
+            bedRepository.save(oldBed);
+        }
+        desiredBed.setStatus(BedStatus.OCCUPIED);
+        desiredBed.setStudentId(request.getStudentId());
+        bedRepository.save(desiredBed);
+
+        studentRepository.findById(request.getStudentId()).ifPresent(student -> {
+            student.setRoomNumber(request.getDesiredRoom().getCode());
+            student.setStatus(StudentStatus.ACTIVE);
+            studentRepository.save(student);
+        });
+
+        residencyRecordService.recordRoomTransfer(
+                request.getStudentId(),
+                request.getId(),
+                request.getCurrentBuilding(),
+                request.getCurrentFloor(),
+                request.getCurrentRoom(),
+                request.getCurrentBed(),
+                request.getDesiredBuilding(),
+                request.getDesiredFloor(),
+                request.getDesiredRoom(),
+                request.getDesiredBed());
+
+        request.setStatus(RoomTransferStatus.APPROVED);
+        applyProcessing(request, processRequest != null ? processRequest.note() : null);
+        return toResponse(requestRepository.save(request));
+    }
+
+    @Transactional
+    public RoomTransferRequestResponse reject(String id, RoomTransferProcessRequest processRequest) {
+        currentUserService.requireStaff();
+        RoomTransferRequest request = findOrThrow(id);
+        if (request.getStatus() != RoomTransferStatus.PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
+        }
+        request.setStatus(RoomTransferStatus.REJECTED);
+        applyProcessing(request, processRequest != null ? processRequest.note() : null);
+        return toResponse(requestRepository.save(request));
+    }
+
+    private void applyProcessing(RoomTransferRequest request, String note) {
+        request.setProcessedNote(note);
+        request.setProcessedBy(currentUserService.getCurrentUser().getUsername());
+        request.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
+    }
+
+    private void applyStudentSnapshot(RoomTransferRequest request, Student student) {
+        request.setStudentId(student.getId());
+        request.setStudentCode(student.getStudentCode());
+        request.setStudentName(student.getFullName());
+        request.setFaculty(student.getFaculty());
+        request.setClassName(student.getCourse());
+        request.setPhone(student.getPhone());
+        request.setEmail(student.getEmail());
+    }
+
+    private RoomTransferRequestResponse toResponse(RoomTransferRequest request) {
+        return RoomTransferRequestResponse.from(
+                request, attachmentService.resolveSummaries(request.getAttachmentIds()));
+    }
+
+    private RoomTransferRequest findOrThrow(String id) {
+        return requestRepository
+                .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu"));
+    }
+
+    private Specification<RoomTransferRequest> buildSpecification(
+            String keyword, RoomTransferStatus status, String currentBuildingId, String desiredBuildingId) {
+        Specification<RoomTransferRequest> specification = (root, query, cb) -> cb.conjunction();
+        if (keyword != null) {
+            String pattern = "%" + keyword.toLowerCase(Locale.ROOT) + "%";
+            specification = specification.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("studentName")), pattern),
+                    cb.like(cb.lower(root.get("studentCode")), pattern)));
+        }
+        if (status != null) {
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (currentBuildingId != null) {
+            specification = specification.and(
+                    (root, query, cb) -> cb.equal(root.get("currentBuilding").get("id"), currentBuildingId));
+        }
+        if (desiredBuildingId != null) {
+            specification = specification.and(
+                    (root, query, cb) -> cb.equal(root.get("desiredBuilding").get("id"), desiredBuildingId));
+        }
+        return specification;
+    }
+
+    private Specification<RoomTransferRequest> applyDateRange(
+            Specification<RoomTransferRequest> specification, String fromDate, String toDate) {
+        try {
+            if (fromDate != null && !fromDate.isBlank()) {
+                java.time.LocalDate from = java.time.LocalDate.parse(fromDate.trim());
+                OffsetDateTime start = from.atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
+                specification = specification.and(
+                        (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("submittedAt"), start));
+            }
+            if (toDate != null && !toDate.isBlank()) {
+                java.time.LocalDate to = java.time.LocalDate.parse(toDate.trim());
+                OffsetDateTime end = to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
+                specification = specification.and(
+                        (root, query, cb) -> cb.lessThan(root.get("submittedAt"), end));
+            }
+        } catch (java.time.format.DateTimeParseException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "fromDate/toDate phải theo định dạng yyyy-MM-dd");
+        }
+        return specification;
+    }
+
+    private String normalize(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private RoomTransferStatus parseStatus(String value) {
+        if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
+            return null;
+        }
+        try {
+            return RoomTransferStatus.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "status không hợp lệ");
+        }
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
+        }
+    }
+}
