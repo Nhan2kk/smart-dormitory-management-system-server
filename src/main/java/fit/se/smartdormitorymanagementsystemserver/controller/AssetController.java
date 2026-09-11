@@ -10,6 +10,7 @@ import fit.se.smartdormitorymanagementsystemserver.service.AssetService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,7 +22,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/assets")
+@RequestMapping("/management/assets")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.xem')")
 public class AssetController {
     private final AssetService assetService;
 
@@ -65,17 +67,20 @@ public class AssetController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly')")
     public ResponseEntity<AssetResponse> createAsset(@Valid @RequestBody AssetRequest request) {
         return ResponseEntity.ok(assetService.createAsset(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly')")
     public ResponseEntity<AssetResponse> updateAsset(
             @PathVariable String id, @Valid @RequestBody AssetRequest request) {
         return ResponseEntity.ok(assetService.updateAsset(id, request));
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly')")
     public ResponseEntity<Void> deleteAsset(@PathVariable String id) {
         assetService.deleteAsset(id);
         return ResponseEntity.noContent().build();
@@ -88,6 +93,7 @@ public class AssetController {
     }
 
     @PostMapping("/{id}/maintenance-history")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly')")
     public ResponseEntity<AssetMaintenanceRecordResponse> addMaintenanceRecord(
             @PathVariable String id, @Valid @RequestBody AssetMaintenanceRecordRequest request) {
         return ResponseEntity.ok(assetService.addMaintenanceRecord(id, request));

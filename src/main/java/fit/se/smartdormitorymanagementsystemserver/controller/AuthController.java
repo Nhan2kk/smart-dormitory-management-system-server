@@ -40,8 +40,8 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("/me")
-    public ResponseEntity<AuthUserResponse> me(Principal principal) {
-        return ResponseEntity.ok(authService.me(principal.getName()));
+    @GetMapping("/session")
+    public ResponseEntity<AuthUserResponse> getSession(Principal principal) {
+        return ResponseEntity.ok(authService.getSession(principal.getName()));
     }
 }

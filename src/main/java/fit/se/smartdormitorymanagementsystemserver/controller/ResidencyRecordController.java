@@ -2,30 +2,22 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
-import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
 import fit.se.smartdormitorymanagementsystemserver.service.ResidencyRecordService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/residency-records")
+@RequestMapping("/management/residency-records")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('ho_so_cu_tru.xem')")
 public class ResidencyRecordController {
-    private final CurrentUserService currentUserService;
     private final ResidencyRecordService residencyRecordService;
 
-    public ResidencyRecordController(
-            CurrentUserService currentUserService, ResidencyRecordService residencyRecordService) {
-        this.currentUserService = currentUserService;
+    public ResidencyRecordController(ResidencyRecordService residencyRecordService) {
         this.residencyRecordService = residencyRecordService;
-    }
-
-    @GetMapping("/me")
-    public ResponseEntity<ResidencyRecordResponse> getMyCurrentResidency() {
-        String studentId = currentUserService.getCurrentStudent().getId();
-        return ResponseEntity.ok(residencyRecordService.getCurrentOrThrow(studentId));
     }
 
     @GetMapping
@@ -34,7 +26,6 @@ public class ResidencyRecordController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String studentId,
             @RequestParam(required = false) String recordType) {
-        currentUserService.requireStaff();
         return ResponseEntity.ok(residencyRecordService.getRecords(page, size, studentId, recordType));
     }
 }

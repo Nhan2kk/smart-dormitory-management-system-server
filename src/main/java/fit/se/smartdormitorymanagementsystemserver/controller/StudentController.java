@@ -6,8 +6,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentSearchRequ
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentStatisticsResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.StudentService;
 import jakarta.validation.Valid;
-import java.security.Principal;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,7 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/students")
+@RequestMapping("/management/students")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('sinh_vien.xem')")
 public class StudentController {
     private final StudentService studentService;
 
@@ -42,11 +43,6 @@ public class StudentController {
     @GetMapping("/statistics")
     public ResponseEntity<StudentStatisticsResponse> getStatistics() {
         return ResponseEntity.ok(studentService.getStudentStatistics());
-    }
-
-    @PostMapping("/me")
-    public ResponseEntity<StudentResponse> getCurrentStudent(Principal principal) {
-        return ResponseEntity.ok(studentService.getCurrentStudent(principal.getName()));
     }
 
     @GetMapping("/{id}")

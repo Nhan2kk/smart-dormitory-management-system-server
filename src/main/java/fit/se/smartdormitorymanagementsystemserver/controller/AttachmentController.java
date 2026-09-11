@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 import fit.se.smartdormitorymanagementsystemserver.dto.attachment.AttachmentResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.AttachmentService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -11,6 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/attachments")
+@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE', 'STUDENT')")
 public class AttachmentController {
     private final AttachmentService attachmentService;
 

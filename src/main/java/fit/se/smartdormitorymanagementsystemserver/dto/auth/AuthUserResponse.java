@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.auth;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Set;
 
 public record AuthUserResponse(
         String id,
@@ -14,10 +15,11 @@ public record AuthUserResponse(
         String gender,
         LocalDate birthDate,
         String role,
+        Set<String> permissions,
         boolean active,
         OffsetDateTime createdAt) {
 
-    public static AuthUserResponse from(User user) {
+    public static AuthUserResponse from(User user, Set<String> permissions) {
         return new AuthUserResponse(
                 user.getId(),
                 user.getUsername(),
@@ -28,6 +30,7 @@ public record AuthUserResponse(
                 user.getGender(),
                 user.getBirthDate(),
                 user.getRole().name(),
+                permissions,
                 user.isActive(),
                 user.getCreatedAt());
     }

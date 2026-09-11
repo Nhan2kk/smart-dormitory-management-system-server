@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -24,7 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
-@RequestMapping("/regulations")
+@RequestMapping("/management/regulations")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.xem')")
 public class RegulationController {
     private final RegulationService service;
 
@@ -48,6 +50,7 @@ public class RegulationController {
     }
 
     @PostMapping(consumes = "multipart/form-data")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public ResponseEntity<RegulationDocumentResponse> upload(
             @RequestPart MultipartFile file,
             @RequestPart String title,
@@ -58,12 +61,14 @@ public class RegulationController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public RegulationDocumentResponse update(
             @PathVariable String id, @Valid @RequestBody RegulationUpdateRequest request) {
         return service.update(id, request);
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         service.delete(id);
         return ResponseEntity.noContent().build();
@@ -75,12 +80,14 @@ public class RegulationController {
     }
 
     @PostMapping("/categories")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public ResponseEntity<RegulationCategoryResponse> createCategory(
             @Valid @RequestBody RegulationCategoryRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createCategory(request));
     }
 
     @DeleteMapping("/categories/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public ResponseEntity<Void> deleteCategory(@PathVariable String id) {
         service.deleteCategory(id);
         return ResponseEntity.noContent().build();

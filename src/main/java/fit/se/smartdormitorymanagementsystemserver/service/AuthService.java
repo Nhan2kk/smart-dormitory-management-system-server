@@ -29,16 +29,19 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final PermissionService permissionService;
 
     public AuthService(
             UserRepository userRepository,
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService) {
+            JwtService jwtService,
+            PermissionService permissionService) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.permissionService = permissionService;
     }
 
     @Transactional
@@ -87,11 +90,11 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
-    public AuthUserResponse me(String username) {
+    public AuthUserResponse getSession(String username) {
         User user = userRepository
                 .findByUsername(username)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng"));
-        return AuthUserResponse.from(user);
+        return AuthUserResponse.from(user, permissionService.getEffectivePermissions(user.getRole()));
     }
 
     private AuthResponse issueTokens(User user) {
@@ -111,7 +114,7 @@ public class AuthService {
                 "Bearer",
                 jwtService.getAccessTokenExpiresInSeconds(),
                 jwtService.getRefreshTokenExpiresInSeconds(),
-                AuthUserResponse.from(user));
+                AuthUserResponse.from(user, permissionService.getEffectivePermissions(user.getRole())));
     }
 
     private String generateRefreshTokenValue() {

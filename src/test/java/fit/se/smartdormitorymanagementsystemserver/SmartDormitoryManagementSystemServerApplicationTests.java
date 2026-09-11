@@ -52,7 +52,7 @@ class SmartDormitoryManagementSystemServerApplicationTests {
         var admin = userRepository.findByUsername("admin").orElseThrow();
         String token = jwtService.generateAccessToken(admin);
 
-        mockMvc.perform(post("/students/searchRequest")
+        mockMvc.perform(post("/management/students/searchRequest")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
