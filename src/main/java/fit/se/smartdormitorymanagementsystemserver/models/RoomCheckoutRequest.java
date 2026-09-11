@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -98,6 +99,27 @@ public class RoomCheckoutRequest {
 
     @Column(name = "processed_at")
     private OffsetDateTime processedAt;
+
+    @Column(name = "deposit_amount", precision = 14, scale = 2)
+    private BigDecimal depositAmount;
+
+    @Column(name = "total_incurred_cost", precision = 14, scale = 2)
+    private BigDecimal totalIncurredCost;
+
+    @Column(name = "total_paid_cost", precision = 14, scale = 2)
+    private BigDecimal totalPaidCost;
+
+    @Column(name = "outstanding_debt", precision = 14, scale = 2)
+    private BigDecimal outstandingDebt;
+
+    @Column(name = "deposit_refund_amount", precision = 14, scale = 2)
+    private BigDecimal depositRefundAmount;
+
+    @Column(name = "remaining_debt_after_deposit", precision = 14, scale = 2)
+    private BigDecimal remainingDebtAfterDeposit;
+
+    @Column(name = "settled_at")
+    private OffsetDateTime settledAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

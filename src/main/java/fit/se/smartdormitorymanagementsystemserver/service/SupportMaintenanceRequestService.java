@@ -2,9 +2,12 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceConfirmRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceProcessRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRepairRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
 import fit.se.smartdormitorymanagementsystemserver.enums.IssueLocation;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenancePriority;
@@ -16,10 +19,12 @@ import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
 import fit.se.smartdormitorymanagementsystemserver.repository.SupportMaintenanceRequestRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -34,18 +39,24 @@ public class SupportMaintenanceRequestService {
     private final ResidencyRecordService residencyRecordService;
     private final AttachmentService attachmentService;
     private final AssetService assetService;
+    private final BillService billService;
+    private final long autoConfirmDays;
 
     public SupportMaintenanceRequestService(
             SupportMaintenanceRequestRepository requestRepository,
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService,
             AttachmentService attachmentService,
-            AssetService assetService) {
+            AssetService assetService,
+            BillService billService,
+            @Value("${app.support-maintenance.auto-confirm-days:7}") long autoConfirmDays) {
         this.requestRepository = requestRepository;
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;
         this.attachmentService = attachmentService;
         this.assetService = assetService;
+        this.billService = billService;
+        this.autoConfirmDays = autoConfirmDays;
     }
 
     @Transactional
@@ -94,25 +105,25 @@ public class SupportMaintenanceRequestService {
         return requestRepository.save(request);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PageResponse<SupportMaintenanceRequestResponse> getMine(int page, int size) {
         validatePage(page, size);
         String studentId = currentUserService.getCurrentStudent().getId();
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
-        return PageResponse.from(requestRepository.findByStudentId(studentId, pageable).map(this::toResponse));
+        return PageResponse.from(requestRepository.findByStudentId(studentId, pageable).map(this::toResponseWithAutoConfirm));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public SupportMaintenanceRequestResponse getById(String id) {
         SupportMaintenanceRequest request = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
         if (!request.getStudentId().equals(user.getId())) {
             currentUserService.requireStaff();
         }
-        return toResponse(request);
+        return toResponseWithAutoConfirm(request);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PageResponse<SupportMaintenanceRequestResponse> search(
             int page,
             int size,
@@ -127,28 +138,20 @@ public class SupportMaintenanceRequestService {
         Specification<SupportMaintenanceRequest> specification = buildSpecification(
                 normalize(keyword), parseStatus(status), parsePriorityOrNull(priority),
                 parseIssueTypeOrNull(issueType), normalize(buildingId));
-        return PageResponse.from(requestRepository.findAll(specification, pageable).map(this::toResponse));
+        return PageResponse.from(
+                requestRepository.findAll(specification, pageable).map(this::toResponseWithAutoConfirm));
     }
 
     @Transactional
-    public SupportMaintenanceRequestResponse approve(String id, SupportMaintenanceProcessRequest processRequest) {
+    public SupportMaintenanceRequestResponse receive(String id, SupportMaintenanceProcessRequest processRequest) {
         currentUserService.requireStaff();
         SupportMaintenanceRequest request = findOrThrow(id);
         if (request.getStatus() != SupportMaintenanceStatus.PENDING) {
             throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
         }
-        request.setStatus(SupportMaintenanceStatus.APPROVED);
+        request.setStatus(SupportMaintenanceStatus.RECEIVED);
+        request.setReceivedAt(OffsetDateTime.now(ZoneOffset.UTC));
         applyProcessing(request, processRequest);
-
-        if (request.getOriginCheckInAssetId() != null) {
-            assetService.addMaintenanceRecord(
-                    request.getOriginCheckInAssetId(),
-                    new AssetMaintenanceRecordRequest(
-                            LocalDate.now(),
-                            request.getDescription(),
-                            null,
-                            request.getProcessedBy()));
-        }
         return toResponse(requestRepository.save(request));
     }
 
@@ -164,8 +167,103 @@ public class SupportMaintenanceRequestService {
         return toResponse(requestRepository.save(request));
     }
 
+    @Transactional
+    public SupportMaintenanceRequestResponse markRepaired(String id, SupportMaintenanceRepairRequest repairRequest) {
+        currentUserService.requireStaff();
+        SupportMaintenanceRequest request = findOrThrow(id);
+        if (request.getStatus() != SupportMaintenanceStatus.RECEIVED
+                && request.getStatus() != SupportMaintenanceStatus.REOPENED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu chưa được tiếp nhận hoặc đã hoàn tất");
+        }
+        request.setStatus(SupportMaintenanceStatus.REPAIRED);
+        request.setRepairedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        applyProcessing(request, repairRequest != null ? repairRequest.note() : null);
+
+        BigDecimal costAmount = repairRequest != null ? repairRequest.costAmount() : null;
+        if (costAmount != null && costAmount.signum() < 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "costAmount phải >= 0");
+        }
+        CostResponsibility responsibility = repairRequest != null && repairRequest.costResponsibility() != null
+                ? parseCostResponsibility(repairRequest.costResponsibility())
+                : null;
+        request.setCostAmount(costAmount);
+        request.setCostResponsibility(responsibility);
+
+        if (responsibility == CostResponsibility.STUDENT && costAmount != null && costAmount.signum() > 0) {
+            var bill = billService.createFromSupportMaintenance(request, currentUserService.getCurrentUser().getUsername());
+            request.setBillId(bill.getId());
+        }
+
+        if (request.getOriginCheckInAssetId() != null) {
+            assetService.addMaintenanceRecord(
+                    request.getOriginCheckInAssetId(),
+                    new AssetMaintenanceRecordRequest(
+                            LocalDate.now(),
+                            request.getDescription(),
+                            costAmount,
+                            request.getProcessedBy()));
+        }
+        return toResponse(requestRepository.save(request));
+    }
+
+    @Transactional
+    public SupportMaintenanceRequestResponse confirmByStudent(String id, SupportMaintenanceConfirmRequest confirmRequest) {
+        Student student = currentUserService.getCurrentStudent();
+        SupportMaintenanceRequest request = findOrThrow(id);
+        if (!request.getStudentId().equals(student.getId())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu");
+        }
+        if (request.getStatus() != SupportMaintenanceStatus.REPAIRED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu chưa ở trạng thái đã sửa chữa");
+        }
+        String result = confirmRequest != null ? confirmRequest.result() : null;
+        if (!"done".equals(result) && !"not_done".equals(result)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "result phải là 'done' hoặc 'not_done'");
+        }
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        if ("done".equals(result)) {
+            request.setStatus(SupportMaintenanceStatus.COMPLETED);
+            request.setCompletedAt(now);
+            request.setCompletedBy(currentUserService.getCurrentUser().getUsername());
+        } else {
+            request.setStatus(SupportMaintenanceStatus.REOPENED);
+            request.setStudentFeedbackAt(now);
+            request.setStudentFeedbackNote(confirmRequest.note());
+            request.setReopenCount(request.getReopenCount() + 1);
+        }
+        return toResponse(requestRepository.save(request));
+    }
+
+    private SupportMaintenanceRequestResponse toResponseWithAutoConfirm(SupportMaintenanceRequest request) {
+        return toResponse(autoConfirmIfDue(request));
+    }
+
+    private SupportMaintenanceRequest autoConfirmIfDue(SupportMaintenanceRequest request) {
+        if (request.getStatus() == SupportMaintenanceStatus.REPAIRED
+                && request.getRepairedAt() != null
+                && request.getRepairedAt().plusDays(autoConfirmDays).isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
+            request.setStatus(SupportMaintenanceStatus.COMPLETED);
+            request.setCompletedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            request.setCompletedBy("system");
+            return requestRepository.save(request);
+        }
+        return request;
+    }
+
+    private CostResponsibility parseCostResponsibility(String value) {
+        try {
+            return CostResponsibility.fromWireValue(value);
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "costResponsibility không hợp lệ");
+        }
+    }
+
     private void applyProcessing(SupportMaintenanceRequest request, SupportMaintenanceProcessRequest processRequest) {
-        request.setProcessedNote(processRequest != null ? processRequest.note() : null);
+        applyProcessing(request, processRequest != null ? processRequest.note() : null);
+    }
+
+    private void applyProcessing(SupportMaintenanceRequest request, String note) {
+        request.setProcessedNote(note);
         request.setProcessedBy(currentUserService.getCurrentUser().getUsername());
         request.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
     }

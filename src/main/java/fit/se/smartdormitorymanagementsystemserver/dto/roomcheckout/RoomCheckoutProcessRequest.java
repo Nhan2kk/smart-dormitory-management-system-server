@@ -1,3 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout;
 
-public record RoomCheckoutProcessRequest(String note) {}
+import java.util.List;
+
+public record RoomCheckoutProcessRequest(String note, List<RoomCheckoutExtraChargeItem> extraCharges) {}

@@ -1,8 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -30,10 +32,18 @@ public record RoomCheckoutRequestResponse(
         String processedNote,
         String processedBy,
         OffsetDateTime processedAt,
+        BigDecimal depositAmount,
+        BigDecimal totalIncurredCost,
+        BigDecimal totalPaidCost,
+        BigDecimal outstandingDebt,
+        BigDecimal depositRefundAmount,
+        BigDecimal remainingDebtAfterDeposit,
+        OffsetDateTime settledAt,
+        List<BillResponse> bills,
         List<RequestTimelineItem> history) {
 
     public static RoomCheckoutRequestResponse from(
-            RoomCheckoutRequest request, List<AttachmentSummaryResponse> attachments) {
+            RoomCheckoutRequest request, List<AttachmentSummaryResponse> attachments, List<BillResponse> bills) {
         return new RoomCheckoutRequestResponse(
                 request.getId(),
                 request.getStudentId(),
@@ -56,6 +66,14 @@ public record RoomCheckoutRequestResponse(
                 request.getProcessedNote(),
                 request.getProcessedBy(),
                 request.getProcessedAt(),
+                request.getDepositAmount(),
+                request.getTotalIncurredCost(),
+                request.getTotalPaidCost(),
+                request.getOutstandingDebt(),
+                request.getDepositRefundAmount(),
+                request.getRemainingDebtAfterDeposit(),
+                request.getSettledAt(),
+                bills,
                 buildHistory(request));
     }
 

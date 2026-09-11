@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
 import fit.se.smartdormitorymanagementsystemserver.enums.IssueLocation;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenancePriority;
@@ -18,6 +19,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -109,6 +111,37 @@ public class SupportMaintenanceRequest {
 
     @Column(name = "origin_check_in_asset_id", length = 36)
     private String originCheckInAssetId;
+
+    @Column(name = "received_at")
+    private OffsetDateTime receivedAt;
+
+    @Column(name = "repaired_at")
+    private OffsetDateTime repairedAt;
+
+    @Column(name = "cost_amount", precision = 14, scale = 2)
+    private BigDecimal costAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cost_responsibility", length = 20)
+    private CostResponsibility costResponsibility;
+
+    @Column(name = "bill_id", length = 40)
+    private String billId;
+
+    @Column(name = "completed_at")
+    private OffsetDateTime completedAt;
+
+    @Column(name = "completed_by", length = 100)
+    private String completedBy;
+
+    @Column(name = "student_feedback_at")
+    private OffsetDateTime studentFeedbackAt;
+
+    @Column(name = "student_feedback_note", columnDefinition = "TEXT")
+    private String studentFeedbackNote;
+
+    @Column(name = "reopen_count", nullable = false)
+    private int reopenCount = 0;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

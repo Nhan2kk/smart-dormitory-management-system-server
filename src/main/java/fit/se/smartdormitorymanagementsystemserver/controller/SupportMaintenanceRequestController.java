@@ -1,7 +1,9 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceConfirmRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceProcessRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRepairRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.SupportMaintenanceRequestService;
@@ -54,15 +56,27 @@ public class SupportMaintenanceRequestController {
         return ResponseEntity.ok(service.search(page, size, keyword, status, priority, issueType, buildingId));
     }
 
-    @PutMapping("/{id}/approve")
-    public ResponseEntity<SupportMaintenanceRequestResponse> approve(
+    @PutMapping("/{id}/receive")
+    public ResponseEntity<SupportMaintenanceRequestResponse> receive(
             @PathVariable String id, @RequestBody(required = false) SupportMaintenanceProcessRequest request) {
-        return ResponseEntity.ok(service.approve(id, request));
+        return ResponseEntity.ok(service.receive(id, request));
     }
 
     @PutMapping("/{id}/reject")
     public ResponseEntity<SupportMaintenanceRequestResponse> reject(
             @PathVariable String id, @RequestBody(required = false) SupportMaintenanceProcessRequest request) {
         return ResponseEntity.ok(service.reject(id, request));
+    }
+
+    @PutMapping("/{id}/repair")
+    public ResponseEntity<SupportMaintenanceRequestResponse> repair(
+            @PathVariable String id, @RequestBody(required = false) SupportMaintenanceRepairRequest request) {
+        return ResponseEntity.ok(service.markRepaired(id, request));
+    }
+
+    @PutMapping("/{id}/confirm")
+    public ResponseEntity<SupportMaintenanceRequestResponse> confirm(
+            @PathVariable String id, @RequestBody(required = false) SupportMaintenanceConfirmRequest request) {
+        return ResponseEntity.ok(service.confirmByStudent(id, request));
     }
 }

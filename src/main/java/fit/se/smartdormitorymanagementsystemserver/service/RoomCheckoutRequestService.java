@@ -1,22 +1,31 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutExtraChargeItem;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
+import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomCheckoutRequestRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -33,6 +42,8 @@ public class RoomCheckoutRequestService {
     private final AttachmentService attachmentService;
     private final BedRepository bedRepository;
     private final StudentRepository studentRepository;
+    private final CheckInRecordRepository checkInRecordRepository;
+    private final BillService billService;
 
     public RoomCheckoutRequestService(
             RoomCheckoutRequestRepository requestRepository,
@@ -40,13 +51,17 @@ public class RoomCheckoutRequestService {
             ResidencyRecordService residencyRecordService,
             AttachmentService attachmentService,
             BedRepository bedRepository,
-            StudentRepository studentRepository) {
+            StudentRepository studentRepository,
+            CheckInRecordRepository checkInRecordRepository,
+            BillService billService) {
         this.requestRepository = requestRepository;
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;
         this.attachmentService = attachmentService;
         this.bedRepository = bedRepository;
         this.studentRepository = studentRepository;
+        this.checkInRecordRepository = checkInRecordRepository;
+        this.billService = billService;
     }
 
     @Transactional
@@ -112,6 +127,20 @@ public class RoomCheckoutRequestService {
         if (request.getStatus() != RoomCheckoutStatus.PENDING) {
             throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
         }
+        String staffUsername = currentUserService.getCurrentUser().getUsername();
+        if (processRequest != null && processRequest.extraCharges() != null) {
+            for (RoomCheckoutExtraChargeItem item : processRequest.extraCharges()) {
+                if (item.title() == null || item.title().isBlank()
+                        || item.amount() == null || item.amount().signum() <= 0) {
+                    throw new ApiException(
+                            HttpStatus.BAD_REQUEST, "extraCharges cần title và amount > 0");
+                }
+                billService.createFromCheckoutSettlement(
+                        request, item.title().trim(), item.relatedAsset(), item.amount(), staffUsername);
+            }
+        }
+        settle(request);
+
         Bed bed = request.getBed();
         bed.setStatus(BedStatus.AVAILABLE);
         bed.setStudentId(null);
@@ -166,9 +195,34 @@ public class RoomCheckoutRequestService {
         request.setEmail(student.getEmail());
     }
 
+    private void settle(RoomCheckoutRequest request) {
+        BigDecimal depositAmount = checkInRecordRepository
+                .findFirstByStudentIdAndStatusOrderByCreatedAtDesc(request.getStudentId(), CheckInStatus.COMPLETED)
+                .map(record -> record.getDepositPaid() != null ? record.getDepositPaid() : BigDecimal.ZERO)
+                .orElse(BigDecimal.ZERO);
+
+        List<Bill> bills = billService.findAllForStudent(request.getStudentId());
+        BigDecimal totalIncurredCost =
+                billService.sumByStatuses(bills, EnumSet.of(BillStatus.PENDING, BillStatus.PAID, BillStatus.FAILED));
+        BigDecimal totalPaidCost = billService.sumByStatuses(bills, EnumSet.of(BillStatus.PAID));
+        BigDecimal outstandingDebt =
+                billService.sumByStatuses(bills, EnumSet.of(BillStatus.PENDING, BillStatus.FAILED));
+
+        request.setDepositAmount(depositAmount);
+        request.setTotalIncurredCost(totalIncurredCost);
+        request.setTotalPaidCost(totalPaidCost);
+        request.setOutstandingDebt(outstandingDebt);
+        request.setDepositRefundAmount(depositAmount.subtract(outstandingDebt).max(BigDecimal.ZERO));
+        request.setRemainingDebtAfterDeposit(outstandingDebt.subtract(depositAmount).max(BigDecimal.ZERO));
+        request.setSettledAt(OffsetDateTime.now(ZoneOffset.UTC));
+    }
+
     private RoomCheckoutRequestResponse toResponse(RoomCheckoutRequest request) {
+        List<BillResponse> bills = billService.findAllForStudent(request.getStudentId()).stream()
+                .map(BillResponse::from)
+                .toList();
         return RoomCheckoutRequestResponse.from(
-                request, attachmentService.resolveSummaries(request.getAttachmentIds()));
+                request, attachmentService.resolveSummaries(request.getAttachmentIds()), bills);
     }
 
     private RoomCheckoutRequest findOrThrow(String id) {

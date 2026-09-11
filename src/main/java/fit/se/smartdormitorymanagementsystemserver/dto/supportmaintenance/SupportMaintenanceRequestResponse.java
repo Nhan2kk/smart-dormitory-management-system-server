@@ -1,8 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 public record SupportMaintenanceRequestResponse(
@@ -28,7 +31,18 @@ public record SupportMaintenanceRequestResponse(
         String processedBy,
         OffsetDateTime processedAt,
         String source,
-        String originCheckInAssetId) {
+        String originCheckInAssetId,
+        OffsetDateTime receivedAt,
+        OffsetDateTime repairedAt,
+        BigDecimal costAmount,
+        String costResponsibility,
+        String billId,
+        OffsetDateTime completedAt,
+        String completedBy,
+        OffsetDateTime studentFeedbackAt,
+        String studentFeedbackNote,
+        int reopenCount,
+        List<RequestTimelineItem> history) {
 
     public static SupportMaintenanceRequestResponse from(
             SupportMaintenanceRequest request, List<AttachmentSummaryResponse> attachments) {
@@ -55,6 +69,38 @@ public record SupportMaintenanceRequestResponse(
                 request.getProcessedBy(),
                 request.getProcessedAt(),
                 request.getSource().toWireValue(),
-                request.getOriginCheckInAssetId());
+                request.getOriginCheckInAssetId(),
+                request.getReceivedAt(),
+                request.getRepairedAt(),
+                request.getCostAmount(),
+                request.getCostResponsibility() != null ? request.getCostResponsibility().toWireValue() : null,
+                request.getBillId(),
+                request.getCompletedAt(),
+                request.getCompletedBy(),
+                request.getStudentFeedbackAt(),
+                request.getStudentFeedbackNote(),
+                request.getReopenCount(),
+                buildHistory(request));
+    }
+
+    private static List<RequestTimelineItem> buildHistory(SupportMaintenanceRequest request) {
+        List<RequestTimelineItem> history = new ArrayList<>();
+        history.add(new RequestTimelineItem("submitted", request.getSubmittedAt(), null));
+        if (request.getReceivedAt() != null) {
+            history.add(new RequestTimelineItem("received", request.getReceivedAt(), request.getProcessedBy()));
+        }
+        if (request.getRepairedAt() != null) {
+            history.add(new RequestTimelineItem("repaired", request.getRepairedAt(), request.getProcessedBy()));
+        }
+        if (request.getStudentFeedbackAt() != null) {
+            history.add(new RequestTimelineItem("reopened", request.getStudentFeedbackAt(), request.getStudentName()));
+        }
+        if (request.getCompletedAt() != null) {
+            history.add(new RequestTimelineItem("completed", request.getCompletedAt(), request.getCompletedBy()));
+        }
+        if (request.getStatus().name().equals("REJECTED") && request.getProcessedAt() != null) {
+            history.add(new RequestTimelineItem("rejected", request.getProcessedAt(), request.getProcessedBy()));
+        }
+        return history;
     }
 }
