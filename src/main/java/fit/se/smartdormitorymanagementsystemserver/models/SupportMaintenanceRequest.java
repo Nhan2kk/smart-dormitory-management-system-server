@@ -140,6 +140,13 @@ public class SupportMaintenanceRequest {
     @Column(name = "student_feedback_note", columnDefinition = "TEXT")
     private String studentFeedbackNote;
 
+    @ElementCollection
+    @CollectionTable(
+            name = "support_maintenance_request_feedback_attachments",
+            joinColumns = @JoinColumn(name = "request_id"))
+    @Column(name = "attachment_id", length = 36)
+    private List<String> studentFeedbackAttachmentIds = new ArrayList<>();
+
     @Column(name = "reopen_count", nullable = false)
     private int reopenCount = 0;
 

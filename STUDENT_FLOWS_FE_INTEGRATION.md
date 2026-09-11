@@ -72,6 +72,22 @@ sau — FE cần theo đúng các điểm này:
     - **Mô phỏng thanh toán** — giống `POST /registrations/{id}/pay` đã có, `POST /bills/{id}/pay`
       **không** gọi cổng thanh toán thật, xác nhận thành công ngay lập tức và chuyển
       `status: "paid"`.
+14. **(Cập nhật 2026-09-11)** `PUT /support-maintenance-requests/{id}/confirm` bổ sung
+    `note`/`attachmentIds` cho **cả 2** trường hợp `done` lẫn `not_done` (trước đó `note` chỉ lưu
+    khi `not_done`, và hoàn toàn chưa có ảnh minh chứng) — lưu vào
+    `studentFeedbackNote`/`studentFeedbackAttachments`. Response của `SupportMaintenanceRequest`
+    cũng trả kèm object `bill` đầy đủ (không chỉ `billId`) để trang quản trị hiển thị ngay trạng
+    thái thanh toán mà không cần gọi thêm API — xem mục 8.1/8.2/8.3.
+15. **(Cập nhật 2026-09-11 — tiếp)** `studentFeedbackNote`/`studentFeedbackAttachments` ở điểm 14
+    bị **ghi đè** mỗi lần `confirm`, mất dữ liệu các lần `reopened` trước đó khi `reopenCount > 1`.
+    Đã sửa: thêm `studentFeedbackHistory[]` (append-only, mỗi lần `confirm` thêm 1 phần tử, không
+    xoá phần tử cũ) — xem mục 8.1/8.3. 3 field cũ **vẫn giữ nguyên** (chỉ phản ánh lần gần nhất) để
+    không phá vỡ UI đang dùng chúng, nhưng trang admin nên đọc `studentFeedbackHistory` thay vì 3
+    field đó để không mất lịch sử.
+16. **(Cập nhật 2026-09-11 — tiếp)** `GET /me/requests` (mục 11) bổ sung `billId`/`billStatus` vào
+    mỗi phần tử `StudentRequestSummary` — chỉ có giá trị với `kind: 'supportMaintenance'` hoặc
+    `'roomCheckout'` (2 loại duy nhất sinh `Bill`), để trang danh sách dựng cột "Trạng thái thanh
+    toán" mà không cần gọi thêm API chi tiết cho từng dòng.
 
 ---
 
@@ -611,6 +627,13 @@ type SupportMaintenanceIssueType =
 type SupportMaintenanceSource = 'student_submitted' | 'check_in';
 type CostResponsibility = 'student' | 'dormitory' | 'none';
 
+type StudentFeedbackHistoryItem = {
+  result: 'done' | 'not_done';
+  note: string | null;
+  attachments: AttachmentSummary[];
+  occurredAt: string;
+};
+
 type SupportMaintenanceRequest = {
   id: string;
   studentId: string;
@@ -640,10 +663,13 @@ type SupportMaintenanceRequest = {
   costAmount: number | null; // chi phí sửa chữa, do BQL nhập lúc 'repair'
   costResponsibility: CostResponsibility | null;
   billId: string | null; // có giá trị nếu costResponsibility = 'student' và costAmount > 0
+  bill: Bill | null; // hoá đơn đầy đủ (mục 9.1) — dùng field bill.status để biết đã thanh toán chưa
   completedAt: string | null;
   completedBy: string | null; // username sinh viên, hoặc "system" nếu auto-confirm
-  studentFeedbackAt: string | null; // mốc sinh viên chọn "chưa sửa chữa xong"
-  studentFeedbackNote: string | null;
+  studentFeedbackAt: string | null; // mốc LẦN GẦN NHẤT sinh viên xác nhận (cả 'done' lẫn 'not_done')
+  studentFeedbackNote: string | null; // lý do LẦN GẦN NHẤT — giữ để tương thích ngược, ưu tiên đọc studentFeedbackHistory
+  studentFeedbackAttachments: AttachmentSummary[]; // ảnh LẦN GẦN NHẤT — giữ để tương thích ngược
+  studentFeedbackHistory: StudentFeedbackHistoryItem[]; // TOÀN BỘ lịch sử — mỗi lần confirm append 1 phần tử, không ghi đè
   reopenCount: number; // số lần bị mở lại
   history: RequestTimelineItem[]; // status thêm: 'received' | 'repaired' | 'reopened' | 'completed'
 };
@@ -674,22 +700,31 @@ type SupportMaintenanceRequest = {
 Lưu ý: **không** gửi `buildingId`/`roomId` — BE tự tra vị trí từ hồ sơ lưu trú hiện tại của sinh
 viên (chỉ set `room` khi `issueLocation = "room"`).
 
-Request `PUT .../confirm`:
+Request `PUT .../confirm` — `note`/`attachmentIds` đều tuỳ chọn cho cả 2 trường hợp (ảnh minh
+chứng vẫn upload qua `POST /attachments` trước như mọi luồng khác, xem mục 3):
 
 ```json
-{ "result": "done", "note": "" }
+{ "result": "done", "note": "", "attachmentIds": [] }
 ```
 
-hoặc khi chưa xong (`status` chuyển `reopened`, BQL sẽ `repair` lại):
+hoặc khi chưa xong (`status` chuyển `reopened`, BQL sẽ `repair` lại) — nên kèm ảnh minh chứng:
 
 ```json
-{ "result": "not_done", "note": "Đèn vẫn chưa sáng lại như cũ." }
+{
+  "result": "not_done",
+  "note": "Đèn vẫn chưa sáng lại như cũ.",
+  "attachmentIds": ["3d2b1a0c-...", "9f8e7d6c-..."]
+}
 ```
+
+`note`/`attachmentIds` gửi lên luôn ghi đè vào `studentFeedbackNote`/`studentFeedbackAttachments`
+(không cộng dồn qua các lần `confirm`), bất kể `result` là `done` hay `not_done`.
 
 Nếu sinh viên **không gọi `confirm`** trong `app.support-maintenance.auto-confirm-days` ngày (mặc
 định **7**, tính từ `repairedAt`), BE tự chuyển `completed` (`completedBy: "system"`) ngay ở lần
 `GET .../me` hoặc `GET .../{id}` tiếp theo — không cần FE tự đếm ngày hay polling riêng, chỉ cần
-hiển thị đúng `status`/`completedBy` mỗi lần load lại.
+hiển thị đúng `status`/`completedBy` mỗi lần load lại. Trường hợp này `studentFeedbackNote`/
+`studentFeedbackAttachments` giữ nguyên giá trị `null`/`[]` (không có phản hồi nào được gửi).
 
 **Phía nhân viên:**
 
@@ -731,6 +766,15 @@ không tạo `Bill`, chỉ lưu để thống kê) hoặc `"none"`/bỏ trống 
   `status != 'pending'`.
 - `priority` hiện chỉ mang tính hiển thị/sắp xếp, chưa có SLA/deadline tự động.
 - Endpoint `PUT .../approve` **không còn tồn tại** — FE cần đổi mọi lời gọi cũ sang `.../receive`.
+- **Trang danh sách/chi tiết của nhân viên nên hiển thị `bill?.status`** ("Chờ thanh toán"/"Đã
+  thanh toán"/"Thanh toán thất bại") ngay trên yêu cầu hỗ trợ & bảo trì — không cần gọi thêm
+  `GET /bills/{id}` riêng, field `bill` (mục 8.1) đã trả kèm đầy đủ trong response.
+- **`studentFeedbackHistory` là append-only** — mỗi lần sinh viên gọi `confirm` (dù `done` hay
+  `not_done`) BE thêm 1 phần tử mới, không xoá/ghi đè phần tử cũ. Với yêu cầu bị `reopened` nhiều
+  lần, đây là nơi duy nhất xem lại đầy đủ lý do/ảnh của **từng lần** — 3 field
+  `studentFeedbackAt/Note/Attachments` chỉ phản ánh lần gần nhất (giữ lại để không phá vỡ UI đang
+  dùng 3 field này, nhưng trang admin nên chuyển sang render `studentFeedbackHistory` để không mất
+  dữ liệu khi `reopenCount > 1`).
 
 ---
 
@@ -890,9 +934,25 @@ type StudentRequestSummary = {
   kind: 'roomTransfer' | 'roomCheckout' | 'supportMaintenance';
   summary: string; // = reason (chuyển/trả phòng) hoặc title (hỗ trợ & bảo trì)
   submittedAt: string;
-  status: 'pending' | 'approved' | 'rejected';
+  // roomTransfer: 'pending' | 'approved' | 'rejected'
+  // roomCheckout: 'pending' | 'approved' | 'rejected'
+  // supportMaintenance: 'pending' | 'received' | 'repaired' | 'completed' | 'reopened' | 'rejected' (mục 8.1)
+  status: string;
+  billId: string | null; // chỉ có giá trị khi kind = 'supportMaintenance' hoặc 'roomCheckout'
+  billStatus: BillStatus | null; // 'pending' | 'paid' | 'failed' | 'cancelled' (mục 9.1) — dựng cột "Trạng thái thanh toán" ngay trên bảng, không cần gọi thêm API
 };
 ```
+
+`billId`/`billStatus` (mới, 2026-09-11) chỉ áp dụng cho 2 loại có thể phát sinh `Bill` (mục 9):
+
+- `supportMaintenance`: lấy đúng `billId` của yêu cầu (nếu `costResponsibility = 'student'` và có
+  chi phí — xem mục 8.1).
+- `roomCheckout`: 1 yêu cầu trả phòng **có thể sinh nhiều `Bill`** nếu BQL nhập nhiều `extraCharges`
+  lúc `approve` (mục 7.2) — trường hợp đó BE chọn 1 bill đại diện để hiển thị (ưu tiên bill còn
+  `pending`/`failed` hơn `paid`/`cancelled`, vì đó là cái sinh viên cần chú ý). Muốn xem **đầy đủ**
+  danh sách bill của 1 yêu cầu trả phòng, gọi `GET /room-checkout-requests/{id}` và đọc field
+  `bills[]` (mục 7.1).
+- `roomTransfer`: luôn `null`/`null` — loại này không phát sinh chi phí.
 
 Khi sinh viên bấm "Xem", gọi tiếp `GET /{kind-endpoint}/{id}` tương ứng (mục 6.2/7.2/8.2) để lấy
 đầy đủ chi tiết. Kết quả được BE gộp & sắp xếp theo `submittedAt` ở tầng service (không phải UNION

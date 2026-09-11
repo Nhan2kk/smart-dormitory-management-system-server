@@ -7,6 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.Suppor
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRepairRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.StudentFeedbackHistoryItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
 import fit.se.smartdormitorymanagementsystemserver.enums.IssueLocation;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceIssueType;
@@ -17,12 +18,15 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceFeedback;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
+import fit.se.smartdormitorymanagementsystemserver.repository.SupportMaintenanceFeedbackRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.SupportMaintenanceRequestRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -40,6 +44,7 @@ public class SupportMaintenanceRequestService {
     private final AttachmentService attachmentService;
     private final AssetService assetService;
     private final BillService billService;
+    private final SupportMaintenanceFeedbackRepository feedbackRepository;
     private final long autoConfirmDays;
 
     public SupportMaintenanceRequestService(
@@ -49,6 +54,7 @@ public class SupportMaintenanceRequestService {
             AttachmentService attachmentService,
             AssetService assetService,
             BillService billService,
+            SupportMaintenanceFeedbackRepository feedbackRepository,
             @Value("${app.support-maintenance.auto-confirm-days:7}") long autoConfirmDays) {
         this.requestRepository = requestRepository;
         this.currentUserService = currentUserService;
@@ -56,6 +62,7 @@ public class SupportMaintenanceRequestService {
         this.attachmentService = attachmentService;
         this.assetService = assetService;
         this.billService = billService;
+        this.feedbackRepository = feedbackRepository;
         this.autoConfirmDays = autoConfirmDays;
     }
 
@@ -220,15 +227,33 @@ public class SupportMaintenanceRequestService {
         if (!"done".equals(result) && !"not_done".equals(result)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "result phải là 'done' hoặc 'not_done'");
         }
+        List<String> attachmentIds = confirmRequest.attachmentIds();
+        attachmentService.validateExists(attachmentIds);
+
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        request.setStudentFeedbackAt(now);
+        request.setStudentFeedbackNote(confirmRequest.note());
+        request.getStudentFeedbackAttachmentIds().clear();
+        if (attachmentIds != null) {
+            request.getStudentFeedbackAttachmentIds().addAll(attachmentIds);
+        }
+
+        SupportMaintenanceFeedback feedback = new SupportMaintenanceFeedback();
+        feedback.setRequest(request);
+        feedback.setResult(result);
+        feedback.setNote(confirmRequest.note());
+        feedback.setOccurredAt(now);
+        if (attachmentIds != null) {
+            feedback.getAttachmentIds().addAll(attachmentIds);
+        }
+        feedbackRepository.save(feedback);
+
         if ("done".equals(result)) {
             request.setStatus(SupportMaintenanceStatus.COMPLETED);
             request.setCompletedAt(now);
             request.setCompletedBy(currentUserService.getCurrentUser().getUsername());
         } else {
             request.setStatus(SupportMaintenanceStatus.REOPENED);
-            request.setStudentFeedbackAt(now);
-            request.setStudentFeedbackNote(confirmRequest.note());
             request.setReopenCount(request.getReopenCount() + 1);
         }
         return toResponse(requestRepository.save(request));
@@ -299,8 +324,18 @@ public class SupportMaintenanceRequestService {
     }
 
     private SupportMaintenanceRequestResponse toResponse(SupportMaintenanceRequest request) {
+        List<StudentFeedbackHistoryItemResponse> feedbackHistory = feedbackRepository
+                .findByRequest_IdOrderByOccurredAtAsc(request.getId())
+                .stream()
+                .map(feedback -> StudentFeedbackHistoryItemResponse.from(
+                        feedback, attachmentService.resolveSummaries(feedback.getAttachmentIds())))
+                .toList();
         return SupportMaintenanceRequestResponse.from(
-                request, attachmentService.resolveSummaries(request.getAttachmentIds()));
+                request,
+                attachmentService.resolveSummaries(request.getAttachmentIds()),
+                billService.findByIdOrNull(request.getBillId()),
+                attachmentService.resolveSummaries(request.getStudentFeedbackAttachmentIds()),
+                feedbackHistory);
     }
 
     private SupportMaintenanceRequest findOrThrow(String id) {

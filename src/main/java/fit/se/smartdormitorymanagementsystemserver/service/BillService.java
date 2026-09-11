@@ -14,6 +14,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -89,6 +90,28 @@ public class BillService {
             currentUserService.requireStaff();
         }
         return BillResponse.from(bill);
+    }
+
+    @Transactional(readOnly = true)
+    public BillResponse findByIdOrNull(String id) {
+        if (id == null || id.isBlank()) {
+            return null;
+        }
+        return billRepository.findById(id).map(BillResponse::from).orElse(null);
+    }
+
+    private static final List<BillStatus> STATUS_ATTENTION_ORDER =
+            List.of(BillStatus.PENDING, BillStatus.FAILED, BillStatus.PAID, BillStatus.CANCELLED);
+
+    /** 1 nguồn (vd 1 RoomCheckoutRequest) có thể sinh nhiều Bill (nhiều extraCharges) — dùng cho
+     * danh sách tổng hợp chỉ cần hiển thị 1 trạng thái thanh toán đại diện: ưu tiên bill còn cần
+     * chú ý (pending/failed) trước, rồi mới đến paid/cancelled. */
+    @Transactional(readOnly = true)
+    public BillResponse findRepresentativeBySource(BillSourceType sourceType, String sourceId) {
+        return billRepository.findBySourceTypeAndSourceId(sourceType, sourceId).stream()
+                .min(Comparator.comparingInt(bill -> STATUS_ATTENTION_ORDER.indexOf(bill.getStatus())))
+                .map(BillResponse::from)
+                .orElse(null);
     }
 
     @Transactional

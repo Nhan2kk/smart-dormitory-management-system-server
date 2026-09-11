@@ -1,7 +1,9 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.myrequests.StudentRequestSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
@@ -32,16 +34,19 @@ public class MyRequestsService {
     private final RoomCheckoutRequestRepository roomCheckoutRequestRepository;
     private final SupportMaintenanceRequestRepository supportMaintenanceRequestRepository;
     private final CurrentUserService currentUserService;
+    private final BillService billService;
 
     public MyRequestsService(
             RoomTransferRequestRepository roomTransferRequestRepository,
             RoomCheckoutRequestRepository roomCheckoutRequestRepository,
             SupportMaintenanceRequestRepository supportMaintenanceRequestRepository,
-            CurrentUserService currentUserService) {
+            CurrentUserService currentUserService,
+            BillService billService) {
         this.roomTransferRequestRepository = roomTransferRequestRepository;
         this.roomCheckoutRequestRepository = roomCheckoutRequestRepository;
         this.supportMaintenanceRequestRepository = supportMaintenanceRequestRepository;
         this.currentUserService = currentUserService;
+        this.billService = billService;
     }
 
     @Transactional(readOnly = true)
@@ -94,25 +99,34 @@ public class MyRequestsService {
                 "roomTransfer",
                 request.getReason(),
                 request.getSubmittedAt(),
-                request.getStatus().name().toLowerCase());
+                request.getStatus().name().toLowerCase(),
+                null,
+                null);
     }
 
     private StudentRequestSummaryResponse toSummary(RoomCheckoutRequest request) {
+        BillResponse bill =
+                billService.findRepresentativeBySource(BillSourceType.ROOM_CHECKOUT_REQUEST, request.getId());
         return new StudentRequestSummaryResponse(
                 request.getId(),
                 "roomCheckout",
                 request.getReason(),
                 request.getSubmittedAt(),
-                request.getStatus().name().toLowerCase());
+                request.getStatus().name().toLowerCase(),
+                bill != null ? bill.id() : null,
+                bill != null ? bill.status() : null);
     }
 
     private StudentRequestSummaryResponse toSummary(SupportMaintenanceRequest request) {
+        BillResponse bill = billService.findByIdOrNull(request.getBillId());
         return new StudentRequestSummaryResponse(
                 request.getId(),
                 "supportMaintenance",
                 request.getTitle(),
                 request.getSubmittedAt(),
-                request.getStatus().name().toLowerCase());
+                request.getStatus().name().toLowerCase(),
+                bill != null ? bill.id() : null,
+                bill != null ? bill.status() : null);
     }
 
     private OffsetDateTime parseStart(String value) {

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
@@ -37,15 +38,22 @@ public record SupportMaintenanceRequestResponse(
         BigDecimal costAmount,
         String costResponsibility,
         String billId,
+        BillResponse bill,
         OffsetDateTime completedAt,
         String completedBy,
         OffsetDateTime studentFeedbackAt,
         String studentFeedbackNote,
+        List<AttachmentSummaryResponse> studentFeedbackAttachments,
+        List<StudentFeedbackHistoryItemResponse> studentFeedbackHistory,
         int reopenCount,
         List<RequestTimelineItem> history) {
 
     public static SupportMaintenanceRequestResponse from(
-            SupportMaintenanceRequest request, List<AttachmentSummaryResponse> attachments) {
+            SupportMaintenanceRequest request,
+            List<AttachmentSummaryResponse> attachments,
+            BillResponse bill,
+            List<AttachmentSummaryResponse> studentFeedbackAttachments,
+            List<StudentFeedbackHistoryItemResponse> studentFeedbackHistory) {
         return new SupportMaintenanceRequestResponse(
                 request.getId(),
                 request.getStudentId(),
@@ -75,10 +83,13 @@ public record SupportMaintenanceRequestResponse(
                 request.getCostAmount(),
                 request.getCostResponsibility() != null ? request.getCostResponsibility().toWireValue() : null,
                 request.getBillId(),
+                bill,
                 request.getCompletedAt(),
                 request.getCompletedBy(),
                 request.getStudentFeedbackAt(),
                 request.getStudentFeedbackNote(),
+                studentFeedbackAttachments,
+                studentFeedbackHistory,
                 request.getReopenCount(),
                 buildHistory(request));
     }

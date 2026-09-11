@@ -1,3 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance;
 
-public record SupportMaintenanceConfirmRequest(String result, String note) {}
+import java.util.List;
+
+public record SupportMaintenanceConfirmRequest(String result, String note, List<String> attachmentIds) {}

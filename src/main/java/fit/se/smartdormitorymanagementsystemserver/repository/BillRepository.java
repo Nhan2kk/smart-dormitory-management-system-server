@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import java.util.List;
 import org.springframework.data.domain.Page;
@@ -11,4 +12,6 @@ public interface BillRepository extends JpaRepository<Bill, String>, JpaSpecific
     Page<Bill> findByStudentId(String studentId, Pageable pageable);
 
     List<Bill> findByStudentId(String studentId);
+
+    List<Bill> findBySourceTypeAndSourceId(BillSourceType sourceType, String sourceId);
 }
