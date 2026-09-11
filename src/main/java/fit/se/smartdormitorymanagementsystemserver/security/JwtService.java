@@ -63,6 +63,10 @@ public class JwtService {
         return parseClaims(token).getSubject();
     }
 
+    public String extractUserId(String token) {
+        return parseClaims(token).get("userId", String.class);
+    }
+
     public long getAccessTokenExpiresInSeconds() {
         return accessTokenMinutes * 60;
     }

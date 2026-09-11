@@ -11,10 +11,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-/** Resolves the currently authenticated user from the security context. Không có sẵn helper này
- * trong codebase gốc (JwtAuthenticationFilter chỉ set username làm Authentication.name), nên các
- * luồng tự phục vụ của sinh viên (đăng ký, nhận phòng, các loại yêu cầu) dùng chung service này để
- * lấy studentId/role thay vì lặp lại logic tra cứu ở từng service. */
+/** Resolves the currently authenticated user from the security context. */
 @Service
 public class CurrentUserService {
     private final UserRepository userRepository;
@@ -25,42 +22,56 @@ public class CurrentUserService {
         this.studentRepository = studentRepository;
     }
 
-    public User getCurrentUser() {
+    public User requireCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || authentication.getName() == null) {
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || authentication.getName() == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Chưa đăng nhập");
         }
+
         return userRepository
                 .findByUsername(authentication.getName())
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Không tìm thấy người dùng"));
+                .filter(User::isActive)
+                .orElseThrow(() ->
+                        new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không còn hiệu lực"));
+    }
+
+    public User getCurrentUser() {
+        return requireCurrentUser();
     }
 
     public Student getCurrentStudent() {
-        User user = getCurrentUser();
+        User user = requireCurrentUser();
         requireRole(user, UserRole.STUDENT);
         return studentRepository
                 .findById(user.getId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hồ sơ sinh viên"));
+                .orElseThrow(() ->
+                        new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hồ sơ sinh viên"));
     }
 
     public String getCurrentUserId() {
-        return getCurrentUser().getId();
+        return requireCurrentUser().getId();
     }
 
     public void requireStudent() {
-        requireRole(getCurrentUser(), UserRole.STUDENT);
+        requireRole(requireCurrentUser(), UserRole.STUDENT);
     }
 
     public void requireStaff() {
-        User user = getCurrentUser();
+        User user = requireCurrentUser();
         if (user.getRole() != UserRole.ADMIN && user.getRole() != UserRole.EMPLOYEE) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Chỉ nhân viên/quản trị viên mới có quyền thực hiện thao tác này");
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "Chỉ nhân viên/quản trị viên mới có quyền thực hiện thao tác này");
         }
     }
 
     private void requireRole(User user, UserRole role) {
         if (user.getRole() != role) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Chỉ sinh viên mới có quyền thực hiện thao tác này");
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "Chỉ sinh viên mới có quyền thực hiện thao tác này");
         }
     }
 }
