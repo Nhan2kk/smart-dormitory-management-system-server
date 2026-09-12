@@ -15,6 +15,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.NotifyRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -36,18 +37,21 @@ public class NotifyService {
     private final SimpMessagingTemplate messagingTemplate;
     private final NotificationAudienceResolver audienceResolver;
     private final CurrentUserService currentUserService;
+    private final AuditLogService auditLogService;
 
     public NotifyService(
             NotifyRepository notifyRepository,
             MongoTemplate mongoTemplate,
             SimpMessagingTemplate messagingTemplate,
             NotificationAudienceResolver audienceResolver,
-            CurrentUserService currentUserService) {
+            CurrentUserService currentUserService,
+            AuditLogService auditLogService) {
         this.notifyRepository = notifyRepository;
         this.mongoTemplate = mongoTemplate;
         this.messagingTemplate = messagingTemplate;
         this.audienceResolver = audienceResolver;
         this.currentUserService = currentUserService;
+        this.auditLogService = auditLogService;
     }
 
     public NotifyDispatchResponse createDirect(DirectNotifyRequest request) {
@@ -59,6 +63,21 @@ public class NotifyService {
                 NotifySourceType.MANUAL, sourceId, request.title().trim(), request.content().trim(),
                 defaultKind(request.kind()), defaultPriority(request.priority()), normalize(request.targetPath()),
                 request.requiresAcknowledgement(), creator.getId(), creator.getFullName(), recipients);
+        auditLogService.recordSuccess(
+                AuditLogService.NOTIFICATION_CATEGORY,
+                "GUI_THONG_BAO_TRUC_TIEP",
+                "Gửi thông báo trực tiếp",
+                "NOTIFICATION_DISPATCH",
+                sourceId,
+                request.title().trim(),
+                null,
+                Map.of("recipientCount", recipients.size()),
+                creator,
+                Map.of(
+                        "audienceType", request.audience().type().name(),
+                        "kind", defaultKind(request.kind()).name(),
+                        "priority", defaultPriority(request.priority()).name(),
+                        "requiresAcknowledgement", request.requiresAcknowledgement()));
         return new NotifyDispatchResponse(sourceId, recipients.size());
     }
 

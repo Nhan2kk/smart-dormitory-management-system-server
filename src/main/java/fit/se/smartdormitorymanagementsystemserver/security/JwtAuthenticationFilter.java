@@ -53,7 +53,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private void setAuthentication(User user) {
         var authorities = new ArrayList<SimpleGrantedAuthority>();
         authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole()));
-        permissionService.getEffectivePermissions(user.getRole()).stream()
+        permissionService.getEffectivePermissions(user).stream()
                 .filter(code -> !"*".equals(code))
                 .map(SimpleGrantedAuthority::new)
                 .forEach(authorities::add);

@@ -17,6 +17,7 @@ import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -29,10 +30,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class BillService {
     private final BillRepository billRepository;
     private final CurrentUserService currentUserService;
+    private final AuditLogService auditLogService;
 
-    public BillService(BillRepository billRepository, CurrentUserService currentUserService) {
+    public BillService(
+            BillRepository billRepository,
+            CurrentUserService currentUserService,
+            AuditLogService auditLogService) {
         this.billRepository = billRepository;
         this.currentUserService = currentUserService;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional
@@ -124,10 +130,30 @@ public class BillService {
         if (bill.getStatus() != BillStatus.PENDING && bill.getStatus() != BillStatus.FAILED) {
             throw new ApiException(HttpStatus.CONFLICT, "Hoá đơn không ở trạng thái chờ thanh toán");
         }
+        BillStatus beforeStatus = bill.getStatus();
         bill.setStatus(BillStatus.PAID);
         bill.setPaymentMethod(payRequest != null ? payRequest.paymentMethod() : null);
         bill.setPaidAt(OffsetDateTime.now(ZoneOffset.UTC));
-        return BillResponse.from(billRepository.save(bill));
+        Bill saved = billRepository.save(bill);
+        auditLogService.recordSuccessAfterCommit(
+                AuditLogService.PAYMENT_CATEGORY,
+                "THANH_TOAN_HOA_DON",
+                "Thanh toán hóa đơn",
+                "BILL",
+                saved.getId(),
+                saved.getTitle(),
+                Map.of("status", beforeStatus.name()),
+                Map.of(
+                        "status", saved.getStatus().name(),
+                        "amount", saved.getAmount(),
+                        "paidAt", saved.getPaidAt()),
+                student,
+                Map.of(
+                        "paymentMethod", saved.getPaymentMethod() == null ? "UNSPECIFIED" : saved.getPaymentMethod(),
+                        "billType", saved.getBillType().name(),
+                        "sourceType", saved.getSourceType().name(),
+                        "sourceId", saved.getSourceId()));
+        return BillResponse.from(saved);
     }
 
     @Transactional(readOnly = true)

@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Read-only room availability endpoints used by student registration and transfer flows. */
 @RestController
 @RequestMapping("/student/facilities")
-@PreAuthorize("hasRole('STUDENT')")
+@PreAuthorize("hasRole('STUDENT') and hasAuthority('co_so_vat_chat.xem')")
 public class StudentFacilityController {
     private final BuildingService buildingService;
     private final FloorService floorService;

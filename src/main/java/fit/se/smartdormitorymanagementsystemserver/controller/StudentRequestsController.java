@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/student/requests")
-@PreAuthorize("hasRole('STUDENT')")
+@PreAuthorize("hasRole('STUDENT') and hasAnyAuthority('chuyen_phong.xem', 'tra_phong.xem', 'bao_tri.xem')")
 public class StudentRequestsController {
     private final MyRequestsService myRequestsService;
 

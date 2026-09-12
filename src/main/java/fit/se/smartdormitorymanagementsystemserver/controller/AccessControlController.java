@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.PermissionR
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.RoleAccessResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.RolePermissionUpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.UserAccessResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.UserPermissionUpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.UserRoleUpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.UserStatusUpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
@@ -11,9 +12,9 @@ import fit.se.smartdormitorymanagementsystemserver.service.AccessControlService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,12 +30,12 @@ public class AccessControlController {
         this.service = service;
     }
 
-    @GetMapping("/permissions")
+    @PostMapping("/permissions/search")
     public List<PermissionResponse> getPermissions() {
         return service.getPermissions();
     }
 
-    @GetMapping("/roles")
+    @PostMapping("/roles/search")
     public List<RoleAccessResponse> getRoles() {
         return service.getRoles();
     }
@@ -46,9 +47,14 @@ public class AccessControlController {
         return service.updateRolePermissions(role, request.permissionCodes());
     }
 
-    @GetMapping("/users")
-    public List<UserAccessResponse> getUsers() {
-        return service.getUsers();
+    @PostMapping("/users/students/search")
+    public List<UserAccessResponse> getStudentUsers() {
+        return service.getStudentUsers();
+    }
+
+    @PostMapping("/users/employees/search")
+    public List<UserAccessResponse> getEmployeeUsers() {
+        return service.getEmployeeUsers();
     }
 
     @PatchMapping("/users/{id}/role")
@@ -63,5 +69,12 @@ public class AccessControlController {
             @PathVariable String id,
             @RequestBody UserStatusUpdateRequest request) {
         return service.updateUserStatus(id, request.active());
+    }
+
+    @PutMapping("/users/{id}/permissions")
+    public UserAccessResponse updateEmployeePermissions(
+            @PathVariable String id,
+            @Valid @RequestBody UserPermissionUpdateRequest request) {
+        return service.updateEmployeePermissions(id, request.permissionCodes());
     }
 }

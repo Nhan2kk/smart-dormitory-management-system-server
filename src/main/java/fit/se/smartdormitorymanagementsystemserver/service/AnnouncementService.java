@@ -24,7 +24,9 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,18 +48,21 @@ public class AnnouncementService {
     private final NotifyService notifyService;
     private final NotifyRepository notifyRepository;
     private final CurrentUserService currentUserService;
+    private final AuditLogService auditLogService;
 
     public AnnouncementService(
             AnnouncementRepository announcementRepository,
             NotificationAudienceResolver audienceResolver,
             NotifyService notifyService,
             NotifyRepository notifyRepository,
-            CurrentUserService currentUserService) {
+            CurrentUserService currentUserService,
+            AuditLogService auditLogService) {
         this.announcementRepository = announcementRepository;
         this.audienceResolver = audienceResolver;
         this.notifyService = notifyService;
         this.notifyRepository = notifyRepository;
         this.currentUserService = currentUserService;
+        this.auditLogService = auditLogService;
     }
 
     public AnnouncementResponse create(AnnouncementRequest request) {
@@ -73,51 +78,64 @@ public class AnnouncementService {
         announcement.setCreatedByRole(creator.getRole().name());
         announcement.setCreatedAt(now);
         applyRequest(announcement, request);
-        return AnnouncementResponse.from(announcementRepository.save(announcement));
+        Announcement saved = announcementRepository.save(announcement);
+        auditAnnouncement("TAO_THONG_BAO", "Tạo thông báo", saved, null, creator);
+        return AnnouncementResponse.from(saved);
     }
 
     public AnnouncementResponse update(String id, AnnouncementRequest request) {
-        requireManager();
+        User actor = requireManager();
         validateTimes(request.scheduledAt(), request.expiresAt());
         Announcement announcement = findOrThrow(id);
         if (announcement.getStatus() != AnnouncementStatus.DRAFT
                 && announcement.getStatus() != AnnouncementStatus.SCHEDULED) {
             throw new ApiException(HttpStatus.CONFLICT, "Chỉ được sửa thông báo nháp hoặc đang lên lịch");
         }
+        Map<String, Object> beforeData = announcementState(announcement);
         applyRequest(announcement, request);
         if (announcement.getStatus() == AnnouncementStatus.SCHEDULED && request.scheduledAt() == null) {
             announcement.setStatus(AnnouncementStatus.DRAFT);
         }
-        return AnnouncementResponse.from(announcementRepository.save(announcement));
+        Announcement saved = announcementRepository.save(announcement);
+        auditAnnouncement("CAP_NHAT_THONG_BAO", "Cập nhật thông báo", saved, beforeData, actor);
+        return AnnouncementResponse.from(saved);
     }
 
     public AnnouncementResponse publish(String id) {
-        requireManager();
+        User actor = requireManager();
         Announcement announcement = findOrThrow(id);
         if (announcement.getStatus() != AnnouncementStatus.DRAFT
                 && announcement.getStatus() != AnnouncementStatus.SCHEDULED) {
             throw new ApiException(HttpStatus.CONFLICT, "Thông báo không còn ở trạng thái có thể phát hành");
         }
         Instant now = Instant.now();
+        Map<String, Object> beforeData = announcementState(announcement);
         if (announcement.getScheduledAt() != null && announcement.getScheduledAt().isAfter(now)) {
             announcement.setStatus(AnnouncementStatus.SCHEDULED);
             announcement.setUpdatedAt(now);
-            return AnnouncementResponse.from(announcementRepository.save(announcement));
+            Announcement saved = announcementRepository.save(announcement);
+            auditAnnouncement("LEN_LICH_THONG_BAO", "Lên lịch phát hành thông báo", saved, beforeData, actor);
+            return AnnouncementResponse.from(saved);
         }
         claimAndDistribute(announcement);
-        return AnnouncementResponse.from(findOrThrow(id));
+        Announcement saved = findOrThrow(id);
+        auditAnnouncement("PHAT_HANH_THONG_BAO", "Phát hành thông báo", saved, beforeData, actor);
+        return AnnouncementResponse.from(saved);
     }
 
     public AnnouncementResponse cancel(String id) {
-        requireManager();
+        User actor = requireManager();
         Announcement announcement = findOrThrow(id);
         if (announcement.getStatus() != AnnouncementStatus.DRAFT
                 && announcement.getStatus() != AnnouncementStatus.SCHEDULED) {
             throw new ApiException(HttpStatus.CONFLICT, "Chỉ được hủy thông báo nháp hoặc đang lên lịch");
         }
+        Map<String, Object> beforeData = announcementState(announcement);
         announcement.setStatus(AnnouncementStatus.CANCELLED);
         announcement.setUpdatedAt(Instant.now());
-        return AnnouncementResponse.from(announcementRepository.save(announcement));
+        Announcement saved = announcementRepository.save(announcement);
+        auditAnnouncement("HUY_THONG_BAO", "Hủy thông báo", saved, beforeData, actor);
+        return AnnouncementResponse.from(saved);
     }
 
     public AnnouncementResponse getById(String id) {
@@ -169,7 +187,13 @@ public class AnnouncementService {
         for (Announcement announcement : announcementRepository.findByStatusAndScheduledAtLessThanEqual(
                 AnnouncementStatus.SCHEDULED, now)) {
             try {
+                Map<String, Object> beforeData = announcementState(announcement);
                 claimAndDistribute(announcement);
+                auditSystemAnnouncement(
+                        "PHAT_HANH_THONG_BAO_TU_DONG",
+                        "Hệ thống phát hành thông báo theo lịch",
+                        findOrThrow(announcement.getId()),
+                        beforeData);
             } catch (OptimisticLockingFailureException exception) {
                 LOGGER.debug("Announcement {} is being published by another instance", announcement.getId());
             } catch (Exception exception) {
@@ -178,9 +202,15 @@ public class AnnouncementService {
         }
         for (Announcement announcement : announcementRepository.findByStatus(AnnouncementStatus.PUBLISHING)) {
             try {
+                Map<String, Object> beforeData = announcementState(announcement);
                 distributeClaimed(
                         announcement,
                         audienceResolver.resolveSnapshot(announcement.getResolvedRecipientIds()));
+                auditSystemAnnouncement(
+                        "KHOI_PHUC_PHAT_HANH_THONG_BAO",
+                        "Hệ thống khôi phục phát hành thông báo",
+                        findOrThrow(announcement.getId()),
+                        beforeData);
             } catch (Exception exception) {
                 LOGGER.error("Cannot recover publishing announcement {}", announcement.getId(), exception);
             }
@@ -226,6 +256,63 @@ public class AnnouncementService {
         }
         announcement.setUpdatedAt(now);
         announcementRepository.save(announcement);
+    }
+
+    private void auditAnnouncement(
+            String action,
+            String description,
+            Announcement announcement,
+            Object beforeData,
+            User actor) {
+        auditLogService.recordSuccess(
+                AuditLogService.NOTIFICATION_CATEGORY,
+                action,
+                description,
+                "ANNOUNCEMENT",
+                announcement.getId(),
+                announcement.getTitle(),
+                beforeData,
+                announcementState(announcement),
+                actor,
+                Map.of(
+                        "code", announcement.getCode(),
+                        "recipientCount", announcement.getRecipientCount(),
+                        "requiresAcknowledgement", announcement.isRequiresAcknowledgement()));
+    }
+
+    private void auditSystemAnnouncement(
+            String action,
+            String description,
+            Announcement announcement,
+            Object beforeData) {
+        auditLogService.recordSystemSuccess(
+                AuditLogService.NOTIFICATION_CATEGORY,
+                action,
+                description,
+                "ANNOUNCEMENT",
+                announcement.getId(),
+                announcement.getTitle(),
+                beforeData,
+                announcementState(announcement),
+                Map.of(
+                        "code", announcement.getCode(),
+                        "recipientCount", announcement.getRecipientCount(),
+                        "requiresAcknowledgement", announcement.isRequiresAcknowledgement()));
+    }
+
+    private Map<String, Object> announcementState(Announcement announcement) {
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("status", announcement.getStatus().name());
+        state.put("title", announcement.getTitle());
+        state.put("type", announcement.getType());
+        state.put("kind", announcement.getKind().name());
+        state.put("priority", announcement.getPriority().name());
+        state.put("audienceType", announcement.getAudience().getType().name());
+        state.put("scheduledAt", announcement.getScheduledAt());
+        state.put("publishedAt", announcement.getPublishedAt());
+        state.put("expiresAt", announcement.getExpiresAt());
+        state.put("recipientCount", announcement.getRecipientCount());
+        return state;
     }
 
     private void applyRequest(Announcement announcement, AnnouncementRequest request) {

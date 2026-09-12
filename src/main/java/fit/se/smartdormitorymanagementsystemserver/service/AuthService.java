@@ -94,7 +94,7 @@ public class AuthService {
         User user = userRepository
                 .findByUsername(username)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng"));
-        return AuthUserResponse.from(user, permissionService.getEffectivePermissions(user.getRole()));
+        return AuthUserResponse.from(user, permissionService.getEffectivePermissions(user));
     }
 
     private AuthResponse issueTokens(User user) {
@@ -114,7 +114,7 @@ public class AuthService {
                 "Bearer",
                 jwtService.getAccessTokenExpiresInSeconds(),
                 jwtService.getRefreshTokenExpiresInSeconds(),
-                AuthUserResponse.from(user, permissionService.getEffectivePermissions(user.getRole())));
+                AuthUserResponse.from(user, permissionService.getEffectivePermissions(user)));
     }
 
     private String generateRefreshTokenValue() {

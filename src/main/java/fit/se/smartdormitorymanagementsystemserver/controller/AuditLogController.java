@@ -4,7 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.AuditLog;
 import fit.se.smartdormitorymanagementsystemserver.service.AuditLogService;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,7 +18,7 @@ public class AuditLogController {
         this.service = service;
     }
 
-    @GetMapping
+    @PostMapping("/search")
     public List<AuditLog> getLatest() {
         return service.getLatest();
     }

@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class PermissionDataInitializer implements ApplicationRunner {
     private static final String SYSTEM_ACTOR = "SYSTEM";
-    private static final String CONFIGURATION_ID = "RBAC_V1";
+    private static final String EMPLOYEE_CONFIGURATION_ID = "RBAC_V1";
+    private static final String STUDENT_CONFIGURATION_ID = "RBAC_STUDENT_V1";
     private final RolePermissionRepository repository;
     private final PermissionConfigurationRepository configurationRepository;
 
@@ -28,17 +29,21 @@ public class PermissionDataInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (configurationRepository.existsById(CONFIGURATION_ID)) return;
+        initializeRole(EMPLOYEE_CONFIGURATION_ID, UserRole.EMPLOYEE, PermissionCatalog.DEFAULT_EMPLOYEE_CODES);
+        initializeRole(STUDENT_CONFIGURATION_ID, UserRole.STUDENT, PermissionCatalog.STUDENT_ASSIGNABLE_CODES);
+    }
 
-        PermissionCatalog.DEFAULT_EMPLOYEE_CODES.forEach(code -> {
+    private void initializeRole(String configurationId, UserRole role, java.util.Set<String> codes) {
+        if (configurationRepository.existsById(configurationId)) return;
+        codes.forEach(code -> {
             RolePermission permission = new RolePermission();
-            permission.setRole(UserRole.EMPLOYEE);
+            permission.setRole(role);
             permission.setPermissionCode(code);
             permission.setGrantedBy(SYSTEM_ACTOR);
             repository.save(permission);
         });
         PermissionConfiguration configuration = new PermissionConfiguration();
-        configuration.setId(CONFIGURATION_ID);
+        configuration.setId(configurationId);
         configurationRepository.save(configuration);
     }
 }

@@ -7,18 +7,26 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 public class AuditLogService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AuditLogService.class);
     public static final String ACCESS_CONTROL_CATEGORY = "ACCESS_CONTROL";
+    public static final String REGISTRATION_CATEGORY = "REGISTRATION";
+    public static final String NOTIFICATION_CATEGORY = "NOTIFICATION";
+    public static final String PAYMENT_CATEGORY = "PAYMENT";
 
     private final AuditLogRepository repository;
-    private final HttpServletRequest request;
 
-    public AuditLogService(AuditLogRepository repository, HttpServletRequest request) {
+    public AuditLogService(AuditLogRepository repository) {
         this.repository = repository;
-        this.request = request;
     }
 
     public List<AuditLog> getLatest() {
@@ -36,35 +44,126 @@ public class AuditLogService {
             Object afterData,
             User actor,
             Map<String, Object> metadata) {
+        AuditLog audit = buildSuccess(
+                category, action, description, targetType, targetId, targetName,
+                beforeData, afterData, actor, metadata);
+        saveWithoutAffectingBusiness(audit);
+        return audit;
+    }
+
+    public void recordSuccessAfterCommit(
+            String category,
+            String action,
+            String description,
+            String targetType,
+            String targetId,
+            String targetName,
+            Object beforeData,
+            Object afterData,
+            User actor,
+            Map<String, Object> metadata) {
+        AuditLog audit = buildSuccess(
+                category, action, description, targetType, targetId, targetName,
+                beforeData, afterData, actor, metadata);
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    saveWithoutAffectingBusiness(audit);
+                }
+            });
+            return;
+        }
+        repository.save(audit);
+    }
+
+    public AuditLog recordSystemSuccess(
+            String category,
+            String action,
+            String description,
+            String targetType,
+            String targetId,
+            String targetName,
+            Object beforeData,
+            Object afterData,
+            Map<String, Object> metadata) {
+        AuditLog audit = buildSuccess(
+                category, action, description, targetType, targetId, targetName,
+                beforeData, afterData, null, metadata);
+        saveWithoutAffectingBusiness(audit);
+        return audit;
+    }
+
+    private AuditLog buildSuccess(
+            String category,
+            String action,
+            String description,
+            String targetType,
+            String targetId,
+            String targetName,
+            Object beforeData,
+            Object afterData,
+            User actor,
+            Map<String, Object> metadata) {
         AuditLog audit = new AuditLog();
         audit.setRequestId(resolveRequestId());
         audit.setCategory(category);
         audit.setAction(action);
         audit.setDescription(description);
         audit.setOutcome("SUCCESS");
-        audit.setActorId(actor.getId());
-        audit.setActorUsername(actor.getUsername());
-        audit.setActorName(actor.getFullName());
-        audit.setActorRole(actor.getRole().name());
+        if (actor == null) {
+            audit.setActorId("SYSTEM");
+            audit.setActorUsername("system");
+            audit.setActorName("Hệ thống");
+            audit.setActorRole("SYSTEM");
+        } else {
+            audit.setActorId(actor.getId());
+            audit.setActorUsername(actor.getUsername());
+            audit.setActorName(actor.getFullName());
+            audit.setActorRole(actor.getRole().name());
+        }
         audit.setTargetType(targetType);
         audit.setTargetId(targetId);
         audit.setTargetName(targetName);
         audit.setBeforeData(beforeData);
         audit.setAfterData(afterData);
-        audit.setHttpMethod(request.getMethod());
-        audit.setRequestPath(request.getRequestURI());
-        audit.setIpAddress(resolveClientIp());
-        audit.setUserAgent(limit(request.getHeader("User-Agent"), 500));
+        HttpServletRequest request = currentRequest();
+        if (request != null) {
+            audit.setHttpMethod(request.getMethod());
+            audit.setRequestPath(request.getRequestURI());
+            audit.setIpAddress(resolveClientIp(request));
+            audit.setUserAgent(limit(request.getHeader("User-Agent"), 500));
+        } else {
+            audit.setHttpMethod("SYSTEM");
+        }
         audit.setMetadata(metadata == null ? Map.of() : metadata);
-        return repository.save(audit);
+        return audit;
+    }
+
+    private HttpServletRequest currentRequest() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest();
+        }
+        return null;
+    }
+
+    private void saveWithoutAffectingBusiness(AuditLog audit) {
+        try {
+            repository.save(audit);
+        } catch (RuntimeException exception) {
+            LOGGER.error("Cannot persist audit log {} after business transaction commit", audit.getId(), exception);
+        }
     }
 
     private String resolveRequestId() {
+        HttpServletRequest request = currentRequest();
+        if (request == null) return UUID.randomUUID().toString();
         String requestId = request.getHeader("X-Request-ID");
         return requestId == null || requestId.isBlank() ? UUID.randomUUID().toString() : limit(requestId, 100);
     }
 
-    private String resolveClientIp() {
+    private String resolveClientIp(HttpServletRequest request) {
         String forwardedFor = request.getHeader("X-Forwarded-For");
         if (forwardedFor != null && !forwardedFor.isBlank()) {
             return limit(forwardedFor.split(",")[0].trim(), 100);

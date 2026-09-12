@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/student/profile")
-@PreAuthorize("hasRole('STUDENT')")
+@PreAuthorize("hasRole('STUDENT') and hasAuthority('sinh_vien.xem')")
 public class StudentProfileController {
     private final CurrentUserService currentUserService;
     private final StudentService studentService;

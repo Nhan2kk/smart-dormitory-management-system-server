@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/student/maintenance-requests")
-@PreAuthorize("hasRole('STUDENT')")
+@PreAuthorize("hasRole('STUDENT') and hasAuthority('bao_tri.xem')")
 public class StudentMaintenanceRequestController {
     private final SupportMaintenanceRequestService service;
 

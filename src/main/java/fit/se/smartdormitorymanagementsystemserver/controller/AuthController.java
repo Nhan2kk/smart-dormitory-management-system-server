@@ -9,7 +9,6 @@ import fit.se.smartdormitorymanagementsystemserver.service.AuthService;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,7 +39,7 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("/session")
+    @PostMapping("/session")
     public ResponseEntity<AuthUserResponse> getSession(Principal principal) {
         return ResponseEntity.ok(authService.getSession(principal.getName()));
     }

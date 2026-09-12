@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.security;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -74,6 +75,35 @@ public final class PermissionCatalog {
             PermissionCodes.BILL_READ,
             PermissionCodes.REGULATION_READ,
             PermissionCodes.REPORT_READ);
+
+    /** Permissions that can be applied to endpoints in the student portal. */
+    public static final Set<String> STUDENT_ASSIGNABLE_CODES = Set.of(
+            PermissionCodes.DASHBOARD_READ,
+            PermissionCodes.STUDENT_READ,
+            PermissionCodes.STUDENT_UPDATE,
+            PermissionCodes.FACILITY_READ,
+            PermissionCodes.RESIDENCY_READ,
+            PermissionCodes.REGISTRATION_READ,
+            PermissionCodes.CHECK_IN_READ,
+            PermissionCodes.ROOM_TRANSFER_READ,
+            PermissionCodes.ROOM_CHECKOUT_READ,
+            PermissionCodes.MAINTENANCE_READ,
+            PermissionCodes.NOTIFICATION_READ,
+            PermissionCodes.BILL_READ,
+            PermissionCodes.REGULATION_READ);
+
+    public static final Set<String> EMPLOYEE_ASSIGNABLE_CODES = ALL.stream()
+            .map(Definition::code)
+            .filter(code -> !PermissionCodes.ACCESS_CONTROL_MANAGE.equals(code))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    public static Set<String> assignableCodes(UserRole role) {
+        return switch (role) {
+            case ADMIN -> ALL_CODES;
+            case EMPLOYEE -> EMPLOYEE_ASSIGNABLE_CODES;
+            case STUDENT -> STUDENT_ASSIGNABLE_CODES;
+        };
+    }
 
     public static Set<String> orderedCodes(Set<String> codes) {
         LinkedHashSet<String> ordered = new LinkedHashSet<>();

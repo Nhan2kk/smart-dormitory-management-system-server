@@ -6,4 +6,5 @@ public record RoleAccessResponse(
         String role,
         String name,
         Set<String> permissionCodes,
+        Set<String> availablePermissionCodes,
         boolean editable) {}

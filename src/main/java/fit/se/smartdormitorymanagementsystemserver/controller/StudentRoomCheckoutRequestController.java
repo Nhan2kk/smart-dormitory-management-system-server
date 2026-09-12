@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/student/room-checkout-requests")
-@PreAuthorize("hasRole('STUDENT')")
+@PreAuthorize("hasRole('STUDENT') and hasAuthority('tra_phong.xem')")
 public class StudentRoomCheckoutRequestController {
     private final RoomCheckoutRequestService service;
 

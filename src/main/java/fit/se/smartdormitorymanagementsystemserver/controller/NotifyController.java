@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/notifications")
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE', 'STUDENT')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.xem')")
 public class NotifyController {
     private final NotifyService notifyService;
 

@@ -14,6 +14,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
@@ -25,6 +26,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -47,6 +49,7 @@ public class RegistrationService {
     private final CurrentUserService currentUserService;
     private final ResidencyRecordService residencyRecordService;
     private final CheckInService checkInService;
+    private final AuditLogService auditLogService;
     private final long paymentDeadlineHours;
 
     public RegistrationService(
@@ -59,6 +62,7 @@ public class RegistrationService {
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService,
             CheckInService checkInService,
+            AuditLogService auditLogService,
             @Value("${app.registration.payment-deadline-hours:24}") long paymentDeadlineHours) {
         this.registrationRepository = registrationRepository;
         this.buildingRepository = buildingRepository;
@@ -69,6 +73,7 @@ public class RegistrationService {
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;
         this.checkInService = checkInService;
+        this.auditLogService = auditLogService;
         this.paymentDeadlineHours = paymentDeadlineHours;
     }
 
@@ -119,6 +124,15 @@ public class RegistrationService {
         bed.setStudentId(student.getId());
         bedRepository.save(bed);
 
+        auditRegistration(
+                "TAO_DANG_KY_KTX",
+                "Tạo đăng ký ký túc xá",
+                saved,
+                null,
+                registrationState(saved),
+                student,
+                Map.of("studentId", student.getId()));
+
         return RegistrationResponse.from(saved);
     }
 
@@ -143,8 +157,17 @@ public class RegistrationService {
         if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT) {
             throw new ApiException(HttpStatus.CONFLICT, "Đăng ký không ở trạng thái chờ thanh toán");
         }
+        RegistrationStatus beforeStatus = registration.getStatus();
         registration.setStatus(RegistrationStatus.PAID);
         Registration saved = finalizeApproval(registration, null, "system");
+        auditRegistration(
+                "THANH_TOAN_DANG_KY_KTX",
+                "Thanh toán đăng ký ký túc xá",
+                saved,
+                Map.of("status", beforeStatus.name()),
+                registrationState(saved),
+                student,
+                Map.of("amount", saved.getTotalAmount()));
         return RegistrationResponse.from(saved);
     }
 
@@ -159,9 +182,19 @@ public class RegistrationService {
                 && registration.getStatus() != RegistrationStatus.PAID) {
             throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể huỷ đăng ký khi chưa được duyệt");
         }
+        RegistrationStatus beforeStatus = registration.getStatus();
         releaseBed(registration);
         registration.setStatus(RegistrationStatus.CANCELLED);
-        return RegistrationResponse.from(registrationRepository.save(registration));
+        Registration saved = registrationRepository.save(registration);
+        auditRegistration(
+                "HUY_DANG_KY_KTX",
+                "Hủy đăng ký ký túc xá",
+                saved,
+                Map.of("status", beforeStatus.name()),
+                registrationState(saved),
+                student,
+                Map.of());
+        return RegistrationResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -191,12 +224,21 @@ public class RegistrationService {
     @Transactional
     public RegistrationResponse approve(String id, String note) {
         currentUserService.requireStaff();
+        User actor = currentUserService.getCurrentUser();
         Registration registration = findOrThrow(id);
         if (registration.getStatus() != RegistrationStatus.PAID) {
             throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể duyệt đăng ký đã thanh toán");
         }
-        Registration saved =
-                finalizeApproval(registration, note, currentUserService.getCurrentUser().getUsername());
+        RegistrationStatus beforeStatus = registration.getStatus();
+        Registration saved = finalizeApproval(registration, note, actor.getUsername());
+        auditRegistration(
+                "DUYET_DANG_KY_KTX",
+                "Duyệt đăng ký ký túc xá",
+                saved,
+                Map.of("status", beforeStatus.name()),
+                registrationState(saved),
+                actor,
+                note == null ? Map.of() : Map.of("note", note));
         return RegistrationResponse.from(saved);
     }
 
@@ -235,17 +277,28 @@ public class RegistrationService {
     @Transactional
     public RegistrationResponse reject(String id, String note) {
         currentUserService.requireStaff();
+        User actor = currentUserService.getCurrentUser();
         Registration registration = findOrThrow(id);
         if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
                 && registration.getStatus() != RegistrationStatus.PAID) {
             throw new ApiException(HttpStatus.CONFLICT, "Đăng ký đã được xử lý trước đó");
         }
+        RegistrationStatus beforeStatus = registration.getStatus();
         releaseBed(registration);
         registration.setStatus(RegistrationStatus.REJECTED);
         registration.setProcessedNote(note);
-        registration.setProcessedBy(currentUserService.getCurrentUser().getUsername());
+        registration.setProcessedBy(actor.getUsername());
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
-        return RegistrationResponse.from(registrationRepository.save(registration));
+        Registration saved = registrationRepository.save(registration);
+        auditRegistration(
+                "TU_CHOI_DANG_KY_KTX",
+                "Từ chối đăng ký ký túc xá",
+                saved,
+                Map.of("status", beforeStatus.name()),
+                registrationState(saved),
+                actor,
+                note == null ? Map.of() : Map.of("note", note));
+        return RegistrationResponse.from(saved);
     }
 
     private void expireIfNeeded(Registration registration) {
@@ -254,8 +307,49 @@ public class RegistrationService {
                 && registration.getPaymentDeadline().isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
             releaseBed(registration);
             registration.setStatus(RegistrationStatus.EXPIRED);
-            registrationRepository.save(registration);
+            Registration saved = registrationRepository.save(registration);
+            auditRegistration(
+                    "HET_HAN_DANG_KY_KTX",
+                    "Đăng ký ký túc xá hết hạn thanh toán",
+                    saved,
+                    Map.of("status", RegistrationStatus.PENDING_PAYMENT.name()),
+                    registrationState(saved),
+                    currentUserService.getCurrentUser(),
+                    Map.of("paymentDeadline", saved.getPaymentDeadline().toString()));
         }
+    }
+
+    private void auditRegistration(
+            String action,
+            String description,
+            Registration registration,
+            Object beforeData,
+            Object afterData,
+            User actor,
+            Map<String, Object> metadata) {
+        auditLogService.recordSuccessAfterCommit(
+                AuditLogService.REGISTRATION_CATEGORY,
+                action,
+                description,
+                "REGISTRATION",
+                registration.getId(),
+                registration.getId(),
+                beforeData,
+                afterData,
+                actor,
+                metadata);
+    }
+
+    private Map<String, Object> registrationState(Registration registration) {
+        return Map.of(
+                "status", registration.getStatus().name(),
+                "studentId", registration.getStudentId(),
+                "buildingId", registration.getBuilding().getId(),
+                "floorId", registration.getFloor().getId(),
+                "roomId", registration.getRoom().getId(),
+                "bedId", registration.getBed().getId(),
+                "pricingPeriod", registration.getPricingPeriod().name(),
+                "totalAmount", registration.getTotalAmount());
     }
 
     private void releaseBed(Registration registration) {

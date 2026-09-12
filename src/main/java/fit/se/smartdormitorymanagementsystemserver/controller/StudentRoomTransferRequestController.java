@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/student/room-transfer-requests")
-@PreAuthorize("hasRole('STUDENT')")
+@PreAuthorize("hasRole('STUDENT') and hasAuthority('chuyen_phong.xem')")
 public class StudentRoomTransferRequestController {
     private final RoomTransferRequestService service;
 

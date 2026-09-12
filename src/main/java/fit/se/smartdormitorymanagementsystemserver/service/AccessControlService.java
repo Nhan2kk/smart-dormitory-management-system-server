@@ -7,8 +7,12 @@ import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RolePermission;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
+import fit.se.smartdormitorymanagementsystemserver.models.UserPermission;
+import fit.se.smartdormitorymanagementsystemserver.models.UserPermissionConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.repository.RolePermissionRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.UserPermissionConfigurationRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.UserPermissionRepository;
 import fit.se.smartdormitorymanagementsystemserver.security.PermissionCatalog;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -24,6 +28,8 @@ public class AccessControlService {
     private final RolePermissionRepository rolePermissionRepository;
     private final AuditLogService auditLogService;
     private final UserRepository userRepository;
+    private final UserPermissionRepository userPermissionRepository;
+    private final UserPermissionConfigurationRepository userPermissionConfigurationRepository;
     private final CurrentUserService currentUserService;
     private final PermissionService permissionService;
 
@@ -31,11 +37,15 @@ public class AccessControlService {
             RolePermissionRepository rolePermissionRepository,
             AuditLogService auditLogService,
             UserRepository userRepository,
+            UserPermissionRepository userPermissionRepository,
+            UserPermissionConfigurationRepository userPermissionConfigurationRepository,
             CurrentUserService currentUserService,
             PermissionService permissionService) {
         this.rolePermissionRepository = rolePermissionRepository;
         this.auditLogService = auditLogService;
         this.userRepository = userRepository;
+        this.userPermissionRepository = userPermissionRepository;
+        this.userPermissionConfigurationRepository = userPermissionConfigurationRepository;
         this.currentUserService = currentUserService;
         this.permissionService = permissionService;
     }
@@ -51,22 +61,32 @@ public class AccessControlService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserAccessResponse> getUsers() {
-        return userRepository.findAll().stream()
+    public List<UserAccessResponse> getStudentUsers() {
+        return toUserResponses(userRepository.findByRole(UserRole.STUDENT));
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserAccessResponse> getEmployeeUsers() {
+        return toUserResponses(userRepository.findByRoleIn(List.of(UserRole.ADMIN, UserRole.EMPLOYEE)));
+    }
+
+    private List<UserAccessResponse> toUserResponses(List<User> users) {
+        return users.stream()
                 .map(user -> UserAccessResponse.from(
-                        user, permissionService.getEffectivePermissions(user.getRole())))
+                        user, permissionService.getEffectivePermissions(user)))
                 .toList();
     }
 
     @Transactional
     public RoleAccessResponse updateRolePermissions(UserRole role, Set<String> requestedCodes) {
-        if (role != UserRole.EMPLOYEE) {
+        if (role == UserRole.ADMIN) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
-                    "Chỉ quyền của vai trò nhân viên được phép cấu hình");
+                    "Quyền của vai trò quản trị viên không thể thay đổi");
         }
-        if (!PermissionCatalog.ALL_CODES.containsAll(requestedCodes)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách chứa mã quyền không hợp lệ");
+        Set<String> assignableCodes = PermissionCatalog.assignableCodes(role);
+        if (!assignableCodes.containsAll(requestedCodes)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách chứa quyền không phù hợp với vai trò");
         }
         if (requestedCodes.contains("*")
                 || requestedCodes.contains(fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes.ACCESS_CONTROL_MANAGE)) {
@@ -84,15 +104,21 @@ public class AccessControlService {
             permission.setGrantedBy(actor.getId());
             rolePermissionRepository.save(permission);
         });
+        if (role == UserRole.EMPLOYEE) {
+            List<UserPermission> permissionsOutsideRole = userPermissionRepository.findAll().stream()
+                    .filter(permission -> !requestedCodes.contains(permission.getPermissionCode()))
+                    .toList();
+            userPermissionRepository.deleteAllInBatch(permissionsOutsideRole);
+        }
         Set<String> grantedPermissions = difference(requestedCodes, before);
         Set<String> revokedPermissions = difference(before, requestedCodes);
-        auditLogService.recordSuccess(
+        auditLogService.recordSuccessAfterCommit(
                 AuditLogService.ACCESS_CONTROL_CATEGORY,
                 "CAP_NHAT_QUYEN_VAI_TRO",
-                "Cập nhật quyền của vai trò Nhân viên",
+                "Cập nhật quyền của vai trò " + roleDisplayName(role),
                 "ROLE",
                 role.name(),
-                "Nhân viên",
+                roleDisplayName(role),
                 before,
                 requestedCodes,
                 actor,
@@ -106,12 +132,22 @@ public class AccessControlService {
     public UserAccessResponse updateUserRole(String userId, UserRole newRole) {
         User actor = currentUserService.requireCurrentUser();
         User target = requireUser(userId);
+        if (target.getRole() == UserRole.STUDENT) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Không thể thay đổi vai trò của từng sinh viên. "
+                            + "Chỉ được phân quyền chung theo vai trò STUDENT hoặc khóa tài khoản sinh viên.");
+        }
         preventIncompatibleProfileRoleChange(target, newRole);
         preventLastAdminChange(target, newRole, target.isActive());
         UserRole before = target.getRole();
+        if (before != newRole) {
+            userPermissionRepository.deleteByUserId(userId);
+            userPermissionConfigurationRepository.deleteById(userId);
+        }
         target.setRole(newRole);
         userRepository.save(target);
-        auditLogService.recordSuccess(
+        auditLogService.recordSuccessAfterCommit(
                 AuditLogService.ACCESS_CONTROL_CATEGORY,
                 "DOI_VAI_TRO",
                 "Thay đổi vai trò người dùng",
@@ -122,7 +158,58 @@ public class AccessControlService {
                 Map.of("role", newRole.name()),
                 actor,
                 Map.of("username", target.getUsername()));
-        return UserAccessResponse.from(target, permissionService.getEffectivePermissions(newRole));
+        return UserAccessResponse.from(target, permissionService.getEffectivePermissions(target));
+    }
+
+    @Transactional
+    public UserAccessResponse updateEmployeePermissions(String userId, Set<String> requestedCodes) {
+        User actor = currentUserService.requireCurrentUser();
+        User target = requireUser(userId);
+        if (target.getRole() != UserRole.EMPLOYEE) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Chỉ được phân quyền riêng cho tài khoản có vai trò EMPLOYEE");
+        }
+
+        Set<String> rolePermissions = permissionService.getEffectivePermissions(UserRole.EMPLOYEE);
+        if (!rolePermissions.containsAll(requestedCodes)) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Quyền riêng của nhân viên phải nằm trong phạm vi quyền của vai trò EMPLOYEE");
+        }
+
+        Set<String> before = permissionService.getEffectivePermissions(target);
+        userPermissionRepository.deleteByUserId(userId);
+        userPermissionRepository.flush();
+        PermissionCatalog.orderedCodes(requestedCodes).forEach(code -> {
+            UserPermission permission = new UserPermission();
+            permission.setUserId(userId);
+            permission.setPermissionCode(code);
+            permission.setGrantedBy(actor.getId());
+            userPermissionRepository.save(permission);
+        });
+
+        UserPermissionConfiguration configuration = new UserPermissionConfiguration();
+        configuration.setUserId(userId);
+        configuration.setConfiguredBy(actor.getId());
+        userPermissionConfigurationRepository.save(configuration);
+
+        Set<String> effectivePermissions = PermissionCatalog.orderedCodes(requestedCodes);
+        auditLogService.recordSuccessAfterCommit(
+                AuditLogService.ACCESS_CONTROL_CATEGORY,
+                "CAP_NHAT_QUYEN_NHAN_VIEN",
+                "Cập nhật quyền riêng của nhân viên",
+                "USER",
+                userId,
+                target.getFullName(),
+                before,
+                effectivePermissions,
+                actor,
+                Map.of(
+                        "username", target.getUsername(),
+                        "grantedPermissions", difference(effectivePermissions, before),
+                        "revokedPermissions", difference(before, effectivePermissions)));
+        return UserAccessResponse.from(target, effectivePermissions);
     }
 
     @Transactional
@@ -136,7 +223,7 @@ public class AccessControlService {
         boolean before = target.isActive();
         target.setActive(active);
         userRepository.save(target);
-        auditLogService.recordSuccess(
+        auditLogService.recordSuccessAfterCommit(
                 AuditLogService.ACCESS_CONTROL_CATEGORY,
                 "DOI_TRANG_THAI",
                 "Thay đổi trạng thái tài khoản",
@@ -147,16 +234,25 @@ public class AccessControlService {
                 Map.of("active", active),
                 actor,
                 Map.of("username", target.getUsername()));
-        return UserAccessResponse.from(target, permissionService.getEffectivePermissions(target.getRole()));
+        return UserAccessResponse.from(target, permissionService.getEffectivePermissions(target));
     }
 
     private RoleAccessResponse toRoleResponse(UserRole role) {
-        String name = switch (role) {
+        String name = roleDisplayName(role);
+        return new RoleAccessResponse(
+                role.name(),
+                name,
+                permissionService.getEffectivePermissions(role),
+                PermissionCatalog.orderedCodes(PermissionCatalog.assignableCodes(role)),
+                role != UserRole.ADMIN);
+    }
+
+    private String roleDisplayName(UserRole role) {
+        return switch (role) {
             case ADMIN -> "Quản trị viên";
             case EMPLOYEE -> "Nhân viên";
             case STUDENT -> "Sinh viên";
         };
-        return new RoleAccessResponse(role.name(), name, permissionService.getEffectivePermissions(role), role == UserRole.EMPLOYEE);
     }
 
     private User requireUser(String userId) {

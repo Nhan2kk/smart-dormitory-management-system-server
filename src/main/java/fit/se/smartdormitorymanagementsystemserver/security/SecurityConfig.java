@@ -44,7 +44,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/auth/logout", "/auth/session").authenticated()
                         .requestMatchers("/student/**").authenticated()
-                        .requestMatchers("/management/**").authenticated()
+                        .requestMatchers("/management/**").hasAnyRole("ADMIN", "EMPLOYEE")
                         .requestMatchers("/notifications", "/notifications/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/attachments").authenticated()
                         .anyRequest().denyAll())
