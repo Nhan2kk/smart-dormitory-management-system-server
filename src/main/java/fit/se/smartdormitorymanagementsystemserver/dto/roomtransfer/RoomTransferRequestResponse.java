@@ -1,8 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,10 +28,25 @@ public record RoomTransferRequestResponse(
         String processedBy,
         OffsetDateTime processedAt,
         String originCheckInId,
+        OffsetDateTime assetInspectionCompletedAt,
+        List<RoomTransferAssetEvaluationResponse> assetEvaluations,
+        BigDecimal priceDifferenceAmount,
+        BigDecimal compensationAmount,
+        boolean settlementRequired,
+        OffsetDateTime settlementDueAt,
+        List<BillResponse> settlementBills,
+        OffsetDateTime settledAt,
+        OffsetDateTime expiredAt,
+        String forcedCompletionNote,
+        String forcedCompletionBy,
+        OffsetDateTime forcedCompletionAt,
         List<RequestTimelineItem> history) {
 
     public static RoomTransferRequestResponse from(
-            RoomTransferRequest request, List<AttachmentSummaryResponse> attachments) {
+            RoomTransferRequest request,
+            List<AttachmentSummaryResponse> attachments,
+            List<RoomTransferAssetEvaluationResponse> assetEvaluations,
+            List<BillResponse> settlementBills) {
         return new RoomTransferRequestResponse(
                 request.getId(),
                 request.getStudentId(),
@@ -57,6 +74,18 @@ public record RoomTransferRequestResponse(
                 request.getProcessedBy(),
                 request.getProcessedAt(),
                 request.getOriginCheckInId(),
+                request.getAssetInspectionCompletedAt(),
+                assetEvaluations,
+                request.getPriceDifferenceAmount(),
+                request.getCompensationAmount(),
+                request.isSettlementRequired(),
+                request.getSettlementDueAt(),
+                settlementBills,
+                request.getSettledAt(),
+                request.getExpiredAt(),
+                request.getForcedCompletionNote(),
+                request.getForcedCompletionBy(),
+                request.getForcedCompletionAt(),
                 buildHistory(request));
     }
 
@@ -65,10 +94,16 @@ public record RoomTransferRequestResponse(
         history.add(new RequestTimelineItem("submitted", request.getSubmittedAt(), null));
         switch (request.getStatus()) {
             case PENDING -> history.add(new RequestTimelineItem("awaiting_approval", request.getSubmittedAt(), null));
+            case AWAITING_SETTLEMENT -> history.add(new RequestTimelineItem(
+                    "awaiting_settlement", request.getAssetInspectionCompletedAt(), request.getProcessedBy()));
             case APPROVED -> history.add(
-                    new RequestTimelineItem("approved", request.getProcessedAt(), request.getProcessedBy()));
+                    new RequestTimelineItem("approved", request.getSettledAt() != null
+                            ? request.getSettledAt()
+                            : request.getProcessedAt(), request.getProcessedBy()));
             case REJECTED -> history.add(
                     new RequestTimelineItem("rejected", request.getProcessedAt(), request.getProcessedBy()));
+            case EXPIRED -> history.add(
+                    new RequestTimelineItem("expired", request.getExpiredAt(), "system"));
         }
         return history;
     }

@@ -94,14 +94,16 @@ public class MyRequestsService {
     }
 
     private StudentRequestSummaryResponse toSummary(RoomTransferRequest request) {
+        BillResponse bill =
+                billService.findRepresentativeBySource(BillSourceType.ROOM_TRANSFER_REQUEST, request.getId());
         return new StudentRequestSummaryResponse(
                 request.getId(),
                 "roomTransfer",
                 request.getReason(),
                 request.getSubmittedAt(),
                 request.getStatus().name().toLowerCase(),
-                null,
-                null);
+                bill != null ? bill.id() : null,
+                bill != null ? bill.status() : null);
     }
 
     private StudentRequestSummaryResponse toSummary(RoomCheckoutRequest request) {

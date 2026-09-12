@@ -64,14 +64,14 @@ sau — FE cần theo đúng các điểm này:
       riêng, cứ load lại danh sách/chi tiết là thấy trạng thái mới nhất.
     - Chi phí sửa chữa do sinh viên chịu (`costResponsibility: "student"`) tự sinh 1 `Bill`
       (`billType: "maintenanceCost"`), sinh viên thanh toán **bất kỳ lúc nào** qua
-      `POST /bills/{id}/pay` — không cần chờ trả phòng.
+      `POST /bills/{id}/payment` — không cần chờ trả phòng.
     - `RoomCheckoutRequest.approve` (mục 7) giờ tính **quyết toán trả phòng**: đối chiếu tiền cọc
       (từ biên bản nhận phòng) với toàn bộ hoá đơn (`Bill`) của sinh viên còn chưa thanh toán, trả
       thêm `depositRefundAmount`/`remainingDebtAfterDeposit`. Nhân viên có thể kèm `extraCharges`
       trong body để ghi nhận hư hỏng/mất mát phát hiện lúc trả phòng.
-    - **Mô phỏng thanh toán** — giống `POST /registrations/{id}/pay` đã có, `POST /bills/{id}/pay`
-      **không** gọi cổng thanh toán thật, xác nhận thành công ngay lập tức và chuyển
-      `status: "paid"`.
+    - **Mô phỏng thanh toán** — giống `POST /registrations/{id}/pay` đã có,
+      `POST /bills/{id}/payment` **không** gọi cổng thanh toán thật, xác nhận thành công ngay lập
+      tức và chuyển `status: "paid"`.
 14. **(Cập nhật 2026-09-11)** `PUT /support-maintenance-requests/{id}/confirm` bổ sung
     `note`/`attachmentIds` cho **cả 2** trường hợp `done` lẫn `not_done` (trước đó `note` chỉ lưu
     khi `not_done`, và hoàn toàn chưa có ảnh minh chứng) — lưu vào
@@ -88,6 +88,19 @@ sau — FE cần theo đúng các điểm này:
     mỗi phần tử `StudentRequestSummary` — chỉ có giá trị với `kind: 'supportMaintenance'` hoặc
     `'roomCheckout'` (2 loại duy nhất sinh `Bill`), để trang danh sách dựng cột "Trạng thái thanh
     toán" mà không cần gọi thêm API chi tiết cho từng dòng.
+17. **(Cập nhật 2026-09-12)** Viết lại toàn bộ luồng Chuyển phòng (mục 6) theo
+    `quy-trinh-chuyen-phong.md`: BQL duyệt giờ kèm luôn kiểm tra tài sản phòng cũ
+    (`GET .../asset-checklist`, body `approve` đổi hẳn cấu trúc), phát sinh chênh lệch tiền phòng
+    (prorate) và/hoặc đền bù tài sản thành hoá đơn `roomTransferSettlement` — yêu cầu chuyển sang
+    `awaiting_settlement`, **chưa đổi giường**, chờ tất toán trong `app.room-transfer.settlement-deadline-days`
+    ngày (mặc định 3). Đổi giường thật chỉ xảy ra khi hết nợ tất toán (tự động ngay sau
+    `POST /bills/{id}/payment` cuối cùng) hoặc BQL gọi `PUT .../force-complete` (ngoại lệ, có ghi
+    log). Quá hạn mà chưa thanh toán → tự chuyển `expired`, nhả giường đích, không đổi phòng.
+    `RoomTransferStatus` có thêm `awaiting_settlement`/`expired`. `GET /me/requests` giờ trả thêm
+    `billId`/`billStatus` cho cả `kind: 'roomTransfer'`. **Không có cơ chế tiền cọc** trong toàn bộ
+    luồng này (hệ thống chưa từng triển khai tiền cọc thực sự — xem `quy-trinh-chuyen-phong.md` mục
+    10). Đây là **breaking change** cho body `PUT /room-transfer-requests/{id}/approve` — FE cần cập
+    nhật theo mục 6.4 trước khi dùng bản BE mới.
 
 ---
 
@@ -408,14 +421,27 @@ Trả về `RoomTransferRequest` bình thường (cấu trúc như mục 6.1) v�
 theo cách này (`409` nếu gọi lại lần 2); vẫn tính vào giới hạn "tối đa 1 yêu cầu chuyển phòng đang
 `pending`" chung của sinh viên (mục 6.3).
 
+> **(Cập nhật 2026-09-12)** Sau khi tạo yêu cầu chuyển phòng theo cách này, biên bản nhận phòng bị
+> **khoá ngay** (`lockedAt` được set) — sinh viên **không thể** gọi tiếp `PUT
+> /check-in/{id}/assets/{assetId}` hoặc `POST /check-in/{id}/submit` trên biên bản đó nữa (trả
+> `409 "Biên bản nhận phòng đã được khoá"`). Nói cách khác, với mỗi tài sản báo sự cố, sinh viên chỉ
+> chọn **1 trong 2**: (a) chuyển phòng — không sinh yêu cầu hỗ trợ & bảo trì; hoặc (b) nhận phòng
+> (`submit`) — tự sinh 1 `SupportMaintenanceRequest` gửi ngay cho nhân viên (mục 5.3). Yêu cầu hỗ
+> trợ & bảo trì **chỉ** được gửi cho admin tại thời điểm `submit`, không phải khi đánh dấu `issue`.
+
 ---
 
 ## 6. Luồng 3: Yêu cầu chuyển phòng (Room Transfer Request)
 
+> **(Cập nhật 2026-09-12)** Bổ sung toàn bộ mục 6.4-6.7: kiểm tra tài sản phòng cũ khi duyệt, tất
+> toán chênh lệch giá/đền bù trước khi hoàn tất, hạn thanh toán 3 ngày. Xem thêm
+> `quy-trinh-chuyen-phong.md` ở repo root để hiểu đầy đủ nghiệp vụ. **Không có tiền cọc** trong toàn
+> bộ luồng này.
+
 ### 6.1 Data model
 
 ```ts
-type RoomTransferStatus = 'pending' | 'approved' | 'rejected';
+type RoomTransferStatus = 'pending' | 'awaiting_settlement' | 'approved' | 'rejected' | 'expired';
 
 type RoomTransferLocation = {
   buildingId: string | null;
@@ -429,9 +455,25 @@ type RoomTransferLocation = {
 };
 
 type RequestTimelineItem = {
-  status: 'submitted' | 'awaiting_approval' | 'approved' | 'rejected';
+  status: 'submitted' | 'awaiting_approval' | 'awaiting_settlement' | 'approved' | 'rejected' | 'expired';
   occurredAt: string;
-  actor: string | null; // username nhân viên xử lý, nếu có
+  actor: string | null; // username nhân viên xử lý, hoặc "system" khi tự hết hạn
+};
+
+type HandoverAssetStatus = 'ok' | 'issue';
+type HandoverIssueType = 'damaged' | 'missing' | 'notWorking' | 'abnormal';
+type CostResponsibility = 'student' | 'dormitory' | 'none';
+
+type RoomTransferAssetEvaluation = {
+  assetId: string;
+  assetCode: string;
+  assetName: string;
+  status: HandoverAssetStatus;
+  issueType: HandoverIssueType | null;
+  note: string | null;
+  evidence: AttachmentSummary[];
+  costAmount: number | null;
+  costResponsibility: CostResponsibility | null;
 };
 
 type RoomTransferRequest = {
@@ -453,21 +495,33 @@ type RoomTransferRequest = {
   processedBy: string | null;
   processedAt: string | null;
   originCheckInId: string | null; // có giá trị nếu tạo từ mục 5.4
+  // Kiểm tra tài sản + tất toán — chỉ có giá trị sau khi BQL duyệt (mục 6.4-6.6)
+  assetInspectionCompletedAt: string | null;
+  assetEvaluations: RoomTransferAssetEvaluation[]; // rỗng khi còn "pending"
+  priceDifferenceAmount: number | null; // chênh lệch tiền phòng phải thu thêm (đã prorate)
+  compensationAmount: number | null; // tổng đền bù tài sản mà sinh viên phải chịu
+  settlementRequired: boolean; // true nếu có hoá đơn tất toán cần thanh toán trước khi hoàn tất
+  settlementDueAt: string | null; // hạn thanh toán = thời điểm duyệt + 3 ngày
+  settlementBills: Bill[]; // hoá đơn tất toán sinh ra từ yêu cầu này (billType: "roomTransferSettlement")
+  settledAt: string | null; // thời điểm tất toán xong + đổi giường thật
+  expiredAt: string | null; // thời điểm hệ thống tự đánh dấu hết hạn tất toán
+  forcedCompletionNote: string | null; // lý do BQL xác nhận hoàn tất ngoài quy trình (mục 6.7)
+  forcedCompletionBy: string | null;
+  forcedCompletionAt: string | null;
   history: RequestTimelineItem[];
 };
 ```
 
-### 6.2 API
-
-**Phía sinh viên:**
+### 6.2 API — phía sinh viên
 
 | Method | Path | Mô tả |
 |---|---|---|
 | POST | `/room-transfer-requests` | Tạo yêu cầu mới |
 | GET | `/room-transfer-requests/me?page=&size=` | Danh sách của tôi |
 | GET | `/room-transfer-requests/{id}` | Chi tiết |
+| POST | `/bills/{id}/payment` | Thanh toán hoá đơn tất toán (dùng chung API hoá đơn, mục 9.1) |
 
-Request body:
+Request body tạo yêu cầu:
 
 ```json
 {
@@ -483,25 +537,102 @@ Request body:
 `desiredFloorId` là tuỳ chọn (có thể bỏ trống nếu FE không bắt chọn tầng riêng). `reason` bắt buộc,
 tối đa 500 ký tự.
 
-**Phía nhân viên** (role `ADMIN`/`EMPLOYEE`):
+Sau khi thanh toán **hết** các hoá đơn trong `settlementBills` (`POST /bills/{id}/payment`), BE tự
+động hoàn tất chuyển phòng ngay trong response đó — FE nên gọi lại `GET /room-transfer-requests/{id}`
+sau khi thanh toán hoá đơn cuối cùng để lấy `status: "approved"` mới nhất, hoặc dựa vào
+`settlementBills` trong response `GET` để tự tính "còn thiếu bao nhiêu hoá đơn".
+
+### 6.3 API — phía nhân viên (role `ADMIN`/`EMPLOYEE`)
 
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/room-transfer-requests?page=&size=&keyword=&status=&currentBuilding=&desiredBuilding=&fromDate=&toDate=` | Danh sách + lọc (`fromDate`/`toDate` dạng `yyyy-MM-dd`) |
-| PUT | `/room-transfer-requests/{id}/approve` | Duyệt — body `{ "note": "..." }` |
+| GET | `/room-transfer-requests/{id}/asset-checklist` | Danh sách tài sản phòng cũ cần kiểm tra trước khi duyệt (mục 6.4) |
+| PUT | `/room-transfer-requests/{id}/approve` | Duyệt — kèm luôn kết quả kiểm tra tài sản (mục 6.4) |
 | PUT | `/room-transfer-requests/{id}/reject` | Từ chối — body `{ "note": "..." }` |
+| PUT | `/room-transfer-requests/{id}/force-complete` | Xác nhận hoàn tất ngoài quy trình (mục 6.7) |
 
-### 6.3 Ràng buộc đã hiện thực
+### 6.4 Duyệt kèm kiểm tra tài sản
 
-- Tối đa **1 yêu cầu `pending`** tại một thời điểm/sinh viên → `409` nếu vi phạm.
+BQL gọi `GET /room-transfer-requests/{id}/asset-checklist` để lấy danh sách tài sản của **phòng
+cũ** (dùng chung `AssetResponse` của module Facilities Assets), hiển thị form tick từng món. Tài sản
+nào không tick "hư hao" thì **không cần gửi lên** — mặc định BE coi là `"ok"`.
+
+```http
+PUT /room-transfer-requests/{id}/approve
+```
+```json
+{
+  "note": "Đã kiểm tra, đồng ý cho chuyển phòng",
+  "assetEvaluations": [
+    {
+      "assetId": "AST-04",
+      "status": "issue",
+      "issueType": "damaged",
+      "note": "Bàn học bị nứt mặt bàn",
+      "evidenceAttachmentIds": ["3d2b1a0c-..."],
+      "costAmount": 200000,
+      "costResponsibility": "student"
+    }
+  ]
+}
+```
+
+- `status`: `"ok"` hoặc `"issue"`. `issueType` bắt buộc khi `"issue"`.
+- `costResponsibility`: `"student"` / `"dormitory"` / `"none"` — chỉ `"student"` với `costAmount > 0`
+  mới cộng vào hoá đơn đền bù. Bỏ trống = `"none"` (ghi nhận hư hao nhưng không thu tiền).
+- `note`/`assetEvaluations` đều tuỳ chọn — bỏ trống `assetEvaluations` (hoặc `[]`) nghĩa là toàn bộ
+  tài sản phòng cũ đều `"ok"`.
+
+### 6.5 Kết quả sau khi duyệt — 2 nhánh
+
+**Không phát sinh chênh lệch giá và không có đền bù** → hoàn tất ngay trong response của `approve`:
+`status: "approved"`, giường đã đổi thật, `settlementRequired: false`.
+
+**Có hoá đơn tất toán** (chênh lệch giá phòng mới đắt hơn, và/hoặc đền bù tài sản `student` chịu):
+`status: "awaiting_settlement"`, `settlementRequired: true`, `settlementDueAt` = duyệt + 3 ngày,
+`settlementBills` chứa 1-2 hoá đơn (`billType: "roomTransferSettlement"`) — **chưa đổi giường**.
+Giường đích chuyển sang giữ chỗ (không hiển thị `available` cho sinh viên khác) nhưng phòng cũ của
+sinh viên chưa được giải phóng.
+
+Chênh lệch giá chỉ phát sinh khi phòng mới đắt hơn phòng cũ (đã prorate theo số ngày còn lại của kỳ
+ở đã đóng — xem `quy-trinh-chuyen-phong.md` mục 5); phòng mới rẻ hơn hoặc bằng thì không thu thêm,
+cũng không giảm trừ.
+
+### 6.6 Hết hạn tất toán
+
+Nếu quá `settlementDueAt` (mặc định 3 ngày) mà `settlementBills` vẫn còn hoá đơn chưa `paid`, lần
+gọi `GET` tiếp theo (của sinh viên hoặc nhân viên) sẽ tự chuyển `status: "expired"` — **không phải
+cron chạy nền**, chỉ cập nhật khi có ai đọc lại yêu cầu đó. Khi `expired`: phòng cũ giữ nguyên,
+không đổi giường; hoá đơn tất toán vẫn còn đó (sinh viên vẫn có thể thanh toán trễ để xem như hoàn
+tất — chưa hỗ trợ trong bản này, coi `expired` là chấm dứt yêu cầu).
+
+### 6.7 Xác nhận hoàn tất ngoài quy trình
+
+Khi thực tế cần cho sinh viên chuyển ngay dù chưa tất toán (phòng cũ hỏng, cần giải phóng gấp...),
+BQL gọi:
+
+```http
+PUT /room-transfer-requests/{id}/force-complete
+{ "reason": "Phòng cũ hỏng hệ thống điện, cần di dời gấp trước khi tất toán xong" }
+```
+
+Chỉ dùng được khi `status` đang `awaiting_settlement` hoặc `expired`. `reason` bắt buộc. Sau khi gọi:
+đổi giường thật ngay, `status: "approved"`, `forcedCompletionNote/By/At` được điền. Hoá đơn tất toán
+chưa thanh toán **không bị huỷ** — vẫn nằm trong danh sách nợ của sinh viên và tự động được tính vào
+lần trả phòng cuối kỳ (mục 9.4).
+
+### 6.8 Ràng buộc đã hiện thực
+
+- Tối đa **1 yêu cầu `pending`** và **1 yêu cầu `awaiting_settlement`** tại một thời điểm/sinh viên
+  → `409` nếu vi phạm (tạo yêu cầu mới trong lúc còn yêu cầu chờ tất toán cũng bị chặn).
 - Tạo mới yêu cầu **400** nếu giường mong muốn không còn `available`, hoặc sinh viên chưa có hồ sơ
   lưu trú hiện tại (chưa từng nhận phòng).
 - `approve` **409** nếu yêu cầu không còn `pending`, hoặc giường mong muốn vừa hết `available`
-  (race-condition 2 yêu cầu cùng chọn 1 giường). Khi duyệt thành công, BE tự động:
-  - giường cũ → `available`; giường mới → `occupied`, gán `studentId`;
-  - cập nhật `Student.roomNumber`;
-  - tạo 1 `ResidencyRecord` loại `room_transfer` (mục 10).
-- `reject` chỉ đổi `status`, không tác động giường/hồ sơ lưu trú.
+  (race-condition 2 yêu cầu cùng chọn 1 giường).
+- `reject` chỉ đổi `status`, không tác động giường/hồ sơ lưu trú/tài sản.
+- Mỗi tài sản `"issue"` khi duyệt được ghi 1 dòng lịch sử bảo trì trong module Facilities Assets
+  (asset chuyển `condition = maintenance`) — dùng chung cơ chế với mục 8.4.
 
 ---
 
@@ -828,9 +959,9 @@ type Bill = {
 |---|---|---|
 | GET | `/bills/me?page=&size=&status=` | Lịch sử tài chính — toàn bộ hoá đơn của tôi |
 | GET | `/bills/{id}` | Chi tiết 1 hoá đơn |
-| POST | `/bills/{id}/pay` | Thanh toán — chỉ khi `status` là `pending`/`failed` |
+| POST | `/bills/{id}/payment` | Thanh toán — chỉ khi `status` là `pending`/`failed` |
 
-Request `POST /bills/{id}/pay`:
+Request `POST /bills/{id}/payment`:
 
 ```json
 { "paymentMethod": "momo" }
@@ -934,16 +1065,16 @@ type StudentRequestSummary = {
   kind: 'roomTransfer' | 'roomCheckout' | 'supportMaintenance';
   summary: string; // = reason (chuyển/trả phòng) hoặc title (hỗ trợ & bảo trì)
   submittedAt: string;
-  // roomTransfer: 'pending' | 'approved' | 'rejected'
+  // roomTransfer: 'pending' | 'awaiting_settlement' | 'approved' | 'rejected' | 'expired' (mục 6.1)
   // roomCheckout: 'pending' | 'approved' | 'rejected'
   // supportMaintenance: 'pending' | 'received' | 'repaired' | 'completed' | 'reopened' | 'rejected' (mục 8.1)
   status: string;
-  billId: string | null; // chỉ có giá trị khi kind = 'supportMaintenance' hoặc 'roomCheckout'
+  billId: string | null; // chỉ có giá trị khi có ít nhất 1 Bill phát sinh (mọi kind đều có thể từ 2026-09-12)
   billStatus: BillStatus | null; // 'pending' | 'paid' | 'failed' | 'cancelled' (mục 9.1) — dựng cột "Trạng thái thanh toán" ngay trên bảng, không cần gọi thêm API
 };
 ```
 
-`billId`/`billStatus` (mới, 2026-09-11) chỉ áp dụng cho 2 loại có thể phát sinh `Bill` (mục 9):
+`billId`/`billStatus`:
 
 - `supportMaintenance`: lấy đúng `billId` của yêu cầu (nếu `costResponsibility = 'student'` và có
   chi phí — xem mục 8.1).
@@ -952,7 +1083,10 @@ type StudentRequestSummary = {
   `pending`/`failed` hơn `paid`/`cancelled`, vì đó là cái sinh viên cần chú ý). Muốn xem **đầy đủ**
   danh sách bill của 1 yêu cầu trả phòng, gọi `GET /room-checkout-requests/{id}` và đọc field
   `bills[]` (mục 7.1).
-- `roomTransfer`: luôn `null`/`null` — loại này không phát sinh chi phí.
+- `roomTransfer` (**cập nhật 2026-09-12**): `null`/`null` nếu không phát sinh chênh lệch/đền bù
+  (`status` đi thẳng `pending → approved`). Nếu có (`status = 'awaiting_settlement'`), áp dụng đúng
+  quy tắc chọn bill đại diện như `roomCheckout` ở trên — muốn xem đầy đủ 1-2 hoá đơn tất toán, gọi
+  `GET /room-transfer-requests/{id}` và đọc `settlementBills[]` (mục 6.1).
 
 Khi sinh viên bấm "Xem", gọi tiếp `GET /{kind-endpoint}/{id}` tương ứng (mục 6.2/7.2/8.2) để lấy
 đầy đủ chi tiết. Kết quả được BE gộp & sắp xếp theo `submittedAt` ở tầng service (không phải UNION
@@ -1007,8 +1141,9 @@ async function createRoomTransferRequest(token: string, body: {
    Bearer token.
 4. Vị trí hiện tại (chuyển phòng, trả phòng, hỗ trợ & bảo trì) luôn do BE tự tra — nếu sinh viên
    chưa từng nhận phòng, các API tạo yêu cầu tương ứng trả `400`.
-5. Chuyển phòng và trả phòng đều giới hạn **tối đa 1 yêu cầu `pending`**/sinh viên; hỗ trợ & bảo trì
-   thì không giới hạn.
+5. Chuyển phòng và trả phòng đều giới hạn **tối đa 1 yêu cầu `pending`**/sinh viên; chuyển phòng
+   còn giới hạn thêm **tối đa 1 yêu cầu `awaiting_settlement`** (chưa tất toán xong) cùng lúc; hỗ
+   trợ & bảo trì thì không giới hạn.
 6. `PricingPeriod` gửi lên là chuỗi `"6months"`/`"1year"` (không phải số tháng).
 7. `hasSignature` trong `POST /check-in/{id}/submit` phải là `true`, và mọi tài sản phải khác
    `"unchecked"`, nếu không sẽ nhận `400`.
@@ -1037,30 +1172,32 @@ async function createRoomTransferRequest(token: string, body: {
 | 14 | GET | `/room-transfer-requests/me` | Sinh viên | Danh sách của tôi |
 | 15 | GET | `/room-transfer-requests/{id}` | Cả 2 | Chi tiết |
 | 16 | GET | `/room-transfer-requests` | Nhân viên | Danh sách + lọc toàn hệ thống |
-| 17 | PUT | `/room-transfer-requests/{id}/approve` | Nhân viên | Duyệt |
-| 18 | PUT | `/room-transfer-requests/{id}/reject` | Nhân viên | Từ chối |
-| 19 | POST | `/room-checkout-requests` | Sinh viên | Tạo yêu cầu trả phòng |
-| 20 | GET | `/room-checkout-requests/me` | Sinh viên | Danh sách của tôi |
-| 21 | GET | `/room-checkout-requests/{id}` | Cả 2 | Chi tiết |
-| 22 | GET | `/room-checkout-requests` | Nhân viên | Danh sách + lọc toàn hệ thống |
-| 23 | PUT | `/room-checkout-requests/{id}/approve` | Nhân viên | Duyệt (tự hoàn tất trả phòng **+ tự quyết toán chi phí/cọc**) |
-| 24 | PUT | `/room-checkout-requests/{id}/reject` | Nhân viên | Từ chối |
-| 25 | POST | `/support-maintenance-requests` | Sinh viên | Tạo yêu cầu hỗ trợ & bảo trì |
-| 26 | GET | `/support-maintenance-requests/me` | Sinh viên | Danh sách của tôi (tự auto-confirm nếu quá hạn) |
-| 27 | GET | `/support-maintenance-requests/{id}` | Cả 2 | Chi tiết (tự auto-confirm nếu quá hạn) |
-| 28 | GET | `/support-maintenance-requests` | Nhân viên | Danh sách + lọc toàn hệ thống |
-| 29 | PUT | `/support-maintenance-requests/{id}/receive` | Nhân viên | Tiếp nhận (thay cho `approve` cũ — **đã xoá**) |
-| 30 | PUT | `/support-maintenance-requests/{id}/reject` | Nhân viên | Từ chối |
-| 31 | PUT | `/support-maintenance-requests/{id}/repair` | Nhân viên | Đánh dấu đã sửa chữa, kèm chi phí → tự sinh `Bill` |
-| 32 | PUT | `/support-maintenance-requests/{id}/confirm` | Sinh viên | Xác nhận kết quả sửa chữa (`done`/`not_done`) |
-| 33 | GET | `/bills/me` | Sinh viên | Lịch sử tài chính — hoá đơn của tôi |
-| 34 | GET | `/bills/{id}` | Cả 2 | Chi tiết 1 hoá đơn |
-| 35 | POST | `/bills/{id}/pay` | Sinh viên | Thanh toán (mô phỏng, giống `/registrations/{id}/pay`) |
-| 36 | GET | `/bills` | Nhân viên | Danh sách + lọc toàn hệ thống |
-| 37 | GET | `/residency-records/me` | Sinh viên | Nơi ở hiện tại |
-| 38 | GET | `/residency-records` | Nhân viên | Lịch sử lưu trú toàn hệ thống |
-| 39 | GET | `/me/requests` | Sinh viên | Danh sách tổng hợp 3 loại yêu cầu |
-| 40 | POST | `/attachments` | Cả 2 | Upload file đính kèm dùng chung |
+| 17 | GET | `/room-transfer-requests/{id}/asset-checklist` | Nhân viên | Danh sách tài sản phòng cũ cần kiểm tra trước khi duyệt |
+| 18 | PUT | `/room-transfer-requests/{id}/approve` | Nhân viên | Duyệt kèm kiểm tra tài sản — có thể chuyển `awaiting_settlement` nếu phát sinh tất toán |
+| 19 | PUT | `/room-transfer-requests/{id}/reject` | Nhân viên | Từ chối |
+| 20 | PUT | `/room-transfer-requests/{id}/force-complete` | Nhân viên | Xác nhận hoàn tất chuyển phòng ngoài quy trình dù chưa tất toán |
+| 21 | POST | `/room-checkout-requests` | Sinh viên | Tạo yêu cầu trả phòng |
+| 22 | GET | `/room-checkout-requests/me` | Sinh viên | Danh sách của tôi |
+| 23 | GET | `/room-checkout-requests/{id}` | Cả 2 | Chi tiết |
+| 24 | GET | `/room-checkout-requests` | Nhân viên | Danh sách + lọc toàn hệ thống |
+| 25 | PUT | `/room-checkout-requests/{id}/approve` | Nhân viên | Duyệt (tự hoàn tất trả phòng **+ tự quyết toán chi phí/cọc**) |
+| 26 | PUT | `/room-checkout-requests/{id}/reject` | Nhân viên | Từ chối |
+| 27 | POST | `/support-maintenance-requests` | Sinh viên | Tạo yêu cầu hỗ trợ & bảo trì |
+| 28 | GET | `/support-maintenance-requests/me` | Sinh viên | Danh sách của tôi (tự auto-confirm nếu quá hạn) |
+| 29 | GET | `/support-maintenance-requests/{id}` | Cả 2 | Chi tiết (tự auto-confirm nếu quá hạn) |
+| 30 | GET | `/support-maintenance-requests` | Nhân viên | Danh sách + lọc toàn hệ thống |
+| 31 | PUT | `/support-maintenance-requests/{id}/receive` | Nhân viên | Tiếp nhận (thay cho `approve` cũ — **đã xoá**) |
+| 32 | PUT | `/support-maintenance-requests/{id}/reject` | Nhân viên | Từ chối |
+| 33 | PUT | `/support-maintenance-requests/{id}/repair` | Nhân viên | Đánh dấu đã sửa chữa, kèm chi phí → tự sinh `Bill` |
+| 34 | PUT | `/support-maintenance-requests/{id}/confirm` | Sinh viên | Xác nhận kết quả sửa chữa (`done`/`not_done`) |
+| 35 | GET | `/bills/me` | Sinh viên | Lịch sử tài chính — hoá đơn của tôi |
+| 36 | GET | `/bills/{id}` | Cả 2 | Chi tiết 1 hoá đơn |
+| 37 | POST | `/bills/{id}/payment` | Sinh viên | Thanh toán (mô phỏng, giống `/registrations/{id}/pay`) — nếu hoá đơn thuộc 1 yêu cầu chuyển phòng đang chờ tất toán, tự đồng bộ hoàn tất chuyển phòng khi đủ điều kiện |
+| 38 | GET | `/bills` | Nhân viên | Danh sách + lọc toàn hệ thống |
+| 39 | GET | `/residency-records/me` | Sinh viên | Nơi ở hiện tại |
+| 40 | GET | `/residency-records` | Nhân viên | Lịch sử lưu trú toàn hệ thống |
+| 41 | GET | `/me/requests` | Sinh viên | Danh sách tổng hợp 3 loại yêu cầu |
+| 42 | POST | `/attachments` | Cả 2 | Upload file đính kèm dùng chung |
 
 ---
 
@@ -1068,15 +1205,19 @@ async function createRoomTransferRequest(token: string, body: {
 
 Backend hiện đã hỗ trợ đầy đủ các endpoint ở mục 14, cùng với:
 
-- `BedStatus` có thêm giá trị `reserved` (giữ chỗ khi đăng ký chưa được duyệt).
-- Entity mới: `Registration`, `CheckInRecord` + `CheckInAssetEvaluation`, `RoomTransferRequest`,
-  `RoomCheckoutRequest`, `SupportMaintenanceRequest`, `ResidencyRecord`, `Attachment`, `Bill`
-  (mục 9).
+- `BedStatus` có thêm giá trị `reserved` (giữ chỗ khi đăng ký chưa được duyệt, và tái sử dụng để
+  giữ chỗ giường đích khi 1 yêu cầu chuyển phòng đang `awaiting_settlement`).
+- Entity mới: `Registration`, `CheckInRecord` + `CheckInAssetEvaluation`, `RoomTransferRequest` +
+  `RoomTransferAssetEvaluation`, `RoomCheckoutRequest`, `SupportMaintenanceRequest`,
+  `ResidencyRecord`, `Attachment`, `Bill` (mục 9).
 - File tĩnh phục vụ qua `GET /files/**` (public), lưu tại thư mục cấu hình bởi
   `app.upload.dir` (mặc định `uploads/`, có thể trỏ bằng biến môi trường `UPLOAD_DIR`).
 - Hạn thanh toán đăng ký cấu hình qua `app.registration.payment-deadline-hours` (mặc định `72`).
 - Số ngày tự động xác nhận sửa chữa cấu hình qua `app.support-maintenance.auto-confirm-days` (mặc
   định `7`, biến môi trường `SUPPORT_MAINTENANCE_AUTO_CONFIRM_DAYS`).
+- Hạn thanh toán tất toán chuyển phòng cấu hình qua `app.room-transfer.settlement-deadline-days`
+  (mặc định `3`, biến môi trường `ROOM_TRANSFER_SETTLEMENT_DEADLINE_DAYS`) — xem mục 6.4-6.6 và
+  `quy-trinh-chuyen-phong.md`.
 
 Các API Buildings/Floors/Rooms/Beds/Assets (`FACILITIES_FE_INTEGRATION.md`) và Students
 (`FE_STUDENT_INTEGRATION.md`) không đổi, vẫn dùng như tài liệu tương ứng.

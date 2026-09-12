@@ -1,9 +1,14 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestService;
+import java.util.List;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,10 +49,16 @@ public class RoomTransferRequestController {
                 service.search(page, size, keyword, status, currentBuilding, desiredBuilding, fromDate, toDate));
     }
 
+    @GetMapping("/{id}/asset-checklist")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('chuyen_phong.xem')")
+    public ResponseEntity<List<AssetResponse>> getAssetChecklist(@PathVariable String id) {
+        return ResponseEntity.ok(service.getAssetChecklist(id));
+    }
+
     @PutMapping("/{id}/approve")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('chuyen_phong.xu_ly')")
     public ResponseEntity<RoomTransferRequestResponse> approve(
-            @PathVariable String id, @RequestBody(required = false) RoomTransferProcessRequest request) {
+            @PathVariable String id, @RequestBody(required = false) RoomTransferApproveRequest request) {
         return ResponseEntity.ok(service.approve(id, request));
     }
 
@@ -56,5 +67,12 @@ public class RoomTransferRequestController {
     public ResponseEntity<RoomTransferRequestResponse> reject(
             @PathVariable String id, @RequestBody(required = false) RoomTransferProcessRequest request) {
         return ResponseEntity.ok(service.reject(id, request));
+    }
+
+    @PutMapping("/{id}/force-complete")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('chuyen_phong.xu_ly')")
+    public ResponseEntity<RoomTransferRequestResponse> forceComplete(
+            @PathVariable String id, @Valid @RequestBody RoomTransferForceCompleteRequest request) {
+        return ResponseEntity.ok(service.forceComplete(id, request));
     }
 }

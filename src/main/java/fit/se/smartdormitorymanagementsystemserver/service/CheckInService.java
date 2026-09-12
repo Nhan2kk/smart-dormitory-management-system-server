@@ -160,7 +160,8 @@ public class CheckInService {
     @Transactional
     public RoomTransferRequestResponse createRoomTransferRequest(
             String checkInId, CheckInRoomTransferCreateRequest requestDto) {
-        findOwnedOrThrow(checkInId);
+        CheckInRecord record = findOwnedOrThrow(checkInId);
+        ensureNotLocked(record);
         List<CheckInAssetEvaluation> evaluations = evaluationRepository.findByCheckInRecordId(checkInId);
         boolean hasIssue = evaluations.stream().anyMatch(e -> e.getStatus() == HandoverAssetStatus.ISSUE);
         if (!hasIssue) {
@@ -169,7 +170,16 @@ public class CheckInService {
                     "Chỉ có thể gửi yêu cầu chuyển phòng khi có tài sản được báo cáo sự cố");
         }
         Student student = currentUserService.getCurrentStudent();
-        return roomTransferRequestService.createFromCheckIn(checkInId, student, requestDto);
+        RoomTransferRequestResponse response = roomTransferRequestService.createFromCheckIn(
+                checkInId, student, requestDto);
+
+        // Khoá biên bản để ngăn sinh viên sau đó "nhận phòng" (submit) trên cùng biên bản này —
+        // nếu không, các tài sản đã báo sự cố sẽ bị tự sinh yêu cầu bảo trì gửi cho admin dù
+        // sinh viên đã chọn chuyển phòng thay vì nhận phòng.
+        record.setLockedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        checkInRecordRepository.save(record);
+
+        return response;
     }
 
     private CheckInRecordResponse toResponse(CheckInRecord record) {

@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillPayRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.BillService;
+import fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('STUDENT') and hasAuthority('hoa_don.xem')")
 public class StudentBillController {
     private final BillService service;
+    private final RoomTransferRequestService roomTransferRequestService;
 
-    public StudentBillController(BillService service) {
+    public StudentBillController(BillService service, RoomTransferRequestService roomTransferRequestService) {
         this.service = service;
+        this.roomTransferRequestService = roomTransferRequestService;
     }
 
     @GetMapping
@@ -41,6 +44,10 @@ public class StudentBillController {
     public ResponseEntity<BillResponse> pay(
             @PathVariable String id,
             @RequestBody(required = false) BillPayRequest request) {
-        return ResponseEntity.ok(service.pay(id, request));
+        BillResponse response = service.pay(id, request);
+        if ("roomTransferRequest".equals(response.sourceType())) {
+            roomTransferRequestService.syncSettlementAfterPayment(response.sourceId());
+        }
+        return ResponseEntity.ok(response);
     }
 }

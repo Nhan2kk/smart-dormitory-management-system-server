@@ -9,6 +9,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.BillType;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
 import java.math.BigDecimal;
@@ -73,6 +74,35 @@ public class BillService {
         bill.setStatus(BillStatus.PENDING);
         bill.setCreatedBy(createdBy);
         return billRepository.save(bill);
+    }
+
+    @Transactional
+    public Bill createFromRoomTransferSettlement(
+            RoomTransferRequest request,
+            String title,
+            String relatedAsset,
+            BigDecimal amount,
+            OffsetDateTime dueDate,
+            String createdBy) {
+        Bill bill = new Bill();
+        bill.setStudentId(request.getStudentId());
+        bill.setStudentCode(request.getStudentCode());
+        bill.setStudentName(request.getStudentName());
+        bill.setBillType(BillType.ROOM_TRANSFER_SETTLEMENT);
+        bill.setSourceType(BillSourceType.ROOM_TRANSFER_REQUEST);
+        bill.setSourceId(request.getId());
+        bill.setTitle(title);
+        bill.setRelatedAsset(relatedAsset);
+        bill.setAmount(amount);
+        bill.setDueDate(dueDate);
+        bill.setStatus(BillStatus.PENDING);
+        bill.setCreatedBy(createdBy);
+        return billRepository.save(bill);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Bill> findAllBySource(BillSourceType sourceType, String sourceId) {
+        return billRepository.findBySourceTypeAndSourceId(sourceType, sourceId);
     }
 
     @Transactional(readOnly = true)
@@ -232,6 +262,7 @@ public class BillService {
         return switch (value.trim()) {
             case "maintenanceCost" -> BillType.MAINTENANCE_COST;
             case "checkoutSettlement" -> BillType.CHECKOUT_SETTLEMENT;
+            case "roomTransferSettlement" -> BillType.ROOM_TRANSFER_SETTLEMENT;
             default -> throw new ApiException(HttpStatus.BAD_REQUEST, "billType không hợp lệ");
         };
     }

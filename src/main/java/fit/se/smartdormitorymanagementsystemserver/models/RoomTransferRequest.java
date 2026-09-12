@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -11,9 +12,11 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -110,6 +113,49 @@ public class RoomTransferRequest {
 
     @Column(name = "origin_check_in_id", length = 36)
     private String originCheckInId;
+
+    @Column(name = "asset_inspection_completed_at")
+    private OffsetDateTime assetInspectionCompletedAt;
+
+    @OneToMany(mappedBy = "roomTransferRequest", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<RoomTransferAssetEvaluation> assetEvaluations = new ArrayList<>();
+
+    /** Chênh lệch tiền phòng (đã prorate theo số ngày còn lại của kỳ ở hiện tại) phải thu thêm —
+     * null/0 nếu phòng mới không đắt hơn phòng cũ (không tạo bill, không giảm trừ/hoàn tiền). */
+    @Column(name = "price_difference_amount", precision = 14, scale = 2)
+    private BigDecimal priceDifferenceAmount;
+
+    /** Tổng tiền đền bù tài sản hư hao mà sinh viên phải chịu (costResponsibility = STUDENT). */
+    @Column(name = "compensation_amount", precision = 14, scale = 2)
+    private BigDecimal compensationAmount;
+
+    /** true nếu có hoá đơn tất toán (chênh lệch giá và/hoặc đền bù) cần thanh toán trước khi hoàn
+     * tất thủ tục chuyển phòng (đổi giường thật). */
+    @Column(name = "settlement_required", nullable = false)
+    private boolean settlementRequired;
+
+    @Column(name = "settlement_due_at")
+    private OffsetDateTime settlementDueAt;
+
+    /** Thời điểm tất toán xong (mọi hoá đơn PAID) và đổi giường thật. */
+    @Column(name = "settled_at")
+    private OffsetDateTime settledAt;
+
+    /** Thời điểm hệ thống tự đánh dấu hết hạn tất toán (quá settlementDueAt mà chưa thanh toán). */
+    @Column(name = "expired_at")
+    private OffsetDateTime expiredAt;
+
+    /** BQL xác nhận hoàn tất chuyển phòng ngoài quy trình (SV đã dọn sang phòng mới trong thực tế)
+     * dù hoá đơn tất toán chưa thanh toán — nợ vẫn giữ nguyên trên hệ thống, sẽ tự trừ vào lần trả
+     * phòng cuối kỳ (RoomCheckoutRequestService.settle() cộng dồn mọi bill PENDING của sinh viên). */
+    @Column(name = "forced_completion_note", columnDefinition = "TEXT")
+    private String forcedCompletionNote;
+
+    @Column(name = "forced_completion_by", length = 100)
+    private String forcedCompletionBy;
+
+    @Column(name = "forced_completion_at")
+    private OffsetDateTime forcedCompletionAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
