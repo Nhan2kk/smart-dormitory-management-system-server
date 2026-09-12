@@ -59,7 +59,7 @@ public class RegistrationService {
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService,
             CheckInService checkInService,
-            @Value("${app.registration.payment-deadline-hours:72}") long paymentDeadlineHours) {
+            @Value("${app.registration.payment-deadline-hours:24}") long paymentDeadlineHours) {
         this.registrationRepository = registrationRepository;
         this.buildingRepository = buildingRepository;
         this.floorRepository = floorRepository;
