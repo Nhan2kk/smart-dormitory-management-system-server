@@ -4,6 +4,14 @@
 > mới hoàn tất" khi có chênh lệch giá/đền bù, hạn thanh toán 3 ngày. Đã triển khai đầy đủ trong code
 > (`RoomTransferRequestService`, `Bill`, `RoomTransferAssetEvaluation`). Bỏ toàn bộ phần tiền cọc —
 > hệ thống hiện không có cơ chế cọc đang hoạt động (xem mục 10).
+>
+> **⚠ Trước khi deploy production**: môi trường prod dùng Hibernate `spring.jpa.hibernate.ddl-auto=validate`
+> (không tự tạo bảng như dev), nên phải chạy
+> `src/main/resources/database/room_transfer_settlement_schema.sql` trên PostgreSQL **trước** khi
+> phát hành phiên bản này — migration tạo bảng `room_transfer_asset_evaluations` +
+> `room_transfer_asset_evaluation_evidence` và thêm các cột tất toán vào `room_transfer_requests`.
+> Thiếu bước này, container backend sẽ crash lúc khởi động với lỗi
+> `SchemaManagementException: Schema validation: missing table [room_transfer_asset_evaluation_evidence]`.
 
 ## 1. Phạm vi áp dụng
 Áp dụng cho yêu cầu **chuyển sang phòng khác** của sinh viên trong hệ thống (`RoomTransferRequest`)
