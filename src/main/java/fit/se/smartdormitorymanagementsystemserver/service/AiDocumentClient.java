@@ -20,7 +20,10 @@ import org.springframework.stereotype.Service;
 public class AiDocumentClient {
     public record IndexedDocument(String id, int version, int chunkCount) {}
 
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private final HttpClient client = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
     private final ObjectMapper objectMapper;
     private final String baseUrl;
     private final String serviceToken;

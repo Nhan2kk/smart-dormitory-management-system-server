@@ -19,7 +19,10 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 public class AiChatClient {
     private final HttpClient httpClient =
-            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+            HttpClient.newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(Duration.ofSeconds(10))
+                    .build();
     private final ObjectMapper objectMapper;
     private final String baseUrl;
     private final String serviceToken;
