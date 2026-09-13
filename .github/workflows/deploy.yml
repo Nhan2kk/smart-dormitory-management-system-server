@@ -54,24 +54,30 @@ jobs:
             fi
 
             sudo docker compose -f "$COMPOSE_FILE" config --quiet
+
+            # Build image moi trong khi container backend hien tai van phuc vu request.
+            # Neu build that bai, `set -e` dung workflow va container cu khong bi anh huong.
             sudo docker compose -f "$COMPOSE_FILE" build backend
 
-            # Container cu duoc giu lai trong lan chuyen doi dau tien de rollback.
-            sudo docker stop sdms-backend >/dev/null 2>&1 || true
+            # Chi thay container sau khi image moi da build thanh cong.
+            # Docker Compose se dung/xoa container cu va tao container tu image moi.
             sudo docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate backend
 
-            for attempt in $(seq 1 30); do
-              if curl --fail --silent \
+            for attempt in $(seq 1 60); do
+              if curl --fail --silent --show-error --max-time 10 \
                 http://127.0.0.1:8080/api/sdms/v1/actuator/health >/tmp/sdms-backend-health.json; then
                 cat /tmp/sdms-backend-health.json
                 echo "Backend da san sang."
                 sudo docker image prune -f
                 exit 0
               fi
+              echo "Backend chua san sang (lan $attempt/60)."
               sleep 5
             done
 
             echo "Backend khong san sang sau khi trien khai."
+            BACKEND_CONTAINER_ID=$(sudo docker compose -f "$COMPOSE_FILE" ps -q backend)
+            sudo docker inspect --format='{{json .State.Health}}' "$BACKEND_CONTAINER_ID" || true
             sudo docker compose -f "$COMPOSE_FILE" logs --tail=200 backend
             sudo docker compose -f "$COMPOSE_FILE" stop backend
             if sudo docker image inspect sdms-backend:rollback >/dev/null 2>&1; then
