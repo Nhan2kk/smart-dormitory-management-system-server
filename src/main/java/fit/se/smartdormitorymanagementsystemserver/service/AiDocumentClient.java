@@ -30,7 +30,7 @@ public class AiDocumentClient {
             @Value("${app.ai.base-url}") String baseUrl,
             @Value("${app.ai.service-token:}") String serviceToken) {
         this.objectMapper = objectMapper;
-        this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.baseUrl = AiServiceApiUrlNormalizer.normalizeApiBaseUrl(baseUrl);
         this.serviceToken = serviceToken;
     }
 

@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,7 +29,7 @@ public class AiChatClient {
             @Value("${app.ai.base-url}") String baseUrl,
             @Value("${app.ai.service-token:}") String serviceToken) {
         this.objectMapper = objectMapper;
-        this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.baseUrl = AiServiceApiUrlNormalizer.normalizeApiBaseUrl(baseUrl);
         this.serviceToken = serviceToken;
     }
 
@@ -57,7 +58,8 @@ public class AiChatClient {
             HttpResponse<String> response =
                     httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new ApiException(HttpStatus.BAD_GATEWAY, readAiError(response.body()));
+                throw new ApiException(
+                        HttpStatus.BAD_GATEWAY, extractAiServiceErrorMessage(response.body()));
             }
             return mapChatResponse(objectMapper.readTree(response.body()));
         } catch (InterruptedException exception) {
@@ -84,7 +86,8 @@ public class AiChatClient {
             HttpResponse<String> response =
                     httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new ApiException(HttpStatus.BAD_GATEWAY, readAiError(response.body()));
+                throw new ApiException(
+                        HttpStatus.BAD_GATEWAY, extractAiServiceErrorMessage(response.body()));
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
@@ -121,14 +124,33 @@ public class AiChatClient {
         if (!serviceToken.isBlank()) request.header("X-Service-Token", serviceToken);
     }
 
-    private String readAiError(String responseBody) {
+    private String extractAiServiceErrorMessage(String responseBody) {
         try {
             JsonNode json = objectMapper.readTree(responseBody);
             String message = json.path("message").asText();
-            if (message.isBlank()) message = json.path("detail").asText();
             if (!message.isBlank()) return message;
+
+            JsonNode detail = json.path("detail");
+            if (detail.isTextual() && !detail.asText().isBlank()) return detail.asText();
+            if (detail.isArray()) {
+                String validationMessage = detail.valueStream()
+                        .map(this::formatAiValidationError)
+                        .filter(item -> !item.isBlank())
+                        .collect(Collectors.joining("; "));
+                if (!validationMessage.isBlank()) return validationMessage;
+            }
         } catch (Exception ignored) {
         }
         return "Dịch vụ Chat AI chưa thể xử lý yêu cầu";
+    }
+
+    private String formatAiValidationError(JsonNode validationError) {
+        String fieldPath = validationError.path("loc").valueStream()
+                .map(JsonNode::asText)
+                .filter(item -> !item.isBlank() && !item.equals("body"))
+                .collect(Collectors.joining("."));
+        String errorMessage = validationError.path("msg").asText();
+        if (errorMessage.isBlank()) return "";
+        return fieldPath.isBlank() ? errorMessage : fieldPath + ": " + errorMessage;
     }
 }
