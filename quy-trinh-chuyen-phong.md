@@ -12,6 +12,16 @@
 > `room_transfer_asset_evaluation_evidence` và thêm các cột tất toán vào `room_transfer_requests`.
 > Thiếu bước này, container backend sẽ crash lúc khởi động với lỗi
 > `SchemaManagementException: Schema validation: missing table [room_transfer_asset_evaluation_evidence]`.
+>
+> **⚠ Bẫy thứ 2 đã gặp thực tế**: 3 cột `bills.bill_type`, `bills.source_type`,
+> `room_transfer_requests.status` có sẵn **CHECK constraint** giới hạn cứng giá trị enum hợp lệ
+> (tạo thủ công từ trước, không nằm trong script migration nào cũ). Nếu chỉ thêm bảng/cột mà quên
+> nới constraint, backend **khởi động bình thường** (qua được bước validate schema) nhưng
+> `PUT .../approve` sẽ **500 "Lỗi hệ thống"** ngay khi cố insert `ROOM_TRANSFER_SETTLEMENT` /
+> `ROOM_TRANSFER_REQUEST` / `AWAITING_SETTLEMENT` (Postgres từ chối do vi phạm CHECK — Hibernate ném
+> `DataIntegrityViolationException`, không phải `ApiException`, nên rơi vào handler chung, không có
+> thông báo lỗi rõ ràng). Migration ở trên **đã bao gồm** 3 lệnh `DROP/ADD CONSTRAINT` để nới —
+> chạy đủ cả file, đừng chỉ chạy phần `ADD COLUMN`.
 
 ## 1. Phạm vi áp dụng
 Áp dụng cho yêu cầu **chuyển sang phòng khác** của sinh viên trong hệ thống (`RoomTransferRequest`)
@@ -52,19 +62,22 @@ Kiểm tra tài sản phòng cũ (mục 6) + tính chênh lệch giá (mục 7)
         │
         ├── Không phát sinh khoản nào ──► HOÀN TẤT NGAY: đổi giường, tạo hồ sơ lưu trú (approved)
         │
-        └── Có hoá đơn tất toán (chênh lệch giá và/hoặc đền bù)
+        └── SV phải nộp thêm (7.1) và/hoặc KTX phải hoàn trả (7.2)
                    │
                    ▼
         awaiting_settlement (giường đích RESERVED, CHƯA đổi giường thật)
-                   │  hạn thanh toán = thời điểm duyệt + 3 ngày
-        ┌──────────┼───────────────────┐
-   Thanh toán đủ    Quá hạn chưa      BQL xác nhận hoàn tất
-   trước hạn        thanh toán        ngoài quy trình (mục 9)
-        │                │                     │
-        ▼                ▼                     ▼
-  HOÀN TẤT: đổi     expired: nhả giường   HOÀN TẤT: đổi giường ngay,
-  giường thật,       đích về AVAILABLE,    nợ tất toán vẫn giữ nguyên,
-  approved           giữ nguyên phòng cũ   cấn trừ ở lần trả phòng cuối kỳ
+                   │
+        ┌──────────┼──────────────────┬───────────────────┐
+   Đã nộp đủ hoá   Quá hạn 3 ngày    BQL xác nhận đã     BQL xác nhận hoàn
+   đơn (7.1) VÀ    chưa nộp hoá đơn  hoàn trả (7.2) —    tất ngoài quy trình
+   đã hoàn trả     (chỉ áp dụng khi  không có hạn xử lý  bất kể tài chính
+   xong (7.2)      có hoá đơn)                           (mục 9)
+        │                │                     │                     │
+        ▼                ▼                     ▼                     ▼
+  HOÀN TẤT: đổi   expired: nhả giường   HOÀN TẤT nếu đây    HOÀN TẤT: đổi
+  giường thật,     đích về AVAILABLE,   là điều kiện tài    giường ngay, nợ/
+  approved         giữ nguyên phòng cũ  chính cuối cùng     hoàn trả còn thiếu
+                                        còn thiếu           vẫn giữ nguyên
 ```
 
 ## 4. BQL xử lý yêu cầu (`PUT /management/room-transfer-requests/{id}/approve|reject`)
@@ -97,9 +110,12 @@ PUT /management/room-transfer-requests/{id}/approve
       "costAmount": 200000,
       "costResponsibility": "student"
     }
-  ]
+  ],
+  "refunded": false
 }
 ```
+
+`refunded` chỉ có ý nghĩa khi hệ thống tính ra phòng mới **rẻ hơn** phòng cũ (mục 5) — xem mục 7.1.
 
 - Tài sản nào **không được nhắc tới** trong `assetEvaluations` mặc định được coi là `"ok"` (không
   hư hao) — BQL chỉ cần khai báo những tài sản có vấn đề, đúng yêu cầu "tick tài sản không hư hao
@@ -117,24 +133,52 @@ PUT /management/room-transfer-requests/{id}/approve
 
 Hệ thống thanh toán tiền phòng theo mô hình **đóng 1 lần trọn kỳ** khi đăng ký
 (`Registration.totalAmount = Room.price (giá/tháng) × số tháng của kỳ`), không phải hoá đơn hàng
-tháng. Vì vậy khi chuyển phòng giữa kỳ, chênh lệch được **prorate theo số ngày còn lại của kỳ đã
-đóng**, không tính lại từ đầu:
+tháng. Vì vậy khi chuyển phòng giữa kỳ, chênh lệch được **prorate theo số THÁNG còn lại của kỳ đã
+đóng** — (Cập nhật 2026-09-13: đổi từ prorate theo ngày sang theo tháng):
 
 ```
-kỳ = ngày bắt đầu ở (CheckInRecord.stayStartDate) → + số tháng (Registration.pricingPeriod)
-tổng chênh lệch kỳ = (Giá phòng mới − Giá phòng cũ) × số tháng
-Chênh lệch phải thu = tổng chênh lệch kỳ × (số ngày còn lại đến hết kỳ) ÷ (tổng số ngày của kỳ)
+totalPeriod = tổng thời hạn đăng ký, tính theo tháng (Registration.pricingPeriod)
+usedPeriod  = số tháng đã ở, tính từ CheckInRecord.stayStartDate đến hôm nay (chặn trong [0, totalPeriod])
+remainingPeriod = totalPeriod − usedPeriod
+
+oldRoomPrice = Room.price (giá/tháng) của phòng cũ × totalPeriod   (giá phòng cũ cho TOÀN BỘ kỳ)
+newRoomPrice = Room.price (giá/tháng) của phòng mới × totalPeriod  (giá phòng mới cho TOÀN BỘ kỳ)
+priceDifference = newRoomPrice − oldRoomPrice
+
+Chênh lệch phải thu/hoàn = priceDifference × remainingPeriod ÷ totalPeriod
 ```
 
-- Chỉ tính và tạo hoá đơn khi **phòng mới đắt hơn phòng cũ** (`Chênh lệch > 0`). Nếu phòng mới rẻ
-  hơn hoặc bằng: **không thu thêm, cũng không giảm trừ/hoàn tiền** — hệ thống không có cơ chế hoàn
-  tiền mặt, chỉ có thể trừ vào nợ tồn (không áp dụng cho trường hợp này).
-- Nếu không tra được `CheckInRecord`/`Registration` tương ứng (trường hợp hiếm, dữ liệu thiếu):
-  không tính chênh lệch (coi như 0) thay vì đoán — tránh thu sai.
+Ví dụ: phòng cũ 1.500.000đ/kỳ 6 tháng, phòng mới 1.700.000đ/kỳ, đã ở 2 tháng (còn lại 4 tháng) →
+`priceDifference = 200.000`, `chênh lệch phải thu = 200.000 × 4 / 6 = 133.333,33 → làm tròn 133.333đ`.
+Nếu ngược lại (chuyển sang phòng rẻ hơn 200.000đ/kỳ) → kết quả `-133.333,33` → **âm** ⇒ hoàn trả cho
+sinh viên 133.333đ (mục 7.2). Làm tròn `HALF_UP` về số nguyên (đồng) ở bước cuối để tránh phát sinh
+số lẻ hào khi lên hoá đơn.
+
+- `Chênh lệch > 0` (phòng mới **đắt hơn**): tạo hoá đơn tất toán, SV phải nộp thêm (mục 7).
+- `Chênh lệch < 0` (phòng mới **rẻ hơn**): **(Cập nhật 2026-09-13)** không còn bỏ qua như trước —
+  hệ thống ghi nhận số tiền KTX phải hoàn trả lại cho sinh viên (`refundAmount = |Chênh lệch|`) và
+  yêu cầu BQL xác nhận đã hoàn trả trước khi chuyển phòng được coi là hoàn tất — xem mục 7.1.
+- `Chênh lệch = 0`, hoặc không tra được `CheckInRecord`/`Registration` tương ứng (trường hợp hiếm,
+  dữ liệu thiếu): không tính chênh lệch (coi như 0) thay vì đoán — tránh thu sai/hoàn sai.
 - **Giới hạn đã biết**: công thức trên coi kỳ ở là một khối liên tục duy nhất từ ngày nhận phòng
   đầu tiên; nếu sinh viên đã chuyển phòng nhiều lần trong cùng 1 kỳ, "kỳ" vẫn được tính lại từ
   `stayStartDate` gốc chứ không phải từ lần chuyển gần nhất — đủ dùng cho nghiệp vụ hiện tại nhưng
   nên lưu ý nếu sau này cần chính xác tuyệt đối theo từng lần chuyển.
+- **(Bổ sung 2026-09-13)** Công thức trên vốn chỉ chạy lúc BQL duyệt (`approve`), nên trước đó (khi
+  yêu cầu còn `pending`) không có cách nào biết trước số tiền. Đã thêm
+  `GET /management/room-transfer-requests/{id}/price-preview` (và bản tương ứng phía sinh viên
+  `GET /student/room-transfer-requests/{id}/price-preview`) chạy đúng công thức này nhưng chỉ tính
+  tạm — không ghi `priceDifferenceAmount`/`refundAmount` vào DB, không tạo `Bill`. Số hiển thị có
+  thể lệch với số cuối cùng lúc duyệt nếu `usedPeriod` (số tháng đã ở, tính theo
+  `ChronoUnit.MONTHS`) tăng thêm 1 giữa lúc xem trước và lúc duyệt — vì tính theo tháng (không phải
+  ngày như bản cũ), số preview ổn định trong suốt 1 tháng, chỉ đổi khi qua mốc tháng mới.
+- **(Bổ sung 2026-09-13 — tiếp)** Endpoint trên vẫn cần đã tạo `RoomTransferRequest` (có `id`) mới
+  gọi được. Với trường hợp cần xem trước **ngay khi sinh viên đang chọn phòng, chưa tạo yêu cầu**,
+  đã thêm thêm `GET /student/room-transfer-requests/price-preview?desiredRoomId=...` — không cần
+  `id`, không cần `desiredBedId` (giá tính theo `Room`, không theo giường), BE tự lấy phòng hiện
+  tại từ hồ sơ lưu trú của sinh viên đăng nhập. Để tái sử dụng được công thức cho cả 2 endpoint,
+  `calculatePriceDifference` đã được refactor để nhận tham số rời (`studentId`, `oldRoom`,
+  `newRoom`) thay vì đọc trực tiếp từ entity `RoomTransferRequest`.
 
 ## 6. Kiểm tra tài sản phòng cũ & đền bù hư hao
 
@@ -150,25 +194,54 @@ Chênh lệch phải thu = tổng chênh lệch kỳ × (số ngày còn lại �
 
 ## 7. Tất toán trước khi hoàn tất
 
-- Nếu **không có** chênh lệch giá và **không có** đền bù → **hoàn tất ngay lập tức** trong cùng lần
-  gọi `approve`: đổi giường (giường cũ → `available`, giường mới → `occupied`), cập nhật
-  `Student.roomNumber`, tạo `ResidencyRecord` loại `ROOM_TRANSFER`. Trạng thái yêu cầu: `approved`.
-- Nếu **có** hoá đơn (chênh lệch và/hoặc đền bù) → **chưa đổi giường**. Trạng thái yêu cầu chuyển
-  `awaiting_settlement`:
-  - Giường đích chuyển sang `RESERVED` (giữ chỗ, tái sử dụng đúng cơ chế soft-lock mà hệ thống đã
-    dùng cho giường của đăng ký đang chờ thanh toán — `BedStatus.RESERVED`) — không ai khác đặt
-    được giường này trong lúc chờ, nhưng phòng cũ của sinh viên **vẫn chưa được giải phóng**.
-  - Hoá đơn tất toán có hạn thanh toán = thời điểm duyệt + **3 ngày**
-    (`app.room-transfer.settlement-deadline-days`, cấu hình được, mặc định 3).
-  - Sinh viên thanh toán qua `POST /student/bills/{id}/payment` như hoá đơn bình thường. Ngay khi
-    **tất cả** hoá đơn tất toán của yêu cầu đó chuyển `paid`, hệ thống tự động hoàn tất chuyển
-    phòng ngay trong cùng request thanh toán (đổi giường thật, tạo hồ sơ lưu trú) — sinh viên không
-    cần thao tác gì thêm.
-  - Nếu **quá hạn 3 ngày** mà vẫn còn hoá đơn chưa thanh toán: hệ thống tự chuyển yêu cầu sang
-    `expired` (kiểm tra lười — ngay khi có ai đó gọi API đọc yêu cầu này, giống hệt cơ chế đang
-    dùng cho hạn thanh toán đăng ký KTX và auto-confirm sửa chữa, **không dùng cron job**), nhả
-    giường đích về `available`, giữ nguyên phòng cũ. Sinh viên **không được chuyển phòng** trong
-    trường hợp này — đúng yêu cầu ban đầu.
+- Nếu **không có** chênh lệch giá cần thu, **không có** đền bù, và **không có** khoản hoàn trả nào
+  đang chờ → **hoàn tất ngay lập tức** trong cùng lần gọi `approve`: đổi giường (giường cũ →
+  `available`, giường mới → `occupied`), cập nhật `Student.roomNumber`, tạo `ResidencyRecord` loại
+  `ROOM_TRANSFER`. Trạng thái yêu cầu: `approved`.
+- Ngược lại → **chưa đổi giường**, trạng thái yêu cầu chuyển `awaiting_settlement`, giường đích
+  chuyển sang `RESERVED` (giữ chỗ, tái sử dụng đúng cơ chế soft-lock mà hệ thống đã dùng cho giường
+  của đăng ký đang chờ thanh toán — `BedStatus.RESERVED`) — không ai khác đặt được giường này trong
+  lúc chờ, nhưng phòng cũ của sinh viên **vẫn chưa được giải phóng**. Có 2 lý do độc lập khiến yêu
+  cầu rơi vào trạng thái này — xem 7.1 và 7.2, có thể xảy ra **đồng thời** (vd phòng mới rẻ hơn
+  nhưng tài sản phòng cũ lại hư hao) — chỉ hoàn tất khi **cả hai** đã được xử lý xong.
+  > **Lưu ý field `settlementRequired`**: chỉ `true` khi thực sự **có hoá đơn** cần SV thanh toán
+  > (mục 7.1) — nếu yêu cầu rơi vào `awaiting_settlement` **chỉ vì** còn khoản hoàn trả chưa xác
+  > nhận (mục 7.2, không có hoá đơn nào), `settlementRequired` vẫn là `false`. Đừng dùng
+  > `settlementRequired` để suy ra "yêu cầu có đang chờ xử lý tài chính hay không" — phải kiểm tra
+  > cả `refundAmount`/`refundConfirmed` nữa.
+
+### 7.1. Sinh viên phải nộp thêm (chênh lệch dương và/hoặc đền bù)
+- Hoá đơn tất toán có hạn thanh toán = thời điểm duyệt + **3 ngày**
+  (`app.room-transfer.settlement-deadline-days`, cấu hình được, mặc định 3).
+- Sinh viên thanh toán qua `POST /student/bills/{id}/payment` như hoá đơn bình thường. Ngay khi
+  **tất cả** hoá đơn tất toán của yêu cầu đó chuyển `paid` (và không còn khoản hoàn trả nào dang dở
+  — mục 7.2), hệ thống tự động hoàn tất chuyển phòng ngay trong cùng request thanh toán (đổi giường
+  thật, tạo hồ sơ lưu trú) — sinh viên không cần thao tác gì thêm.
+- Nếu **quá hạn 3 ngày** mà vẫn còn hoá đơn chưa thanh toán: hệ thống tự chuyển yêu cầu sang
+  `expired` (kiểm tra lười — ngay khi có ai đó gọi API đọc yêu cầu này, giống hệt cơ chế đang dùng
+  cho hạn thanh toán đăng ký KTX và auto-confirm sửa chữa, **không dùng cron job**), nhả giường
+  đích về `available`, giữ nguyên phòng cũ. Sinh viên **không được chuyển phòng** trong trường hợp
+  này — đúng yêu cầu ban đầu.
+
+### 7.2. KTX phải hoàn trả (chênh lệch âm) — (Cập nhật 2026-09-13)
+Khi phòng mới rẻ hơn phòng cũ, hệ thống tính ra `refundAmount` (số tiền KTX nợ sinh viên) nhưng
+**không** tự động chuyển tiền — việc hoàn trả xảy ra ngoài hệ thống (tiền mặt, chuyển khoản), BQL
+chỉ cần **xác nhận đã làm xong**:
+
+- Tick sẵn ngay lúc duyệt: gửi `"refunded": true` trong cùng body `approve` (mục 4.2) nếu BQL đã
+  chuẩn bị và trả tiền cho sinh viên trước khi bấm duyệt.
+- Xác nhận sau (nếu lúc duyệt chưa kịp chuẩn bị tiền):
+  ```
+  PUT /management/room-transfer-requests/{id}/mark-refunded
+  { "note": "Đã chuyển khoản hoàn trả cho sinh viên" }
+  ```
+  Chỉ dùng được khi yêu cầu đang `awaiting_settlement` và có `refundAmount` chưa xác nhận.
+- **Không có hạn xử lý** cho khoản hoàn trả (khác hẳn mục 7.1) — vì đây là tiền KTX nợ sinh viên,
+  không hợp lý để tự động "phạt" sinh viên (chuyển `expired`) chỉ vì BQL chưa kịp hoàn tiền. Yêu
+  cầu sẽ treo ở `awaiting_settlement` vô thời hạn cho tới khi BQL xác nhận.
+- Nếu đây là điều kiện tài chính cuối cùng còn thiếu (không còn hoá đơn nào cần SV thanh toán), xác
+  nhận hoàn trả sẽ khiến hệ thống **hoàn tất chuyển phòng ngay lập tức** (đổi giường thật) trong
+  cùng request `mark-refunded` — không cần gọi thêm API nào khác.
 
 ## 8. Các trường hợp ngoại lệ
 
@@ -214,6 +287,11 @@ PUT /management/room-transfer-requests/{id}/force-complete
   `RoomCheckoutRequestService.settle()` vốn đã cộng dồn **mọi hoá đơn `pending`/`failed`** của sinh
   viên (không phân biệt loại) để tính nợ tồn khi trả phòng — không cần thêm cơ chế theo dõi nợ
   riêng, nợ không bao giờ "biến mất" khỏi hệ thống.
+- **Lưu ý riêng cho khoản hoàn trả (mục 7.2)**: nếu `force-complete` được gọi trong khi
+  `refundAmount` vẫn chưa được xác nhận, khoản này **không có cơ chế cộng dồn tương tự** như nợ SV
+  (vì nó là tiền KTX nợ SV, không nằm trong bảng `Bill`) — chỉ còn `refundConfirmed = false` nằm im
+  trên `RoomTransferRequest` đó làm dấu vết để BQL nhớ vẫn còn nợ SV khoản này. Không có cơ chế nhắc
+  nhở tự động cho trường hợp này (giống mục 8.4).
 
 ## 10. Về tiền cọc
 
@@ -228,5 +306,7 @@ Mỗi yêu cầu chuyển phòng lưu lại:
 - Phòng/giường cũ → phòng/giường mới (`RoomTransferRequest`), thời điểm nộp, người xử lý.
 - Từng tài sản đã kiểm tra kèm kết luận, chi phí, bên chịu trách nhiệm (`RoomTransferAssetEvaluation`).
 - Hoá đơn tất toán phát sinh và trạng thái thanh toán (`Bill`, `sourceType = roomTransferRequest`).
+- Khoản hoàn trả (nếu có) và ai/lúc nào xác nhận đã hoàn trả (`refundAmount`,
+  `refundConfirmed/By/At`) — mục 7.2.
 - Hồ sơ lưu trú mới (`ResidencyRecord`, loại `ROOM_TRANSFER`) khi hoàn tất.
 - Ghi chú xác nhận hoàn tất ngoài quy trình (nếu có) — mục 9.

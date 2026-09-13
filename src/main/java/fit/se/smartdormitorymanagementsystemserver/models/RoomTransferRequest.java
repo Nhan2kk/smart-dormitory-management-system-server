@@ -129,6 +129,23 @@ public class RoomTransferRequest {
     @Column(name = "compensation_amount", precision = 14, scale = 2)
     private BigDecimal compensationAmount;
 
+    /** Số tiền KTX phải hoàn trả lại cho sinh viên (giá trị dương) — có khi phòng mới rẻ hơn phòng
+     * cũ (chênh lệch giá âm). null nếu phòng mới không rẻ hơn. */
+    @Column(name = "refund_amount", precision = 14, scale = 2)
+    private BigDecimal refundAmount;
+
+    /** BQL tick xác nhận đã hoàn trả xong số tiền refundAmount — có thể tick ngay lúc duyệt (nếu
+     * đã chuẩn bị sẵn tiền) hoặc xác nhận sau qua endpoint mark-refunded. Không có hạn xử lý (khác
+     * với settlementDueAt của bill) vì đây là tiền KTX nợ sinh viên, không phải ngược lại. */
+    @Column(name = "refund_confirmed", nullable = false)
+    private boolean refundConfirmed;
+
+    @Column(name = "refund_confirmed_by", length = 100)
+    private String refundConfirmedBy;
+
+    @Column(name = "refund_confirmed_at")
+    private OffsetDateTime refundConfirmedAt;
+
     /** true nếu có hoá đơn tất toán (chênh lệch giá và/hoặc đền bù) cần thanh toán trước khi hoàn
      * tất thủ tục chuyển phòng (đổi giường thật). */
     @Column(name = "settlement_required", nullable = false)
