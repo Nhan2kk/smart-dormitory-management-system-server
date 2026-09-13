@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferAssetEvaluationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferPricePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
@@ -232,6 +233,49 @@ public class RoomTransferRequestService {
         return toResponse(syncSettlement(request));
     }
 
+    /** Xem trước chênh lệch tiền phòng khi yêu cầu còn `pending` — tính tạm bằng đúng công thức
+     * dùng lúc duyệt, KHÔNG lưu, KHÔNG tạo Bill. Yêu cầu đã qua duyệt thì số liệu chính thức đã có
+     * sẵn trong response GET thường (priceDifferenceAmount/refundAmount) — không cần preview nữa. */
+    @Transactional(readOnly = true)
+    public RoomTransferPricePreviewResponse previewPriceDifference(String id) {
+        RoomTransferRequest request = findOrThrow(id);
+        var user = currentUserService.getCurrentUser();
+        if (!request.getStudentId().equals(user.getId())) {
+            currentUserService.requireStaff();
+        }
+        if (request.getStatus() != RoomTransferStatus.PENDING) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Yêu cầu đã được xử lý — xem chênh lệch chính thức qua chi tiết yêu cầu");
+        }
+        BigDecimal priceDifference =
+                calculatePriceDifference(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom());
+        return toPricePreviewResponse(priceDifference);
+    }
+
+    /** Xem trước chênh lệch tiền phòng TRƯỚC KHI tạo yêu cầu chuyển phòng — chỉ cần chọn phòng
+     * đích, chưa cần tạo `RoomTransferRequest` nào. Dùng chung đúng công thức với
+     * `previewPriceDifference`/`approve`, KHÔNG lưu, KHÔNG tạo Bill. */
+    @Transactional(readOnly = true)
+    public RoomTransferPricePreviewResponse previewPriceDifferenceByRoom(String desiredRoomId) {
+        Student student = currentUserService.getCurrentStudent();
+        ResidencyRecord current = residencyRecordService
+                .findCurrent(student.getId())
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.BAD_REQUEST, "Sinh viên chưa có nơi ở hiện tại để so sánh giá"));
+        Room desiredRoom = roomRepository
+                .findById(desiredRoomId)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy phòng mong muốn"));
+        BigDecimal priceDifference = calculatePriceDifference(student.getId(), current.getRoom(), desiredRoom);
+        return toPricePreviewResponse(priceDifference);
+    }
+
+    private RoomTransferPricePreviewResponse toPricePreviewResponse(BigDecimal priceDifference) {
+        return new RoomTransferPricePreviewResponse(
+                priceDifference.signum() > 0 ? priceDifference : null,
+                priceDifference.signum() < 0 ? priceDifference.negate() : null);
+    }
+
     @Transactional
     public PageResponse<RoomTransferRequestResponse> search(
             int page,
@@ -291,12 +335,16 @@ public class RoomTransferRequestService {
         request.setAssetInspectionCompletedAt(now);
         request.setCompensationAmount(compensationTotal.signum() > 0 ? compensationTotal : null);
 
-        BigDecimal priceDifference = calculatePriceDifference(request);
-        request.setPriceDifferenceAmount(priceDifference.signum() > 0 ? priceDifference : null);
+        // Chênh lệch giá phòng — dương nghĩa là phòng mới đắt hơn (SV phải nộp thêm), âm nghĩa là
+        // phòng mới rẻ hơn (KTX phải hoàn trả lại phần chênh lệch cho SV).
+        BigDecimal priceDifference =
+                calculatePriceDifference(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom());
 
         OffsetDateTime dueAt = now.plusDays(settlementDeadlineDays);
         boolean hasSettlement = false;
+        boolean refundPending = false;
         if (priceDifference.signum() > 0) {
+            request.setPriceDifferenceAmount(priceDifference);
             billService.createFromRoomTransferSettlement(
                     request,
                     "Chênh lệch tiền phòng chuyển sang phòng " + request.getDesiredRoom().getCode(),
@@ -305,6 +353,17 @@ public class RoomTransferRequestService {
                     dueAt,
                     staffUsername);
             hasSettlement = true;
+        } else if (priceDifference.signum() < 0) {
+            BigDecimal refundAmount = priceDifference.negate();
+            request.setRefundAmount(refundAmount);
+            boolean refundedNow = processRequest != null && Boolean.TRUE.equals(processRequest.refunded());
+            if (refundedNow) {
+                request.setRefundConfirmed(true);
+                request.setRefundConfirmedBy(staffUsername);
+                request.setRefundConfirmedAt(now);
+            } else {
+                refundPending = true;
+            }
         }
         if (compensationTotal.signum() > 0) {
             billService.createFromRoomTransferSettlement(
@@ -319,18 +378,46 @@ public class RoomTransferRequestService {
 
         applyProcessing(request, processRequest != null ? processRequest.note() : null);
 
-        if (!hasSettlement) {
+        if (!hasSettlement && !refundPending) {
             completeTransfer(request, now);
             request.setStatus(RoomTransferStatus.APPROVED);
             request.setSettledAt(now);
         } else {
-            request.setSettlementRequired(true);
-            request.setSettlementDueAt(dueAt);
+            request.setSettlementRequired(hasSettlement);
+            request.setSettlementDueAt(hasSettlement ? dueAt : null);
             request.setStatus(RoomTransferStatus.AWAITING_SETTLEMENT);
             desiredBed.setStatus(BedStatus.RESERVED);
             bedRepository.save(desiredBed);
         }
         return toResponse(requestRepository.save(request));
+    }
+
+    /** BQL xác nhận đã hoàn trả xong khoản chênh lệch giá (khi chưa tick sẵn lúc `approve`) — nếu
+     * đây là điều kiện tài chính cuối cùng còn thiếu, hoàn tất chuyển phòng ngay. */
+    @Transactional
+    public RoomTransferRequestResponse markRefunded(String id, RoomTransferProcessRequest processRequest) {
+        currentUserService.requireStaff();
+        RoomTransferRequest request = findOrThrow(id);
+        if (request.getStatus() != RoomTransferStatus.AWAITING_SETTLEMENT) {
+            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu không ở trạng thái chờ tất toán");
+        }
+        if (request.getRefundAmount() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Yêu cầu này không có khoản hoàn trả nào");
+        }
+        if (request.isRefundConfirmed()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Khoản hoàn trả đã được xác nhận trước đó");
+        }
+        request.setRefundConfirmed(true);
+        request.setRefundConfirmedBy(currentUserService.getCurrentUser().getUsername());
+        request.setRefundConfirmedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        if (processRequest != null && processRequest.note() != null && !processRequest.note().isBlank()) {
+            String refundNote = "Hoàn trả: " + processRequest.note().trim();
+            request.setProcessedNote(request.getProcessedNote() == null
+                    ? refundNote
+                    : request.getProcessedNote() + " | " + refundNote);
+        }
+        RoomTransferRequest saved = requestRepository.save(request);
+        return toResponse(syncSettlement(saved));
     }
 
     @Transactional
@@ -380,15 +467,17 @@ public class RoomTransferRequestService {
         if (request.getStatus() != RoomTransferStatus.AWAITING_SETTLEMENT) {
             return request;
         }
-        List<Bill> bills = billService.findAllBySource(BillSourceType.ROOM_TRANSFER_REQUEST, request.getId());
-        boolean allPaid = !bills.isEmpty() && bills.stream().allMatch(bill -> bill.getStatus() == BillStatus.PAID);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        if (allPaid) {
+        if (isFinanciallyClear(request)) {
             completeTransfer(request, now);
             request.setStatus(RoomTransferStatus.APPROVED);
             request.setSettledAt(now);
             return requestRepository.save(request);
         }
+        // Hạn tất toán chỉ áp dụng cho khoản SV phải nộp (có bill); khoản KTX phải hoàn trả không
+        // có hạn (không thể "phạt" SV vì KTX chưa kịp hoàn tiền) — settlementDueAt vốn chỉ được set
+        // khi hasSettlement = true, nên điều kiện dưới đây tự động không áp dụng cho case chỉ chờ
+        // hoàn trả.
         if (request.getSettlementDueAt() != null && request.getSettlementDueAt().isBefore(now)) {
             Bed desiredBed = request.getDesiredBed();
             if (desiredBed.getStatus() == BedStatus.RESERVED) {
@@ -400,6 +489,16 @@ public class RoomTransferRequestService {
             return requestRepository.save(request);
         }
         return request;
+    }
+
+    /** Đã hết mọi ràng buộc tài chính chưa: mọi hoá đơn tất toán (nếu có) đã PAID, và khoản hoàn
+     * trả (nếu có) đã được BQL xác nhận. Danh sách bill rỗng nghĩa là không có bill nào cần chờ
+     * (allMatch trên stream rỗng luôn true) — đúng cho trường hợp chỉ chờ hoàn trả, không có bill. */
+    private boolean isFinanciallyClear(RoomTransferRequest request) {
+        List<Bill> bills = billService.findAllBySource(BillSourceType.ROOM_TRANSFER_REQUEST, request.getId());
+        boolean billsClear = bills.stream().allMatch(bill -> bill.getStatus() == BillStatus.PAID);
+        boolean refundClear = request.getRefundAmount() == null || request.isRefundConfirmed();
+        return billsClear && refundClear;
     }
 
     /** Đổi giường thật + cập nhật hồ sơ lưu trú — chỉ gọi khi thực sự hoàn tất (không cần tất toán,
@@ -494,42 +593,49 @@ public class RoomTransferRequestService {
         return compensationTotal;
     }
 
-    /** Chênh lệch tiền phòng, prorate theo số ngày còn lại của kỳ ở hiện tại (đã đóng trọn kỳ khi
-     * đăng ký — xem Registration.totalAmount = price x số tháng). Chỉ tính khi phòng mới đắt hơn
-     * phòng cũ; không có giảm trừ/hoàn tiền khi phòng mới rẻ hơn. Trả về 0 nếu thiếu dữ liệu để
-     * prorate (không có hồ sơ nhận phòng/đăng ký tương ứng). */
-    private BigDecimal calculatePriceDifference(RoomTransferRequest request) {
-        Room oldRoom = request.getCurrentRoom();
-        Room newRoom = request.getDesiredRoom();
+    /** Chênh lệch tiền phòng, prorate theo SỐ THÁNG còn lại của kỳ đăng ký (đã đóng trọn kỳ lúc
+     * đăng ký — Registration.totalAmount = Room.price x totalPeriod tháng):
+     * <pre>
+     * oldRoomPrice/newRoomPrice = giá phòng cho TOÀN BỘ kỳ = Room.price (giá/tháng) x totalPeriod
+     * usedPeriod    = số tháng đã ở (từ CheckInRecord.stayStartDate đến hôm nay), chặn trong [0, totalPeriod]
+     * remainingPeriod = totalPeriod - usedPeriod
+     * priceDifference   = newRoomPrice - oldRoomPrice
+     * remainingDifference = priceDifference x remainingPeriod / totalPeriod
+     * </pre>
+     * Dương = phòng mới đắt hơn (SV phải nộp thêm); âm = phòng mới rẻ hơn (KTX phải hoàn trả). Làm
+     * tròn HALF_UP về số nguyên (đồng) để tránh lẻ hào lúc lên hoá đơn. Trả về 0 nếu thiếu dữ liệu
+     * để prorate (không có hồ sơ nhận phòng/đăng ký tương ứng), hết kỳ, hoặc 2 phòng cùng giá. Nhận
+     * tham số rời (không phải entity) để tái sử dụng được cho cả preview trước khi tạo request. */
+    private BigDecimal calculatePriceDifference(String studentId, Room oldRoom, Room newRoom) {
         if (oldRoom == null || newRoom == null) {
             return BigDecimal.ZERO;
         }
         BigDecimal oldPrice = oldRoom.getPrice() != null ? oldRoom.getPrice() : BigDecimal.ZERO;
         BigDecimal newPrice = newRoom.getPrice() != null ? newRoom.getPrice() : BigDecimal.ZERO;
-        if (newPrice.compareTo(oldPrice) <= 0) {
+        if (newPrice.compareTo(oldPrice) == 0) {
             return BigDecimal.ZERO;
         }
         return checkInRecordRepository
-                .findFirstByStudentIdAndStatusOrderByCreatedAtDesc(request.getStudentId(), CheckInStatus.COMPLETED)
+                .findFirstByStudentIdAndStatusOrderByCreatedAtDesc(studentId, CheckInStatus.COMPLETED)
                 .map(checkIn -> {
                     Registration registration = checkIn.getRegistration();
                     LocalDate periodStart = checkIn.getStayStartDate();
                     if (registration == null || registration.getPricingPeriod() == null || periodStart == null) {
                         return BigDecimal.ZERO;
                     }
-                    int months = registration.getPricingPeriod().getMonths();
-                    LocalDate periodEnd = periodStart.plusMonths(months);
-                    long totalDays = ChronoUnit.DAYS.between(periodStart, periodEnd);
-                    long remainingDays = Math.max(0, ChronoUnit.DAYS.between(LocalDate.now(), periodEnd));
-                    if (totalDays <= 0 || remainingDays <= 0) {
+                    long totalPeriod = registration.getPricingPeriod().getMonths();
+                    long usedPeriod = ChronoUnit.MONTHS.between(periodStart, LocalDate.now());
+                    usedPeriod = Math.max(0, Math.min(usedPeriod, totalPeriod));
+                    long remainingPeriod = totalPeriod - usedPeriod;
+                    if (totalPeriod <= 0 || remainingPeriod <= 0) {
                         return BigDecimal.ZERO;
                     }
-                    BigDecimal totalOldForPeriod = oldPrice.multiply(BigDecimal.valueOf(months));
-                    BigDecimal totalNewForPeriod = newPrice.multiply(BigDecimal.valueOf(months));
-                    return totalNewForPeriod
-                            .subtract(totalOldForPeriod)
-                            .multiply(BigDecimal.valueOf(remainingDays))
-                            .divide(BigDecimal.valueOf(totalDays), 0, RoundingMode.HALF_UP);
+                    BigDecimal oldRoomPrice = oldPrice.multiply(BigDecimal.valueOf(totalPeriod));
+                    BigDecimal newRoomPrice = newPrice.multiply(BigDecimal.valueOf(totalPeriod));
+                    BigDecimal priceDifference = newRoomPrice.subtract(oldRoomPrice);
+                    return priceDifference
+                            .multiply(BigDecimal.valueOf(remainingPeriod))
+                            .divide(BigDecimal.valueOf(totalPeriod), 0, RoundingMode.HALF_UP);
                 })
                 .orElse(BigDecimal.ZERO);
     }

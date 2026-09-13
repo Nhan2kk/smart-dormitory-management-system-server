@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferPricePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestService;
@@ -35,6 +36,17 @@ public class StudentRoomTransferRequestController {
     @GetMapping("/{id}")
     public ResponseEntity<RoomTransferRequestResponse> getRequest(@PathVariable String id) {
         return ResponseEntity.ok(service.getById(id));
+    }
+
+    @GetMapping("/{id}/price-preview")
+    public ResponseEntity<RoomTransferPricePreviewResponse> previewPrice(@PathVariable String id) {
+        return ResponseEntity.ok(service.previewPriceDifference(id));
+    }
+
+    @GetMapping("/price-preview")
+    public ResponseEntity<RoomTransferPricePreviewResponse> previewPriceByRoom(
+            @RequestParam String desiredRoomId) {
+        return ResponseEntity.ok(service.previewPriceDifferenceByRoom(desiredRoomId));
     }
 
     @PostMapping

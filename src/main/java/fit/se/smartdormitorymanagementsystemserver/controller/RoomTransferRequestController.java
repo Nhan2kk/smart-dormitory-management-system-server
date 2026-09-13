@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferPricePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestService;
@@ -49,6 +50,12 @@ public class RoomTransferRequestController {
                 service.search(page, size, keyword, status, currentBuilding, desiredBuilding, fromDate, toDate));
     }
 
+    @GetMapping("/{id}/price-preview")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('chuyen_phong.xem')")
+    public ResponseEntity<RoomTransferPricePreviewResponse> previewPrice(@PathVariable String id) {
+        return ResponseEntity.ok(service.previewPriceDifference(id));
+    }
+
     @GetMapping("/{id}/asset-checklist")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('chuyen_phong.xem')")
     public ResponseEntity<List<AssetResponse>> getAssetChecklist(@PathVariable String id) {
@@ -74,5 +81,12 @@ public class RoomTransferRequestController {
     public ResponseEntity<RoomTransferRequestResponse> forceComplete(
             @PathVariable String id, @Valid @RequestBody RoomTransferForceCompleteRequest request) {
         return ResponseEntity.ok(service.forceComplete(id, request));
+    }
+
+    @PutMapping("/{id}/mark-refunded")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('chuyen_phong.xu_ly')")
+    public ResponseEntity<RoomTransferRequestResponse> markRefunded(
+            @PathVariable String id, @RequestBody(required = false) RoomTransferProcessRequest request) {
+        return ResponseEntity.ok(service.markRefunded(id, request));
     }
 }
