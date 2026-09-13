@@ -235,7 +235,9 @@ chỉ cần **xác nhận đã làm xong**:
   PUT /management/room-transfer-requests/{id}/mark-refunded
   { "note": "Đã chuyển khoản hoàn trả cho sinh viên" }
   ```
-  Chỉ dùng được khi yêu cầu đang `awaiting_settlement` và có `refundAmount` chưa xác nhận.
+  Chỉ dùng được khi yêu cầu đang `awaiting_settlement` và có `refundAmount` chưa xác nhận. `note`
+  (nếu có) được **nối thêm** vào `processedNote` sẵn có (dạng `"<note duyệt cũ> | Hoàn trả: <note
+  mới>"`), không ghi đè mất note lúc `approve`.
 - **Không có hạn xử lý** cho khoản hoàn trả (khác hẳn mục 7.1) — vì đây là tiền KTX nợ sinh viên,
   không hợp lý để tự động "phạt" sinh viên (chuyển `expired`) chỉ vì BQL chưa kịp hoàn tiền. Yêu
   cầu sẽ treo ở `awaiting_settlement` vô thời hạn cho tới khi BQL xác nhận.
@@ -310,3 +312,23 @@ Mỗi yêu cầu chuyển phòng lưu lại:
   `refundConfirmed/By/At`) — mục 7.2.
 - Hồ sơ lưu trú mới (`ResidencyRecord`, loại `ROOM_TRANSFER`) khi hoàn tất.
 - Ghi chú xác nhận hoàn tất ngoài quy trình (nếu có) — mục 9.
+
+## 12. Tổng hợp toàn bộ API liên quan
+
+Danh sách đầy đủ — chi tiết body/response từng cái xem `STUDENT_FLOWS_FE_INTEGRATION.md` mục 6.
+
+| Method | Path | Vai trò | Mục |
+|---|---|---|---|
+| POST | `/student/room-transfer-requests` | Sinh viên | Tạo yêu cầu (mục 2) |
+| GET | `/student/room-transfer-requests/me` | Sinh viên | Danh sách của tôi |
+| GET | `/{student\|management}/room-transfer-requests/{id}` | Cả 2 | Chi tiết |
+| GET | `/student/room-transfer-requests/price-preview?desiredRoomId=` | Sinh viên | Xem trước chênh lệch **trước khi tạo yêu cầu** (mục 5) |
+| GET | `/{student\|management}/room-transfer-requests/{id}/price-preview` | Cả 2 | Xem trước chênh lệch khi yêu cầu còn `pending` (mục 5) |
+| GET | `/management/room-transfer-requests` | Nhân viên | Danh sách + lọc toàn hệ thống |
+| GET | `/management/room-transfer-requests/{id}/asset-checklist` | Nhân viên | Danh sách tài sản phòng cũ cần kiểm tra (mục 4.2) |
+| PUT | `/management/room-transfer-requests/{id}/approve` | Nhân viên | Duyệt kèm kiểm tra tài sản + tuỳ chọn xác nhận hoàn trả (mục 4.2, 7.2) |
+| PUT | `/management/room-transfer-requests/{id}/reject` | Nhân viên | Từ chối (mục 4.1) |
+| PUT | `/management/room-transfer-requests/{id}/mark-refunded` | Nhân viên | Xác nhận hoàn trả sau (mục 7.2) |
+| PUT | `/management/room-transfer-requests/{id}/force-complete` | Nhân viên | Hoàn tất ngoài quy trình (mục 9) |
+| POST | `/check-in/{id}/room-transfer-request` | Sinh viên | Tạo yêu cầu từ nhận phòng có sự cố (mục 1, xem STUDENT_FLOWS_FE_INTEGRATION.md mục 5.4) |
+| POST | `/student/bills/{id}/payment` | Sinh viên | Thanh toán hoá đơn tất toán — dùng chung API hoá đơn, tự đồng bộ hoàn tất (mục 7.1) |
