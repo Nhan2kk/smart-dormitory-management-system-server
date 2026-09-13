@@ -1,0 +1,134 @@
+package fit.se.smartdormitorymanagementsystemserver.service;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageResponse;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+@Service
+public class AiChatClient {
+    private final HttpClient httpClient =
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private final ObjectMapper objectMapper;
+    private final String baseUrl;
+    private final String serviceToken;
+
+    public AiChatClient(
+            ObjectMapper objectMapper,
+            @Value("${app.ai.base-url}") String baseUrl,
+            @Value("${app.ai.service-token:}") String serviceToken) {
+        this.objectMapper = objectMapper;
+        this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.serviceToken = serviceToken;
+    }
+
+    public ChatAiMessageResponse askQuestion(
+            String question,
+            String conversationId,
+            String userId,
+            String responseTone,
+            String responseLanguage) {
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("question", question);
+        payload.put("user_id", userId);
+        payload.put("response_tone", responseTone);
+        payload.put("response_language", responseLanguage);
+        if (conversationId != null && !conversationId.isBlank()) {
+            payload.put("conversation_id", conversationId);
+        }
+
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat"))
+                .timeout(Duration.ofMinutes(2))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString()));
+        addServiceToken(request);
+
+        try {
+            HttpResponse<String> response =
+                    httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new ApiException(HttpStatus.BAD_GATEWAY, readAiError(response.body()));
+            }
+            return mapChatResponse(objectMapper.readTree(response.body()));
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Yêu cầu Chat AI bị gián đoạn");
+        } catch (IOException exception) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Không kết nối được dịch vụ Chat AI");
+        }
+    }
+
+    public void submitFeedback(String interactionId, int rating, String comment) {
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("rating", rating);
+        if (comment != null && !comment.isBlank()) payload.put("comment", comment.trim());
+
+        HttpRequest.Builder request = HttpRequest.newBuilder(
+                        URI.create(baseUrl + "/interactions/" + interactionId + "/feedback"))
+                .timeout(Duration.ofSeconds(30))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString()));
+        addServiceToken(request);
+
+        try {
+            HttpResponse<String> response =
+                    httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new ApiException(HttpStatus.BAD_GATEWAY, readAiError(response.body()));
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Yêu cầu đánh giá Chat AI bị gián đoạn");
+        } catch (IOException exception) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Không kết nối được dịch vụ Chat AI");
+        }
+    }
+
+    private ChatAiMessageResponse mapChatResponse(JsonNode json) {
+        return new ChatAiMessageResponse(
+                json.path("interaction_id").asText(),
+                json.path("conversation_id").asText(),
+                json.path("answer").asText(),
+                json.path("citations").valueStream()
+                        .map(citation -> new ChatAiMessageResponse.CitationResponse(
+                                citation.path("source_id").asText(),
+                                citation.path("document_id").asText(),
+                                citation.path("document_version").asInt(),
+                                citation.path("filename").asText(),
+                                citation.path("excerpt").asText(),
+                                citation.path("score").asDouble(),
+                                citation.path("page_number").isNull()
+                                        ? null
+                                        : citation.path("page_number").asInt(),
+                                citation.path("section").isNull()
+                                        ? null
+                                        : citation.path("section").asText()))
+                        .toList(),
+                json.path("grounded").asBoolean());
+    }
+
+    private void addServiceToken(HttpRequest.Builder request) {
+        if (!serviceToken.isBlank()) request.header("X-Service-Token", serviceToken);
+    }
+
+    private String readAiError(String responseBody) {
+        try {
+            JsonNode json = objectMapper.readTree(responseBody);
+            String message = json.path("message").asText();
+            if (message.isBlank()) message = json.path("detail").asText();
+            if (!message.isBlank()) return message;
+        } catch (Exception ignored) {
+        }
+        return "Dịch vụ Chat AI chưa thể xử lý yêu cầu";
+    }
+}

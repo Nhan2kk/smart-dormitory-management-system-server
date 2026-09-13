@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.security;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,6 +45,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/auth/logout", "/auth/session").authenticated()
                         .requestMatchers("/student/**").authenticated()
+                        .requestMatchers("/chat-ai/**").authenticated()
                         .requestMatchers("/management/**").hasAnyRole("ADMIN", "EMPLOYEE")
                         .requestMatchers("/notifications", "/notifications/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/attachments").authenticated()
@@ -54,12 +56,14 @@ public class SecurityConfig {
                         .authenticationEntryPoint((request, response, exception) -> {
                             response.setStatus(401);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                             response.getWriter().write(
                                     "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Chưa đăng nhập hoặc access token không hợp lệ\"}");
                         })
                         .accessDeniedHandler((request, response, exception) -> {
                             response.setStatus(403);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                             response.getWriter().write(
                                     "{\"status\":403,\"error\":\"Forbidden\",\"message\":\"Không có quyền truy cập\"}");
                         }))

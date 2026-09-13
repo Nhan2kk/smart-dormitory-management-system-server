@@ -431,7 +431,7 @@ public class SupportMaintenanceRequestService {
     }
 
     private void validatePage(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
+        if (page < 0 || size < 1 || size > 500) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
         }
