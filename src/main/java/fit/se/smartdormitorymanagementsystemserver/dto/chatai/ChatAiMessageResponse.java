@@ -7,7 +7,8 @@ public record ChatAiMessageResponse(
         String conversationId,
         String answer,
         List<CitationResponse> citations,
-        boolean grounded) {
+        boolean grounded,
+        boolean outOfScopeAnswer) {
 
     public record CitationResponse(
             String sourceId,

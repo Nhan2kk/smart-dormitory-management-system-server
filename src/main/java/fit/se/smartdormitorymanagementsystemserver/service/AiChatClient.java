@@ -41,12 +41,16 @@ public class AiChatClient {
             String conversationId,
             String userId,
             String responseTone,
-            String responseLanguage) {
+            String responseLanguage,
+            boolean allowOutOfScope,
+            boolean useRegulations) {
         ObjectNode payload = objectMapper.createObjectNode();
         payload.put("question", question);
         payload.put("user_id", userId);
         payload.put("response_tone", responseTone);
         payload.put("response_language", responseLanguage);
+        payload.put("allow_out_of_scope", allowOutOfScope);
+        payload.put("use_regulations", useRegulations);
         if (conversationId != null && !conversationId.isBlank()) {
             payload.put("conversation_id", conversationId);
         }
@@ -120,7 +124,8 @@ public class AiChatClient {
                                         ? null
                                         : citation.path("section").asText()))
                         .toList(),
-                json.path("grounded").asBoolean());
+                json.path("grounded").asBoolean(),
+                json.path("out_of_scope_answer").asBoolean());
     }
 
     private void addServiceToken(HttpRequest.Builder request) {

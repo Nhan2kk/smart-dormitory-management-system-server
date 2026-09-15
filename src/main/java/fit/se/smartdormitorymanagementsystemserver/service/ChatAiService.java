@@ -48,7 +48,7 @@ public class ChatAiService {
 
         boolean regulationsEnabled = configuration.getDataSources().stream()
                 .anyMatch(source -> "regulations".equals(source.getId()) && source.isEnabled());
-        if (!regulationsEnabled) {
+        if (!regulationsEnabled && !configuration.isAllowOutOfScope()) {
             return fallbackResponse(request.conversationId(), configuration.getFallbackMessage());
         }
 
@@ -57,13 +57,16 @@ public class ChatAiService {
                 request.conversationId(),
                 user.getId(),
                 configuration.getTone(),
-                configuration.getLanguage());
-        if (response.grounded()) return response;
+                configuration.getLanguage(),
+                configuration.isAllowOutOfScope(),
+                regulationsEnabled);
+        if (response.grounded() || response.outOfScopeAnswer()) return response;
         return new ChatAiMessageResponse(
                 response.interactionId(),
                 response.conversationId(),
                 configuration.getFallbackMessage(),
                 response.citations(),
+                false,
                 false);
     }
 
@@ -77,6 +80,6 @@ public class ChatAiService {
                 ? java.util.UUID.randomUUID().toString()
                 : conversationId;
         return new ChatAiMessageResponse(
-                null, resolvedConversationId, fallbackMessage, List.of(), false);
+                null, resolvedConversationId, fallbackMessage, List.of(), false, false);
     }
 }
