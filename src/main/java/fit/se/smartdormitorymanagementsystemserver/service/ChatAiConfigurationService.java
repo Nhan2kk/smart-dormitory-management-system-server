@@ -7,6 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.ChatAiConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.models.ChatAiDataSourceSetting;
 import fit.se.smartdormitorymanagementsystemserver.models.ChatAiQuickQuestion;
 import fit.se.smartdormitorymanagementsystemserver.repository.ChatAiConfigurationRepository;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -80,22 +81,22 @@ public class ChatAiConfigurationService {
         configuration.setEnabled(request.enabled());
         configuration.setRegulationsOnly(request.regulationsOnly());
         configuration.setAllowOutOfScope(request.allowOutOfScope());
-        configuration.setDataSources(request.dataSources().stream().map(source -> {
+        configuration.setDataSources(new ArrayList<>(request.dataSources().stream().map(source -> {
             ChatAiDataSourceSetting setting = new ChatAiDataSourceSetting();
             setting.setId(source.id());
             setting.setEnabled(source.enabled());
             return setting;
-        }).toList());
+        }).toList()));
         configuration.setWelcomeMessage(request.welcomeMessage().trim());
         configuration.setFallbackMessage(request.fallbackMessage().trim());
         configuration.setTone(request.tone());
         configuration.setLanguage(request.language());
-        configuration.setQuickQuestions(request.quickQuestions().stream().map(question -> {
+        configuration.setQuickQuestions(new ArrayList<>(request.quickQuestions().stream().map(question -> {
             ChatAiQuickQuestion quickQuestion = new ChatAiQuickQuestion();
             quickQuestion.setId(question.id());
             quickQuestion.setTextKey(question.textKey().trim());
             return quickQuestion;
-        }).toList());
+        }).toList()));
     }
 
     private static ChatAiConfiguration createEmptyConfiguration() {
@@ -109,24 +110,24 @@ public class ChatAiConfigurationService {
         configuration.setEnabled(true);
         configuration.setRegulationsOnly(true);
         configuration.setAllowOutOfScope(false);
-        configuration.setDataSources(SUPPORTED_DATA_SOURCE_IDS.stream().map(id -> {
+        configuration.setDataSources(new ArrayList<>(SUPPORTED_DATA_SOURCE_IDS.stream().map(id -> {
             ChatAiDataSourceSetting source = new ChatAiDataSourceSetting();
             source.setId(id);
             source.setEnabled(Set.of("regulations", "rooms", "guides", "faq").contains(id));
             return source;
-        }).toList());
+        }).toList()));
         configuration.setWelcomeMessage(
                 "Xin chào! Tôi là trợ lý ảo của KTX. Bạn có thể hỏi tôi về các quy định, thủ tục, chi phí, điện nước, an ninh và vệ sinh.");
         configuration.setFallbackMessage(
                 "Hiện tại tôi chưa có thông tin về nội dung này. Vui lòng liên hệ ban quản lý KTX để được hỗ trợ thêm.");
         configuration.setTone("friendly");
         configuration.setLanguage("vi");
-        configuration.setQuickQuestions(List.of(
+        configuration.setQuickQuestions(new ArrayList<>(List.of(
                 quickQuestion("q1", "chatAi.questions.registration"),
                 quickQuestion("q2", "chatAi.questions.curfew"),
                 quickQuestion("q3", "chatAi.questions.utilities"),
                 quickQuestion("q4", "chatAi.questions.guests"),
-                quickQuestion("q5", "chatAi.questions.maintenance")));
+                quickQuestion("q5", "chatAi.questions.maintenance"))));
         return configuration;
     }
 
