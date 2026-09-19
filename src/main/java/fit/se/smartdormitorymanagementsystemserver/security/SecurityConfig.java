@@ -38,12 +38,18 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh").permitAll()
+                        .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/auth/login",
+                                        "/auth/refresh",
+                                        "/auth/password-reset/request",
+                                        "/auth/password-reset/confirm")
+                                .permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/ws", "/ws/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers("/auth/logout", "/auth/session").authenticated()
+                        .requestMatchers("/auth/logout", "/auth/session", "/auth/change-password").authenticated()
                         .requestMatchers("/student/**").authenticated()
                         .requestMatchers("/chat-ai/**").authenticated()
                         .requestMatchers("/management/**").hasAnyRole("ADMIN", "EMPLOYEE")

@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.auth.AuthLogoutRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.auth.AuthRefreshRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.auth.AuthResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.auth.AuthUserResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.auth.ChangePasswordRequest;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RefreshToken;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
@@ -95,6 +96,29 @@ public class AuthService {
                 .findByUsername(username)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng"));
         return AuthUserResponse.from(user, permissionService.getEffectivePermissions(user));
+    }
+
+    @Transactional
+    public void changePassword(String username, ChangePasswordRequest request) {
+        User user = userRepository
+                .findByUsername(username)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng"));
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không đúng");
+        }
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Xác nhận mật khẩu không khớp");
+        }
+        if (!request.newPassword().matches("^(?=.*[A-Za-z])(?=.*\\d).{8,72}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Mật khẩu phải có 8-72 ký tự, gồm chữ và số");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu hiện tại");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+        refreshTokenRepository.revokeAllByUserId(user.getId());
     }
 
     private AuthResponse issueTokens(User user) {
