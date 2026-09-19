@@ -5,6 +5,8 @@ import fit.se.smartdormitorymanagementsystemserver.models.User;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -16,6 +18,8 @@ import org.springframework.web.util.HtmlUtils;
 
 @Service
 public class PasswordResetCodeSender {
+    private static final Logger LOGGER = LoggerFactory.getLogger(PasswordResetCodeSender.class);
+
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final String mailFrom;
 
@@ -34,7 +38,7 @@ public class PasswordResetCodeSender {
 
         try {
             MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(mailFrom);
             helper.setTo(email);
             helper.setSubject("Mã xác thực đặt lại mật khẩu SDMS");
@@ -42,6 +46,11 @@ public class PasswordResetCodeSender {
                     createHtml(user.getFullName(), otp, expiryMinutes));
             mailSender.send(message);
         } catch (MessagingException | RuntimeException exception) {
+            LOGGER.error(
+                    "Password reset email delivery failed via SMTP (type={}): {}",
+                    exception.getClass().getSimpleName(),
+                    exception.getMessage(),
+                    exception);
             throw deliveryUnavailable("Không thể gửi mã xác thực qua email");
         }
     }

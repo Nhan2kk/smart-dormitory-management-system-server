@@ -28,6 +28,11 @@ public class PasswordResetRequest {
     @Column(name = "destination_hash", nullable = false, length = 64)
     private String destinationHash;
 
+    // Retained for compatibility with databases created before password recovery
+    // was simplified to email-only delivery.
+    @Column(nullable = false, length = 16)
+    private String channel = "EMAIL";
+
     @Column(name = "otp_hash", nullable = false, length = 64)
     private String otpHash;
 

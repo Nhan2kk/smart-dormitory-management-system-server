@@ -87,7 +87,7 @@ public class PasswordResetService {
         request.setOtpHash(hash(request.getId() + ":" + otp));
         request.setAttempts(0);
         request.setExpiresAt(now.plusMinutes(expiryMinutes));
-        resetRequestRepository.save(request);
+        resetRequestRepository.saveAndFlush(request);
 
         codeSender.send(user, normalized, otp, expiryMinutes);
         return new PasswordResetStartResponse(
