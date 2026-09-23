@@ -6,6 +6,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.IotDeviceService;
 import jakarta.validation.Valid;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;

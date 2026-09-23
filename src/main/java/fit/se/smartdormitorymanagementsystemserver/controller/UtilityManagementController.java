@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import tools.jackson.databind.ObjectMapper;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import java.io.IOException;
@@ -39,17 +40,18 @@ public class UtilityManagementController {
     private final String iotBaseUrl;
     private final String expectedDeviceKey;
     private final RoomRepository roomRepository;
+    private final ObjectMapper objectMapper;
 
     public UtilityManagementController(
             @Value("${app.iot.base-url}") String iotBaseUrl,
             @Value("${app.iot.device-key}") String expectedDeviceKey,
-            RoomRepository roomRepository) {
+            RoomRepository roomRepository,
+            ObjectMapper objectMapper) {
         this.iotBaseUrl = iotBaseUrl.replaceAll("/+$", "");
         this.expectedDeviceKey = expectedDeviceKey;
         this.roomRepository = roomRepository;
+        this.objectMapper = objectMapper;
     }
-
-    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @PostMapping({"/summary", ""})
     public ResponseEntity<String> getSummary(
