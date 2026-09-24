@@ -864,6 +864,22 @@ nên số tiền này được cộng ngay vào `outstandingDebt` của response
 > **Cập nhật 2026-09-10:** luồng trạng thái đổi hẳn để khớp nghiệp vụ "sự cố → sửa chữa → chi phí
 > phát sinh → thanh toán → xác nhận" — xem điểm 13, mục 0 và mục 9 (Bill).
 
+> **Cập nhật 2026-09-19 — Badge "Báo cáo khi nhận phòng" & miễn phí cho sinh viên:**
+> - Yêu cầu có `source: "check_in"` (tự sinh khi sinh viên đánh dấu tài sản `issue` lúc `submit`
+>   nhận phòng — xem mục 5.3) **luôn có sẵn 2 field `source`/`originCheckInAssetId`** trong response
+>   chi tiết (`GET /support-maintenance-requests/{id}`) — **không cần thêm field mới**. FE chỉ cần
+>   check `source === 'check_in'` để hiển thị badge kiểu "Sự cố khi nhận phòng" trong modal chi tiết
+>   cho admin (gợi ý: đặt cạnh `title`/`status`, có thể thêm tooltip "Sinh viên không chịu phí sửa
+>   chữa cho báo cáo này").
+> - **BE đã chặn việc tính phí sinh viên cho loại báo cáo này**: nếu nhân viên gọi
+>   `PUT /support-maintenance-requests/{id}/repair` với `costResponsibility: "student"` trên 1 yêu
+>   cầu có `source: "check_in"`, API trả **`400`** kèm message
+>   `"Đây là báo cáo sự cố khi nhận phòng, sinh viên không có trách nhiệm trả chi phí sửa chữa"` —
+>   **không tạo `Bill`**, không đổi trạng thái yêu cầu. FE nên chặn sớm ở UI (ẩn/disable lựa chọn
+>   `"student"` trong dropdown `costResponsibility` khi `request.source === 'check_in'`) để tránh
+>   nhân viên bấm phải rồi nhận lỗi 400, nhưng **vẫn phải xử lý lỗi 400 này** vì đây là validate ở
+>   BE (nguồn lỗi khác với bảng lỗi chung ở mục 0/đầu tài liệu).
+
 ### 8.1 Data model
 
 ```ts
@@ -1005,7 +1021,9 @@ Phát sinh chi phí **sinh viên chịu** — tự sinh 1 `Bill` (mục 9), `bil
 ```
 
 `costResponsibility` nhận `"student"` (sinh viên chịu → tạo `Bill`), `"dormitory"` (KTX chịu →
-không tạo `Bill`, chỉ lưu để thống kê) hoặc `"none"`/bỏ trống (không có chi phí).
+không tạo `Bill`, chỉ lưu để thống kê) hoặc `"none"`/bỏ trống (không có chi phí). **Riêng yêu cầu
+`source: "check_in"` không được chọn `"student"`** — BE trả `400` (xem khung cập nhật 2026-09-19
+đầu mục 8).
 
 ### 8.3 Ràng buộc đã hiện thực
 
@@ -1017,6 +1035,9 @@ không tạo `Bill`, chỉ lưu để thống kê) hoặc `"none"`/bỏ trống 
 - `confirm` **409** nếu `status != 'repaired'`; `400` nếu `result` khác `"done"`/`"not_done"`.
 - `repair` **409** nếu `status` không phải `received`/`reopened`; `receive`/`reject` **409** nếu
   `status != 'pending'`.
+- `repair` **400** nếu `costResponsibility: "student"` mà `source: "check_in"` — báo cáo sự cố phát
+  hiện lúc nhận phòng thì sinh viên không chịu phí, chỉ được chọn `"dormitory"` hoặc `"none"` (xem
+  khung "Cập nhật 2026-09-19" đầu mục 8).
 - `priority` hiện chỉ mang tính hiển thị/sắp xếp, chưa có SLA/deadline tự động.
 - Endpoint `PUT .../approve` **không còn tồn tại** — FE cần đổi mọi lời gọi cũ sang `.../receive`.
 - **Trang danh sách/chi tiết của nhân viên nên hiển thị `bill?.status`** ("Chờ thanh toán"/"Đã

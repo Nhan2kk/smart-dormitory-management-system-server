@@ -193,6 +193,12 @@ public class SupportMaintenanceRequestService {
         CostResponsibility responsibility = repairRequest != null && repairRequest.costResponsibility() != null
                 ? parseCostResponsibility(repairRequest.costResponsibility())
                 : null;
+        if (responsibility == CostResponsibility.STUDENT
+                && request.getSource() == SupportMaintenanceSource.CHECK_IN) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Đây là báo cáo sự cố khi nhận phòng, sinh viên không có trách nhiệm trả chi phí sửa chữa");
+        }
         request.setCostAmount(costAmount);
         request.setCostResponsibility(responsibility);
 
