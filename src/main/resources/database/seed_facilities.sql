@@ -31,10 +31,12 @@ SELECT gen_random_uuid(), f.name, f.symbol, bld.id, f.status, f.template, f.base
 FROM (VALUES
     ('Tòa A', 'Tầng 1', 'T1', 'ACTIVE', 'layout-1', NULL::numeric),
     ('Tòa A', 'Tầng 2', 'T2', 'ACTIVE', 'layout-1', NULL::numeric),
-    ('Tòa A', 'Tầng 3', 'T3', 'EMPTY',  'layout-1', NULL::numeric),
+    ('Tòa A', 'Tầng 3', 'T3', 'ACTIVE', 'layout-1', NULL::numeric),
     ('Tòa B', 'Tầng 1', 'T1', 'ACTIVE', 'layout-1', NULL::numeric),
     ('Tòa B', 'Tầng 2', 'T2', 'ACTIVE', 'layout-1', NULL::numeric),
+    ('Tòa B', 'Tầng 3', 'T3', 'ACTIVE', 'layout-1', NULL::numeric),
     ('Tòa C', 'Tầng 1', 'T1', 'ACTIVE', 'layout-1', NULL::numeric),
+    ('Tòa C', 'Tầng 2', 'T2', 'ACTIVE', 'layout-1', NULL::numeric),
     ('Tòa C', 'Tầng 3', 'T3', 'ACTIVE', 'layout-1', NULL::numeric)
 ) AS f(building_name, name, symbol, status, template, base_room_price)
 JOIN buildings bld ON bld.name = f.building_name
@@ -66,15 +68,33 @@ FROM (VALUES
     ('A101', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
     ('A102', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
     ('A103', 'Tòa A', 'T1', 'Phòng 2 người', 12::numeric, 2, FALSE, 'ACTIVE',      1900000::numeric, NULL),
+    ('A104', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'EMPTY',       1600000::numeric, NULL),
     ('A201', 'Tòa A', 'T2', 'Phòng 4 người', 18::numeric, 4, TRUE,  'EMPTY',       1600000::numeric, NULL),
     ('A202', 'Tòa A', 'T2', 'Phòng 4 người', 18::numeric, 4, TRUE,  'MAINTENANCE', 1600000::numeric, 'Đang sửa hệ thống điện, tạm ngưng nhận sinh viên'),
+    ('A203', 'Tòa A', 'T2', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
+    ('A204', 'Tòa A', 'T2', 'Phòng 2 người', 12::numeric, 2, FALSE, 'ACTIVE',      1900000::numeric, NULL),
+    ('A205', 'Tòa A', 'T2', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, 'Phòng demo bất thường rò rỉ nước'),
+    ('A301', 'Tòa A', 'T3', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
+    ('A302', 'Tòa A', 'T3', 'Phòng 4 người', 18::numeric, 4, TRUE,  'EMPTY',       1600000::numeric, NULL),
+    ('A303', 'Tòa A', 'T3', 'Phòng 6 người', 24::numeric, 6, TRUE,  'ACTIVE',      1300000::numeric, NULL),
     ('B101', 'Tòa B', 'T1', 'Phòng 4 người', 16::numeric, 4, TRUE,  'EMPTY',       1500000::numeric, NULL),
     ('B102', 'Tòa B', 'T1', 'Phòng 4 người', 16::numeric, 4, TRUE,  'EMPTY',       1500000::numeric, NULL),
+    ('B103', 'Tòa B', 'T1', 'Phòng 4 người', 16::numeric, 4, TRUE,  'ACTIVE',      1500000::numeric, NULL),
+    ('B104', 'Tòa B', 'T1', 'Phòng 2 người', 12::numeric, 2, FALSE, 'ACTIVE',      1800000::numeric, NULL),
     ('B201', 'Tòa B', 'T2', 'Phòng 4 người', 16::numeric, 4, TRUE,  'ACTIVE',      1500000::numeric, NULL),
     ('B202', 'Tòa B', 'T2', 'Phòng 6 người', 22::numeric, 6, TRUE,  'ACTIVE',      1300000::numeric, NULL),
+    ('B203', 'Tòa B', 'T2', 'Phòng 4 người', 16::numeric, 4, TRUE,  'EMPTY',       1500000::numeric, NULL),
+    ('B204', 'Tòa B', 'T2', 'Phòng 4 người', 16::numeric, 4, TRUE,  'MAINTENANCE', 1500000::numeric, 'Đang thay thế lavabo và vòi sen'),
+    ('B301', 'Tòa B', 'T3', 'Phòng 4 người', 16::numeric, 4, TRUE,  'ACTIVE',      1500000::numeric, NULL),
+    ('B302', 'Tòa B', 'T3', 'Phòng 6 người', 22::numeric, 6, TRUE,  'ACTIVE',      1300000::numeric, NULL),
     ('C101', 'Tòa C', 'T1', 'Phòng 2 người', 14::numeric, 2, FALSE, 'EMPTY',       2000000::numeric, NULL),
+    ('C102', 'Tòa C', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1700000::numeric, NULL),
+    ('C201', 'Tòa C', 'T2', 'Phòng 4 người', 18::numeric, 4, TRUE,  'EMPTY',       1700000::numeric, NULL),
+    ('C202', 'Tòa C', 'T2', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1700000::numeric, NULL),
+    ('C203', 'Tòa C', 'T2', 'Phòng 2 người', 14::numeric, 2, FALSE, 'ACTIVE',      2000000::numeric, NULL),
     ('C301', 'Tòa C', 'T3', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1700000::numeric, NULL),
-    ('C302', 'Tòa C', 'T3', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1700000::numeric, NULL)
+    ('C302', 'Tòa C', 'T3', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1700000::numeric, NULL),
+    ('C303', 'Tòa C', 'T3', 'Phòng 6 người', 24::numeric, 6, TRUE,  'EMPTY',       1400000::numeric, NULL)
 ) AS rd(code, building_name, floor_symbol, type, area, capacity, has_bunk_beds, status, price, notes)
 JOIN buildings bld ON bld.name = rd.building_name
 JOIN floors fl ON fl.building_id = bld.id AND fl.symbol = rd.floor_symbol
@@ -102,15 +122,33 @@ FROM (VALUES
     ('A101', 4, '22721461', NULL),
     ('A102', 4, '22715701', NULL),
     ('A103', 2, '20260005', NULL),
-    ('A201', 4, NULL,    NULL),
-    ('A202', 4, NULL,    'MAINTENANCE'),
-    ('B101', 4, NULL,    NULL),
-    ('B102', 4, NULL,    NULL),
+    ('A104', 4, NULL,       NULL),
+    ('A201', 4, NULL,       NULL),
+    ('A202', 4, NULL,       'MAINTENANCE'),
+    ('A203', 4, '20260001', NULL),
+    ('A204', 2, '20260002', NULL),
+    ('A205', 4, NULL,       NULL),
+    ('A301', 4, NULL,       NULL),
+    ('A302', 4, NULL,       NULL),
+    ('A303', 6, NULL,       NULL),
+    ('B101', 4, NULL,       NULL),
+    ('B102', 4, NULL,       NULL),
+    ('B103', 4, NULL,       NULL),
+    ('B104', 2, NULL,       NULL),
     ('B201', 4, '20260004', NULL),
     ('B202', 6, '20260006', NULL),
-    ('C101', 2, NULL,    NULL),
+    ('B203', 4, NULL,       NULL),
+    ('B204', 4, NULL,       'MAINTENANCE'),
+    ('B301', 4, NULL,       NULL),
+    ('B302', 6, NULL,       NULL),
+    ('C101', 2, NULL,       NULL),
+    ('C102', 4, NULL,       NULL),
+    ('C201', 4, NULL,       NULL),
+    ('C202', 4, NULL,       NULL),
+    ('C203', 2, NULL,       NULL),
     ('C301', 4, '20260008', NULL),
-    ('C302', 4, '20260010', NULL)
+    ('C302', 4, '20260010', NULL),
+    ('C303', 6, NULL,       NULL)
 ) AS rd(room_code, capacity, occupant_username, default_bed_status)
 JOIN rooms r ON r.code = rd.room_code
 CROSS JOIN LATERAL generate_series(1, rd.capacity) AS gs

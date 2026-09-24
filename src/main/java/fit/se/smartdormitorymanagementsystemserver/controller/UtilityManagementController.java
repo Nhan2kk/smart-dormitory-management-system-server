@@ -115,6 +115,14 @@ public class UtilityManagementController {
         ));
     }
 
+    @PostMapping("/simulate/seed")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.quan_ly')")
+    public ResponseEntity<String> seedSimulatedTelemetry(
+            @RequestBody(required = false) Map<String, Object> body) {
+        String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/simulate/seed";
+        return forwardPostRequest(targetUrl, body != null ? body : Map.of(), "{\"status\":\"SUCCESS\",\"message\":\"Đã nạp dữ liệu mô phỏng thành công.\"}");
+    }
+
     private Map<String, Object> buildFilterPayload(
             Map<String, Object> body, String building, Integer month, Integer year, String status, String keyword) {
         Map<String, Object> payload = new java.util.HashMap<>();
@@ -204,8 +212,8 @@ public class UtilityManagementController {
         return """
                 [
                   {
-                    "id": "util-ROOM_01",
-                    "roomCode": "ROOM_01",
+                    "id": "util-A101",
+                    "roomCode": "A101",
                     "buildingCode": "A",
                     "floor": 1,
                     "occupantsCount": 4,
@@ -221,7 +229,7 @@ public class UtilityManagementController {
                     "status": "normal",
                     "hasAnomaly": false,
                     "anomalyDescription": null,
-                    "lastReportedAt": "2026-09-23T15:30:00Z"
+                    "lastReportedAt": "2026-09-24T12:00:00Z"
                   },
                   {
                     "id": "util-A205",

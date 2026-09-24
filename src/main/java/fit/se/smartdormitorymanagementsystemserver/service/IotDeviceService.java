@@ -32,54 +32,83 @@ public class IotDeviceService {
 
     @PostConstruct
     public void seedInitialDevicesIfEmpty() {
-        if (iotDeviceRepository.count() == 0) {
-            IotDevice dev1 = new IotDevice();
-            dev1.setDeviceId("ESP32_IOT_01");
-            dev1.setName("Bộ đo điện nước thông minh Phòng ROOM_01");
-            dev1.setType("METER_HUB");
-            dev1.setRoomCode("ROOM_01");
-            dev1.setBuildingCode("A");
-            dev1.setFloor(1);
-            dev1.setIpAddress("192.168.1.150");
-            dev1.setMacAddress("24:6F:28:B2:91:AA");
-            dev1.setFirmwareVersion("v1.2.0-pzem-flow");
-            dev1.setStatus(IotDeviceStatus.ONLINE);
-            dev1.setRssi(-58);
-            dev1.setNotes("Thiết bị đo công tơ PZEM004T + cảm biến dòng chảy YF-S201");
-            dev1.setLastPingAt(OffsetDateTime.now(ZoneOffset.UTC));
-            iotDeviceRepository.save(dev1);
+        // Cấu hình gắn thiết bị ESP IoT cho toàn bộ 30 phòng KTX
+        String[][] roomDefs = {
+            // Tòa A (12 phòng)
+            {"A101", "A", "1", "REAL"}, // ESP32 phần cứng thật
+            {"A102", "A", "1", "ONLINE"},
+            {"A103", "A", "1", "ONLINE"},
+            {"A104", "A", "1", "ONLINE"},
+            {"A201", "A", "2", "ONLINE"},
+            {"A202", "A", "2", "OFFLINE"}, // Tạm ngắt kết nối do bảo trì điện
+            {"A203", "A", "2", "ONLINE"},
+            {"A204", "A", "2", "ONLINE"},
+            {"A205", "A", "2", "WARNING"}, // Demo cảnh báo bất thường rò rỉ nước
+            {"A301", "A", "3", "ONLINE"},
+            {"A302", "A", "3", "ONLINE"},
+            {"A303", "A", "3", "ONLINE"},
 
-            IotDevice dev2 = new IotDevice();
-            dev2.setDeviceId("ESP32_IOT_02");
-            dev2.setName("Bộ đo điện nước thông minh Phòng A205");
-            dev2.setType("METER_HUB");
-            dev2.setRoomCode("A205");
-            dev2.setBuildingCode("A");
-            dev2.setFloor(2);
-            dev2.setIpAddress("192.168.1.151");
-            dev2.setMacAddress("24:6F:28:B2:91:AB");
-            dev2.setFirmwareVersion("v1.2.0-pzem-flow");
-            dev2.setStatus(IotDeviceStatus.ONLINE);
-            dev2.setRssi(-62);
-            dev2.setNotes("Hoạt động ổn định tại tầng 2");
-            dev2.setLastPingAt(OffsetDateTime.now(ZoneOffset.UTC));
-            iotDeviceRepository.save(dev2);
+            // Tòa B (10 phòng)
+            {"B101", "B", "1", "ONLINE"},
+            {"B102", "B", "1", "ONLINE"},
+            {"B103", "B", "1", "ONLINE"},
+            {"B104", "B", "1", "ONLINE"},
+            {"B201", "B", "2", "ONLINE"},
+            {"B202", "B", "2", "ONLINE"},
+            {"B203", "B", "2", "ONLINE"},
+            {"B204", "B", "2", "OFFLINE"}, // Tạm ngắt kết nối do bảo trì nước
+            {"B301", "B", "3", "ONLINE"},
+            {"B302", "B", "3", "ONLINE"},
 
-            IotDevice dev3 = new IotDevice();
-            dev3.setDeviceId("ESP32_IOT_03");
-            dev3.setName("Bộ đo điện nước thông minh Phòng B102");
-            dev3.setType("METER_HUB");
-            dev3.setRoomCode("B102");
-            dev3.setBuildingCode("B");
-            dev3.setFloor(1);
-            dev3.setIpAddress("192.168.1.152");
-            dev3.setMacAddress("24:6F:28:B2:91:AC");
-            dev3.setFirmwareVersion("v1.1.8");
-            dev3.setStatus(IotDeviceStatus.OFFLINE);
-            dev3.setRssi(-85);
-            dev3.setNotes("Mất nguồn tạm thời cần kiểm tra");
-            dev3.setLastPingAt(OffsetDateTime.now(ZoneOffset.UTC).minusHours(5));
-            iotDeviceRepository.save(dev3);
+            // Tòa C (8 phòng)
+            {"C101", "C", "1", "ONLINE"},
+            {"C102", "C", "1", "ONLINE"},
+            {"C201", "C", "2", "ONLINE"},
+            {"C202", "C", "2", "ONLINE"},
+            {"C203", "C", "2", "ONLINE"},
+            {"C301", "C", "3", "ONLINE"},
+            {"C302", "C", "3", "ONLINE"},
+            {"C303", "C", "3", "ONLINE"}
+        };
+
+        for (int i = 0; i < roomDefs.length; i++) {
+            String roomCode = roomDefs[i][0];
+            String buildingCode = roomDefs[i][1];
+            int floor = Integer.parseInt(roomDefs[i][2]);
+            String mode = roomDefs[i][3];
+
+            String deviceId = String.format("ESP32_IOT_%02d", i + 1);
+            IotDevice dev = iotDeviceRepository.findByDeviceId(deviceId).orElseGet(IotDevice::new);
+            dev.setDeviceId(deviceId);
+            dev.setName("Bộ đo điện nước thông minh P." + roomCode);
+            dev.setType("ENERGY_WATER_METER");
+            dev.setRoomCode(roomCode);
+            dev.setBuildingCode(buildingCode);
+            dev.setFloor(floor);
+            dev.setFirmwareVersion("v1.2.0-pzem-flow");
+
+            if ("REAL".equals(mode)) {
+                dev.setStatus(IotDeviceStatus.ONLINE);
+                dev.setNotes("Thiết bị PHẦN CỨNG THẬT ESP32 + PZEM-004T + YF-S201 gắn tại phòng " + roomCode);
+            } else if ("OFFLINE".equals(mode)) {
+                dev.setStatus(IotDeviceStatus.OFFLINE);
+                dev.setNotes("Thiết bị tạm ngắt kết nối do phòng đang bảo trì kỹ thuật");
+            } else if ("WARNING".equals(mode)) {
+                dev.setStatus(IotDeviceStatus.WARNING);
+                dev.setNotes("Thiết bị ghi nhận cảnh báo bất thường rò rỉ nước đêm");
+            } else {
+                dev.setStatus(IotDeviceStatus.ONLINE);
+                dev.setNotes("Module công tơ điện nước thông minh IoT phòng " + roomCode);
+            }
+
+            if (dev.getIpAddress() == null || dev.getIpAddress().isBlank()) {
+                dev.setIpAddress("192.168.1." + (150 + i));
+            }
+            if (dev.getMacAddress() == null || dev.getMacAddress().isBlank()) {
+                dev.setMacAddress(String.format("24:6F:28:B2:%02X:%02X", (i + 1) / 256, (i + 1) % 256));
+            }
+            dev.setLastPingAt(OffsetDateTime.now(ZoneOffset.UTC));
+            iotDeviceRepository.save(dev);
         }
     }
 
