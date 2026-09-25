@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -59,6 +60,14 @@ public class CheckInRecord {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private CheckInStatus status = CheckInStatus.PENDING;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "check_in_type", nullable = false, length = 20)
+    private CheckInType checkInType = CheckInType.REGISTRATION;
+
+    /** Chỉ có giá trị khi checkInType = ROOM_TRANSFER. Unique: 1 yêu cầu chuyển phòng ↔ tối đa 1 biên bản. */
+    @Column(name = "room_transfer_request_id", length = 40)
+    private String roomTransferRequestId;
 
     @Column(name = "initial_electricity")
     private Integer initialElectricity;

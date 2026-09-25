@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.checkin;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferLocationResponse;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -26,9 +27,13 @@ public record CheckInRecordResponse(
         Integer initialWater,
         BigDecimal depositPaid,
         boolean hasSignature,
-        OffsetDateTime lockedAt) {
+        OffsetDateTime lockedAt,
+        String checkInType,
+        String roomTransferRequestId,
+        RoomTransferLocationResponse previousLocation) {
 
-    public static CheckInRecordResponse from(CheckInRecord record, List<HandoverAssetResponse> assets) {
+    public static CheckInRecordResponse from(
+            CheckInRecord record, List<HandoverAssetResponse> assets, RoomTransferLocationResponse previousLocation) {
         return new CheckInRecordResponse(
                 record.getId(),
                 record.getRegistration().getId(),
@@ -49,6 +54,9 @@ public record CheckInRecordResponse(
                 record.getInitialWater(),
                 record.getDepositPaid(),
                 record.isHasSignature(),
-                record.getLockedAt());
+                record.getLockedAt(),
+                record.getCheckInType().name().toLowerCase(),
+                record.getRoomTransferRequestId(),
+                previousLocation);
     }
 }

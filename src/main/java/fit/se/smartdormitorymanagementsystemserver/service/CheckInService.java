@@ -7,22 +7,20 @@ import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInSubmitRequ
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInSubmitResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.GeneratedMaintenanceRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.HandoverAssetResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferLocationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
-import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInAssetEvaluation;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
-import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
-import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
-import java.time.LocalDate;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferRequestRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -35,54 +33,30 @@ import org.springframework.transaction.annotation.Transactional;
 public class CheckInService {
     private final CheckInRecordRepository checkInRecordRepository;
     private final CheckInAssetEvaluationRepository evaluationRepository;
-    private final AssetRepository assetRepository;
     private final CurrentUserService currentUserService;
     private final AttachmentService attachmentService;
     private final ResidencyRecordService residencyRecordService;
     private final SupportMaintenanceRequestService supportMaintenanceRequestService;
     private final RoomTransferRequestService roomTransferRequestService;
+    private final RoomTransferRequestRepository roomTransferRequestRepository;
 
     public CheckInService(
             CheckInRecordRepository checkInRecordRepository,
             CheckInAssetEvaluationRepository evaluationRepository,
-            AssetRepository assetRepository,
             CurrentUserService currentUserService,
             AttachmentService attachmentService,
             ResidencyRecordService residencyRecordService,
             SupportMaintenanceRequestService supportMaintenanceRequestService,
-            RoomTransferRequestService roomTransferRequestService) {
+            RoomTransferRequestService roomTransferRequestService,
+            RoomTransferRequestRepository roomTransferRequestRepository) {
         this.checkInRecordRepository = checkInRecordRepository;
         this.evaluationRepository = evaluationRepository;
-        this.assetRepository = assetRepository;
         this.currentUserService = currentUserService;
         this.attachmentService = attachmentService;
         this.residencyRecordService = residencyRecordService;
         this.supportMaintenanceRequestService = supportMaintenanceRequestService;
         this.roomTransferRequestService = roomTransferRequestService;
-    }
-
-    @Transactional
-    public CheckInRecord createForApprovedRegistration(Registration registration) {
-        CheckInRecord record = new CheckInRecord();
-        record.setRegistration(registration);
-        record.setStudentId(registration.getStudentId());
-        record.setRoom(registration.getRoom());
-        record.setBed(registration.getBed());
-        record.setExpectedCheckInDate(LocalDate.now().plusDays(1));
-        record.setStayStartDate(LocalDate.now());
-        record.setStatus(CheckInStatus.PENDING);
-        record.setHasSignature(false);
-        CheckInRecord saved = checkInRecordRepository.save(record);
-
-        List<Asset> assets = assetRepository.findByRoomId(registration.getRoom().getId());
-        for (Asset asset : assets) {
-            CheckInAssetEvaluation evaluation = new CheckInAssetEvaluation();
-            evaluation.setCheckInRecord(saved);
-            evaluation.setAsset(asset);
-            evaluation.setStatus(HandoverAssetStatus.UNCHECKED);
-            evaluationRepository.save(evaluation);
-        }
-        return saved;
+        this.roomTransferRequestRepository = roomTransferRequestRepository;
     }
 
     @Transactional(readOnly = true)
@@ -188,7 +162,17 @@ public class CheckInService {
                 .map(evaluation -> HandoverAssetResponse.from(
                         evaluation, attachmentService.resolveSummaries(evaluation.getEvidenceAttachmentIds())))
                 .toList();
-        return CheckInRecordResponse.from(record, assets);
+        RoomTransferLocationResponse previousLocation = record.getRoomTransferRequestId() == null
+                ? null
+                : roomTransferRequestRepository
+                        .findById(record.getRoomTransferRequestId())
+                        .map(request -> RoomTransferLocationResponse.of(
+                                request.getCurrentBuilding(),
+                                request.getCurrentFloor(),
+                                request.getCurrentRoom(),
+                                request.getCurrentBed()))
+                        .orElse(null);
+        return CheckInRecordResponse.from(record, assets, previousLocation);
     }
 
     private CheckInRecord findOwnedOrThrow(String id) {

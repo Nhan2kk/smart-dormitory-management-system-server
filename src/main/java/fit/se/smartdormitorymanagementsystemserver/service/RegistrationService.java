@@ -48,7 +48,7 @@ public class RegistrationService {
     private final StudentRepository studentRepository;
     private final CurrentUserService currentUserService;
     private final ResidencyRecordService residencyRecordService;
-    private final CheckInService checkInService;
+    private final CheckInRecordFactory checkInRecordFactory;
     private final AuditLogService auditLogService;
     private final long paymentDeadlineHours;
 
@@ -61,7 +61,7 @@ public class RegistrationService {
             StudentRepository studentRepository,
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService,
-            CheckInService checkInService,
+            CheckInRecordFactory checkInRecordFactory,
             AuditLogService auditLogService,
             @Value("${app.registration.payment-deadline-hours:24}") long paymentDeadlineHours) {
         this.registrationRepository = registrationRepository;
@@ -72,7 +72,7 @@ public class RegistrationService {
         this.studentRepository = studentRepository;
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;
-        this.checkInService = checkInService;
+        this.checkInRecordFactory = checkInRecordFactory;
         this.auditLogService = auditLogService;
         this.paymentDeadlineHours = paymentDeadlineHours;
     }
@@ -270,7 +270,7 @@ public class RegistrationService {
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
 
-        checkInService.createForApprovedRegistration(saved);
+        checkInRecordFactory.createForApprovedRegistration(saved);
         return saved;
     }
 

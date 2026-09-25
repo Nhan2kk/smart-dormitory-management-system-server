@@ -9,10 +9,12 @@ import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckout
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
+import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
@@ -162,6 +164,12 @@ public class RoomCheckoutRequestService {
                 request.getBed(),
                 request.getReason());
 
+        // Sinh viên đã rời KTX — đóng các biên bản nhận phòng còn treo để GET /student/check-in không trả biên bản cũ.
+        List<CheckInRecord> pendingCheckIns =
+                checkInRecordRepository.findByStudentIdAndStatus(request.getStudentId(), CheckInStatus.PENDING);
+        pendingCheckIns.forEach(checkIn -> checkIn.setStatus(CheckInStatus.CANCELLED));
+        checkInRecordRepository.saveAll(pendingCheckIns);
+
         request.setStatus(RoomCheckoutStatus.APPROVED);
         applyProcessing(request, processRequest != null ? processRequest.note() : null);
         return toResponse(requestRepository.save(request));
@@ -197,7 +205,8 @@ public class RoomCheckoutRequestService {
 
     private void settle(RoomCheckoutRequest request) {
         BigDecimal depositAmount = checkInRecordRepository
-                .findFirstByStudentIdAndStatusOrderByCreatedAtDesc(request.getStudentId(), CheckInStatus.COMPLETED)
+                .findFirstByStudentIdAndCheckInTypeAndStatusOrderByCreatedAtDesc(
+                        request.getStudentId(), CheckInType.REGISTRATION, CheckInStatus.COMPLETED)
                 .map(record -> record.getDepositPaid() != null ? record.getDepositPaid() : BigDecimal.ZERO)
                 .orElse(BigDecimal.ZERO);
 

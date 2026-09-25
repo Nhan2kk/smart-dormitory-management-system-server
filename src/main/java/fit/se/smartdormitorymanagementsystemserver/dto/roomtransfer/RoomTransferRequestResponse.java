@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
+import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -44,13 +45,16 @@ public record RoomTransferRequestResponse(
         String forcedCompletionNote,
         String forcedCompletionBy,
         OffsetDateTime forcedCompletionAt,
-        List<RequestTimelineItem> history) {
+        List<RequestTimelineItem> history,
+        String postTransferCheckInId,
+        String postTransferCheckInStatus) {
 
     public static RoomTransferRequestResponse from(
             RoomTransferRequest request,
             List<AttachmentSummaryResponse> attachments,
             List<RoomTransferAssetEvaluationResponse> assetEvaluations,
-            List<BillResponse> settlementBills) {
+            List<BillResponse> settlementBills,
+            CheckInRecord postTransferCheckIn) {
         return new RoomTransferRequestResponse(
                 request.getId(),
                 request.getStudentId(),
@@ -94,7 +98,9 @@ public record RoomTransferRequestResponse(
                 request.getForcedCompletionNote(),
                 request.getForcedCompletionBy(),
                 request.getForcedCompletionAt(),
-                buildHistory(request));
+                buildHistory(request),
+                postTransferCheckIn != null ? postTransferCheckIn.getId() : null,
+                postTransferCheckIn != null ? postTransferCheckIn.getStatus().name().toLowerCase() : null);
     }
 
     private static List<RequestTimelineItem> buildHistory(RoomTransferRequest request) {

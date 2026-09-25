@@ -1,10 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
-import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRoomTransferCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetChecklistItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferAssetEvaluationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
@@ -16,6 +16,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
@@ -26,6 +27,8 @@ import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
+import fit.se.smartdormitorymanagementsystemserver.models.CheckInAssetEvaluation;
+import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
@@ -36,6 +39,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.CheckInAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
@@ -49,11 +53,14 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -77,6 +84,8 @@ public class RoomTransferRequestService {
     private final AssetService assetService;
     private final BillService billService;
     private final CheckInRecordRepository checkInRecordRepository;
+    private final CheckInAssetEvaluationRepository checkInEvaluationRepository;
+    private final CheckInRecordFactory checkInRecordFactory;
     private final long settlementDeadlineDays;
 
     public RoomTransferRequestService(
@@ -94,6 +103,8 @@ public class RoomTransferRequestService {
             AssetService assetService,
             BillService billService,
             CheckInRecordRepository checkInRecordRepository,
+            CheckInAssetEvaluationRepository checkInEvaluationRepository,
+            CheckInRecordFactory checkInRecordFactory,
             @Value("${app.room-transfer.settlement-deadline-days:3}") long settlementDeadlineDays) {
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
@@ -109,12 +120,23 @@ public class RoomTransferRequestService {
         this.assetService = assetService;
         this.billService = billService;
         this.checkInRecordRepository = checkInRecordRepository;
+        this.checkInEvaluationRepository = checkInEvaluationRepository;
+        this.checkInRecordFactory = checkInRecordFactory;
         this.settlementDeadlineDays = settlementDeadlineDays;
     }
 
     @Transactional
     public RoomTransferRequestResponse create(RoomTransferRequestCreateRequest requestDto) {
         Student student = currentUserService.getCurrentStudent();
+        // Chưa kiểm tra tài sản phòng vừa nhận thì chưa được chuyển tiếp — nếu không, lần duyệt kế
+        // tiếp sẽ đền bù cho hư hỏng mà sinh viên chưa từng có dịp ghi nhận. Đường chuyển sớm hợp lệ là
+        // POST /student/check-in/{id}/room-transfer-request (createFromCheckIn — không qua đây).
+        if (checkInRecordRepository.existsByStudentIdAndCheckInTypeAndStatusAndLockedAtIsNull(
+                student.getId(), CheckInType.ROOM_TRANSFER, CheckInStatus.PENDING)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Vui lòng hoàn tất nhận phòng ở phòng mới (kiểm tra tài sản) trước khi tạo yêu cầu chuyển phòng khác");
+        }
         attachmentService.validateExists(requestDto.attachmentIds());
         RoomTransferRequest request = buildRequest(
                 student,
@@ -217,10 +239,7 @@ public class RoomTransferRequestService {
         validatePage(page, size);
         String studentId = currentUserService.getCurrentStudent().getId();
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
-        return PageResponse.from(requestRepository
-                .findByStudentId(studentId, pageable)
-                .map(this::syncSettlement)
-                .map(this::toResponse));
+        return toPageResponse(requestRepository.findByStudentId(studentId, pageable).map(this::syncSettlement));
     }
 
     @Transactional
@@ -295,22 +314,40 @@ public class RoomTransferRequestService {
                 normalize(currentBuildingId),
                 normalize(desiredBuildingId));
         specification = applyDateRange(specification, fromDate, toDate);
-        return PageResponse.from(requestRepository
-                .findAll(specification, pageable)
-                .map(this::syncSettlement)
-                .map(this::toResponse));
+        return toPageResponse(requestRepository.findAll(specification, pageable).map(this::syncSettlement));
     }
 
     @Transactional(readOnly = true)
-    public List<AssetResponse> getAssetChecklist(String id) {
+    public List<AssetChecklistItemResponse> getAssetChecklist(String id) {
         currentUserService.requireStaff();
         RoomTransferRequest request = findOrThrow(id);
         if (request.getCurrentRoom() == null) {
             return List.of();
         }
+        // Đối chiếu với biên bản nhận phòng gần nhất của sinh viên tại chính phòng này (mọi type/status)
+        // để BQL thấy hư hỏng sinh viên đã báo lúc nhận phòng và không tính đền bù khoản đó.
+        Map<String, CheckInAssetEvaluation> baselineByAssetId = checkInRecordRepository
+                .findFirstByStudentIdAndRoomIdOrderByCreatedAtDesc(
+                        request.getStudentId(), request.getCurrentRoom().getId())
+                .map(record -> checkInEvaluationRepository.findByCheckInRecordId(record.getId()).stream()
+                        .collect(Collectors.toMap(
+                                evaluation -> evaluation.getAsset().getId(), evaluation -> evaluation, (x, y) -> x)))
+                .orElseGet(HashMap::new);
         return assetRepository.findByRoomId(request.getCurrentRoom().getId()).stream()
-                .map(AssetResponse::from)
+                .map(asset -> AssetChecklistItemResponse.from(asset, toBaseline(baselineByAssetId.get(asset.getId()))))
                 .toList();
+    }
+
+    private AssetChecklistItemResponse.CheckInBaseline toBaseline(CheckInAssetEvaluation evaluation) {
+        if (evaluation == null) {
+            return null;
+        }
+        return new AssetChecklistItemResponse.CheckInBaseline(
+                evaluation.getStatus().name().toLowerCase(),
+                evaluation.getIssueType() != null ? evaluation.getIssueType().toWireValue() : null,
+                evaluation.getNote(),
+                attachmentService.resolveSummaries(evaluation.getEvidenceAttachmentIds()),
+                evaluation.getUpdatedAt());
     }
 
     /** BQL duyệt: kiểm tra tài sản phòng cũ, tính chênh lệch giá + đền bù (nếu có), phát sinh hoá
@@ -532,6 +569,10 @@ public class RoomTransferRequestService {
                 request.getDesiredFloor(),
                 request.getDesiredRoom(),
                 request.getDesiredBed());
+
+        // Phải sau recordRoomTransfer: sinh viên nhận phòng ở phòng mới, biên bản sinh 1 lần duy nhất
+        // ở đây (completeTransfer là điểm duy nhất đổi giường thật).
+        checkInRecordFactory.createForRoomTransfer(request);
     }
 
     /** Kiểm tra từng tài sản của phòng cũ — tài sản không được nhắc tới trong processRequest mặc
@@ -616,7 +657,8 @@ public class RoomTransferRequestService {
             return BigDecimal.ZERO;
         }
         return checkInRecordRepository
-                .findFirstByStudentIdAndStatusOrderByCreatedAtDesc(studentId, CheckInStatus.COMPLETED)
+                .findFirstByStudentIdAndCheckInTypeAndStatusOrderByCreatedAtDesc(
+                        studentId, CheckInType.REGISTRATION, CheckInStatus.COMPLETED)
                 .map(checkIn -> {
                     Registration registration = checkIn.getRegistration();
                     LocalDate periodStart = checkIn.getStayStartDate();
@@ -657,6 +699,21 @@ public class RoomTransferRequestService {
     }
 
     private RoomTransferRequestResponse toResponse(RoomTransferRequest request) {
+        return toResponse(request, checkInRecordRepository.findByRoomTransferRequestId(request.getId()).orElse(null));
+    }
+
+    /** Tra biên bản nhận phòng cho cả trang bằng 1 query (tránh N+1, size tối đa 100). */
+    private PageResponse<RoomTransferRequestResponse> toPageResponse(Page<RoomTransferRequest> page) {
+        Collection<String> ids = page.getContent().stream().map(RoomTransferRequest::getId).toList();
+        Map<String, CheckInRecord> checkInsByRequestId = ids.isEmpty()
+                ? Map.of()
+                : checkInRecordRepository.findByRoomTransferRequestIdIn(ids).stream()
+                        .collect(Collectors.toMap(
+                                CheckInRecord::getRoomTransferRequestId, checkIn -> checkIn, (x, y) -> x));
+        return PageResponse.from(page.map(request -> toResponse(request, checkInsByRequestId.get(request.getId()))));
+    }
+
+    private RoomTransferRequestResponse toResponse(RoomTransferRequest request, CheckInRecord postTransferCheckIn) {
         List<RoomTransferAssetEvaluationResponse> assetEvaluations = assetEvaluationRepository
                 .findByRoomTransferRequestId(request.getId())
                 .stream()
@@ -672,7 +729,8 @@ public class RoomTransferRequestService {
                 request,
                 attachmentService.resolveSummaries(request.getAttachmentIds()),
                 assetEvaluations,
-                settlementBills);
+                settlementBills,
+                postTransferCheckIn);
     }
 
     private RoomTransferRequest findOrThrow(String id) {

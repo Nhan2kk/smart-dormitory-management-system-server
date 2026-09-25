@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetChecklistItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferPricePreviewResponse;
@@ -58,7 +58,7 @@ public class RoomTransferRequestController {
 
     @GetMapping("/{id}/asset-checklist")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('chuyen_phong.xem')")
-    public ResponseEntity<List<AssetResponse>> getAssetChecklist(@PathVariable String id) {
+    public ResponseEntity<List<AssetChecklistItemResponse>> getAssetChecklist(@PathVariable String id) {
         return ResponseEntity.ok(service.getAssetChecklist(id));
     }
 
