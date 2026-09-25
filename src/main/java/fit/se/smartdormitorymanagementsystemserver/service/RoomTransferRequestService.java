@@ -267,9 +267,8 @@ public class RoomTransferRequestService {
                     HttpStatus.CONFLICT,
                     "Yêu cầu đã được xử lý — xem chênh lệch chính thức qua chi tiết yêu cầu");
         }
-        BigDecimal priceDifference =
-                calculatePriceDifference(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom());
-        return toPricePreviewResponse(priceDifference);
+        return toPricePreviewResponse(
+                calculatePriceBreakdown(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom()));
     }
 
     /** Xem trước chênh lệch tiền phòng TRƯỚC KHI tạo yêu cầu chuyển phòng — chỉ cần chọn phòng
@@ -285,14 +284,19 @@ public class RoomTransferRequestService {
         Room desiredRoom = roomRepository
                 .findById(desiredRoomId)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy phòng mong muốn"));
-        BigDecimal priceDifference = calculatePriceDifference(student.getId(), current.getRoom(), desiredRoom);
-        return toPricePreviewResponse(priceDifference);
+        return toPricePreviewResponse(calculatePriceBreakdown(student.getId(), current.getRoom(), desiredRoom));
     }
 
-    private RoomTransferPricePreviewResponse toPricePreviewResponse(BigDecimal priceDifference) {
+    private RoomTransferPricePreviewResponse toPricePreviewResponse(PriceBreakdown breakdown) {
+        BigDecimal amount = breakdown.amount();
         return new RoomTransferPricePreviewResponse(
-                priceDifference.signum() > 0 ? priceDifference : null,
-                priceDifference.signum() < 0 ? priceDifference.negate() : null);
+                amount.signum() > 0 ? amount : null,
+                amount.signum() < 0 ? amount.negate() : null,
+                breakdown.oldMonthlyPrice(),
+                breakdown.newMonthlyPrice(),
+                breakdown.monthlyDifference(),
+                breakdown.remainingMonths(),
+                breakdown.totalMonths());
     }
 
     @Transactional
@@ -638,7 +642,8 @@ public class RoomTransferRequestService {
      * đăng ký — Registration.totalAmount = Room.price x totalPeriod tháng):
      * <pre>
      * oldRoomPrice/newRoomPrice = giá phòng cho TOÀN BỘ kỳ = Room.price (giá/tháng) x totalPeriod
-     * usedPeriod    = số tháng đã ở (từ CheckInRecord.stayStartDate đến hôm nay), chặn trong [0, totalPeriod]
+     * usedPeriod    = số tháng đã ở (từ stayStartDate của biên bản nhận phòng ĐĂNG KÝ — mọi status, vì sinh viên
+     *                 có thể chuyển phòng trước khi submit nhận phòng — đến hôm nay), chặn trong [0, totalPeriod]
      * remainingPeriod = totalPeriod - usedPeriod
      * priceDifference   = newRoomPrice - oldRoomPrice
      * remainingDifference = priceDifference x remainingPeriod / totalPeriod
@@ -648,38 +653,60 @@ public class RoomTransferRequestService {
      * để prorate (không có hồ sơ nhận phòng/đăng ký tương ứng), hết kỳ, hoặc 2 phòng cùng giá. Nhận
      * tham số rời (không phải entity) để tái sử dụng được cho cả preview trước khi tạo request. */
     private BigDecimal calculatePriceDifference(String studentId, Room oldRoom, Room newRoom) {
+        return calculatePriceBreakdown(studentId, oldRoom, newRoom).amount();
+    }
+
+    /** Các thành phần của công thức prorate — `amount` là kết quả (dương = thu thêm, âm = hoàn trả),
+     * phần còn lại để FE giải thích cách tính. `remainingMonths`/`totalMonths` null nếu không có dữ liệu
+     * để prorate (khi đó amount = 0); giá phòng null nếu thiếu phòng. */
+    private record PriceBreakdown(
+            BigDecimal amount,
+            BigDecimal oldMonthlyPrice,
+            BigDecimal newMonthlyPrice,
+            BigDecimal monthlyDifference,
+            Integer remainingMonths,
+            Integer totalMonths) {}
+
+    private PriceBreakdown calculatePriceBreakdown(String studentId, Room oldRoom, Room newRoom) {
         if (oldRoom == null || newRoom == null) {
-            return BigDecimal.ZERO;
+            return new PriceBreakdown(BigDecimal.ZERO, null, null, null, null, null);
         }
         BigDecimal oldPrice = oldRoom.getPrice() != null ? oldRoom.getPrice() : BigDecimal.ZERO;
         BigDecimal newPrice = newRoom.getPrice() != null ? newRoom.getPrice() : BigDecimal.ZERO;
-        if (newPrice.compareTo(oldPrice) == 0) {
-            return BigDecimal.ZERO;
-        }
+        BigDecimal monthlyDifference = newPrice.subtract(oldPrice);
+
+        // Không có dữ liệu để prorate (chưa có biên bản đăng ký, thiếu kỳ hoặc ngày bắt đầu ở).
+        PriceBreakdown noData = new PriceBreakdown(BigDecimal.ZERO, oldPrice, newPrice, monthlyDifference, null, null);
         return checkInRecordRepository
-                .findFirstByStudentIdAndCheckInTypeAndStatusOrderByCreatedAtDesc(
-                        studentId, CheckInType.REGISTRATION, CheckInStatus.COMPLETED)
+                .findFirstByStudentIdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
                 .map(checkIn -> {
                     Registration registration = checkIn.getRegistration();
                     LocalDate periodStart = checkIn.getStayStartDate();
                     if (registration == null || registration.getPricingPeriod() == null || periodStart == null) {
-                        return BigDecimal.ZERO;
+                        return noData;
                     }
                     long totalPeriod = registration.getPricingPeriod().getMonths();
                     long usedPeriod = ChronoUnit.MONTHS.between(periodStart, LocalDate.now());
                     usedPeriod = Math.max(0, Math.min(usedPeriod, totalPeriod));
                     long remainingPeriod = totalPeriod - usedPeriod;
-                    if (totalPeriod <= 0 || remainingPeriod <= 0) {
-                        return BigDecimal.ZERO;
+                    if (totalPeriod <= 0) {
+                        return noData;
                     }
-                    BigDecimal oldRoomPrice = oldPrice.multiply(BigDecimal.valueOf(totalPeriod));
-                    BigDecimal newRoomPrice = newPrice.multiply(BigDecimal.valueOf(totalPeriod));
-                    BigDecimal priceDifference = newRoomPrice.subtract(oldRoomPrice);
-                    return priceDifference
+                    // Giá cả kỳ chênh nhau (newPrice - oldPrice) x totalPeriod, prorate theo remaining/total
+                    // => tương đương monthlyDifference x remainingPeriod, làm tròn HALF_UP về đồng.
+                    BigDecimal amount = monthlyDifference
+                            .multiply(BigDecimal.valueOf(totalPeriod))
                             .multiply(BigDecimal.valueOf(remainingPeriod))
                             .divide(BigDecimal.valueOf(totalPeriod), 0, RoundingMode.HALF_UP);
+                    return new PriceBreakdown(
+                            amount,
+                            oldPrice,
+                            newPrice,
+                            monthlyDifference,
+                            (int) remainingPeriod,
+                            (int) totalPeriod);
                 })
-                .orElse(BigDecimal.ZERO);
+                .orElse(noData);
     }
 
     private void applyProcessing(RoomTransferRequest request, String note) {
