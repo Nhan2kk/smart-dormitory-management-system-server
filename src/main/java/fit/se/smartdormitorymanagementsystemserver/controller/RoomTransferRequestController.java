@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetCheckli
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferPricePreviewResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferMarkRefundedRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestService;
@@ -86,7 +87,7 @@ public class RoomTransferRequestController {
     @PutMapping("/{id}/mark-refunded")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('chuyen_phong.xu_ly')")
     public ResponseEntity<RoomTransferRequestResponse> markRefunded(
-            @PathVariable String id, @RequestBody(required = false) RoomTransferProcessRequest request) {
+            @PathVariable String id, @RequestBody(required = false) RoomTransferMarkRefundedRequest request) {
         return ResponseEntity.ok(service.markRefunded(id, request));
     }
 }

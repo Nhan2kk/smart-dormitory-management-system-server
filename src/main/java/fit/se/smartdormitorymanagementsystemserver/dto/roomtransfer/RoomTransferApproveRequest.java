@@ -5,11 +5,17 @@ import java.util.List;
 
 /** Body của PUT /management/room-transfer-requests/{id}/approve — BQL duyệt kèm luôn kết quả kiểm
  * tra tài sản phòng cũ. Tài sản nào không có trong assetEvaluations mặc định được coi là "ok"
- * (không hư hao). Nếu phòng mới rẻ hơn phòng cũ (hệ thống tự tính ra khoản cần hoàn trả), truyền
- * refunded = true nếu BQL đã chuẩn bị sẵn và hoàn trả tiền cho sinh viên ngay lúc duyệt — nếu chưa
- * sẵn sàng, bỏ trống/false và xác nhận sau qua PUT .../mark-refunded. */
+ * (không hư hao). Nếu phòng mới rẻ hơn phòng cũ (hệ thống tự tính ra khoản cần hoàn trả), BQL BẮT BUỘC
+ * truyền refunded = true kèm >= 1 chứng từ đã hoàn trả (refundProofAttachmentIds) — việc duyệt đồng
+ * thời là xác nhận đã hoàn trả. Các field hoàn trả bị bỏ qua khi không có khoản hoàn trả. */
 public record RoomTransferApproveRequest(
-        String note, List<AssetInspectionItem> assetEvaluations, Boolean refunded) {
+        String note,
+        List<AssetInspectionItem> assetEvaluations,
+        Boolean refunded,
+        /** id từ POST /attachments, tối đa 5, không trùng. */
+        List<String> refundProofAttachmentIds,
+        /** Tuỳ chọn, tối đa 300 ký tự — mã giao dịch / hình thức hoàn trả. */
+        String refundNote) {
 
     public record AssetInspectionItem(
             String assetId,

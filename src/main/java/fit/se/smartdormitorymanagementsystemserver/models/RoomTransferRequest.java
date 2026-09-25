@@ -102,6 +102,14 @@ public class RoomTransferRequest {
     @Column(name = "attachment_id", length = 36)
     private List<String> attachmentIds = new ArrayList<>();
 
+    /** Chứng từ BQL đã hoàn trả tiền chênh lệch cho sinh viên (ảnh chuyển khoản / biên lai). Bất biến sau khi lưu. */
+    @ElementCollection
+    @CollectionTable(
+            name = "room_transfer_request_refund_proofs",
+            joinColumns = @JoinColumn(name = "request_id"))
+    @Column(name = "attachment_id", length = 36)
+    private List<String> refundProofAttachmentIds = new ArrayList<>();
+
     @Column(name = "processed_note", columnDefinition = "TEXT")
     private String processedNote;
 

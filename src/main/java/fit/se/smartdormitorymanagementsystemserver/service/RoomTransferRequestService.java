@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetCheckli
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferAssetEvaluationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferMarkRefundedRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferPricePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestCreateRequest;
@@ -55,6 +56,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -372,18 +374,33 @@ public class RoomTransferRequestService {
         String staffUsername = currentUserService.getCurrentUser().getUsername();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
-        BigDecimal compensationTotal = inspectAssets(request, processRequest, staffUsername, now);
-        request.setAssetInspectionCompletedAt(now);
-        request.setCompensationAmount(compensationTotal.signum() > 0 ? compensationTotal : null);
-
         // Chênh lệch giá phòng — dương nghĩa là phòng mới đắt hơn (SV phải nộp thêm), âm nghĩa là
         // phòng mới rẻ hơn (KTX phải hoàn trả lại phần chênh lệch cho SV).
         BigDecimal priceDifference =
                 calculatePriceDifference(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom());
 
+        // Có khoản hoàn trả thì BẮT BUỘC chứng từ đã hoàn trả mới được duyệt. Kiểm tra TRƯỚC mọi thao tác
+        // ghi (kiểm tra tài sản, tạo hoá đơn) để lỗi không để lại dữ liệu rác.
+        List<String> refundProofIds = List.of();
+        if (priceDifference.signum() < 0) {
+            boolean refunded = processRequest != null && Boolean.TRUE.equals(processRequest.refunded());
+            refundProofIds = processRequest != null ? processRequest.refundProofAttachmentIds() : null;
+            if (!refunded || refundProofIds == null || refundProofIds.isEmpty()) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "Yêu cầu có khoản hoàn trả " + priceDifference.negate().toPlainString()
+                                + "đ — cần đính kèm chứng từ đã hoàn trả để phê duyệt");
+            }
+            validateRefundProofs(refundProofIds);
+            validateRefundNote(processRequest.refundNote());
+        }
+
+        BigDecimal compensationTotal = inspectAssets(request, processRequest, staffUsername, now);
+        request.setAssetInspectionCompletedAt(now);
+        request.setCompensationAmount(compensationTotal.signum() > 0 ? compensationTotal : null);
+
         OffsetDateTime dueAt = now.plusDays(settlementDeadlineDays);
         boolean hasSettlement = false;
-        boolean refundPending = false;
         if (priceDifference.signum() > 0) {
             request.setPriceDifferenceAmount(priceDifference);
             billService.createFromRoomTransferSettlement(
@@ -395,16 +412,12 @@ public class RoomTransferRequestService {
                     staffUsername);
             hasSettlement = true;
         } else if (priceDifference.signum() < 0) {
-            BigDecimal refundAmount = priceDifference.negate();
-            request.setRefundAmount(refundAmount);
-            boolean refundedNow = processRequest != null && Boolean.TRUE.equals(processRequest.refunded());
-            if (refundedNow) {
-                request.setRefundConfirmed(true);
-                request.setRefundConfirmedBy(staffUsername);
-                request.setRefundConfirmedAt(now);
-            } else {
-                refundPending = true;
-            }
+            // Duyệt đồng thời là xác nhận đã hoàn trả (đã có chứng từ ở trên) — không còn nhánh "hoàn trả sau".
+            request.setRefundAmount(priceDifference.negate());
+            request.getRefundProofAttachmentIds().addAll(refundProofIds);
+            request.setRefundConfirmed(true);
+            request.setRefundConfirmedBy(staffUsername);
+            request.setRefundConfirmedAt(now);
         }
         if (compensationTotal.signum() > 0) {
             billService.createFromRoomTransferSettlement(
@@ -418,8 +431,11 @@ public class RoomTransferRequestService {
         }
 
         applyProcessing(request, processRequest != null ? processRequest.note() : null);
+        if (priceDifference.signum() < 0) {
+            appendRefundNote(request, processRequest.refundNote());
+        }
 
-        if (!hasSettlement && !refundPending) {
+        if (!hasSettlement) {
             completeTransfer(request, now);
             request.setStatus(RoomTransferStatus.APPROVED);
             request.setSettledAt(now);
@@ -433,10 +449,11 @@ public class RoomTransferRequestService {
         return toResponse(requestRepository.save(request));
     }
 
-    /** BQL xác nhận đã hoàn trả xong khoản chênh lệch giá (khi chưa tick sẵn lúc `approve`) — nếu
-     * đây là điều kiện tài chính cuối cùng còn thiếu, hoàn tất chuyển phòng ngay. */
+    /** BQL xác nhận đã hoàn trả xong khoản chênh lệch giá (dành cho yêu cầu cũ đang chờ hoàn trả) — bắt buộc
+     * đính kèm chứng từ đã hoàn trả. Nếu đây là điều kiện tài chính cuối cùng còn thiếu, hoàn tất chuyển
+     * phòng ngay. */
     @Transactional
-    public RoomTransferRequestResponse markRefunded(String id, RoomTransferProcessRequest processRequest) {
+    public RoomTransferRequestResponse markRefunded(String id, RoomTransferMarkRefundedRequest processRequest) {
         currentUserService.requireStaff();
         RoomTransferRequest request = findOrThrow(id);
         if (request.getStatus() != RoomTransferStatus.AWAITING_SETTLEMENT) {
@@ -448,17 +465,48 @@ public class RoomTransferRequestService {
         if (request.isRefundConfirmed()) {
             throw new ApiException(HttpStatus.CONFLICT, "Khoản hoàn trả đã được xác nhận trước đó");
         }
+        List<String> proofIds = processRequest != null ? processRequest.proofAttachmentIds() : null;
+        if (proofIds == null || proofIds.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cần đính kèm chứng từ đã hoàn trả");
+        }
+        validateRefundProofs(proofIds);
+        request.getRefundProofAttachmentIds().addAll(proofIds);
         request.setRefundConfirmed(true);
         request.setRefundConfirmedBy(currentUserService.getCurrentUser().getUsername());
         request.setRefundConfirmedAt(OffsetDateTime.now(ZoneOffset.UTC));
-        if (processRequest != null && processRequest.note() != null && !processRequest.note().isBlank()) {
-            String refundNote = "Hoàn trả: " + processRequest.note().trim();
-            request.setProcessedNote(request.getProcessedNote() == null
-                    ? refundNote
-                    : request.getProcessedNote() + " | " + refundNote);
-        }
+        appendRefundNote(request, processRequest.note());
         RoomTransferRequest saved = requestRepository.save(request);
         return toResponse(syncSettlement(saved));
+    }
+
+    /** Tối đa 5 chứng từ, không trùng, phải tồn tại. Không kiểm tra loại tệp (POST /attachments nhận mọi loại). */
+    private void validateRefundProofs(List<String> ids) {
+        if (ids.size() > 5) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ được đính kèm tối đa 5 chứng từ hoàn trả");
+        }
+        if (new HashSet<>(ids).size() != ids.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách chứng từ hoàn trả bị trùng");
+        }
+        if (ids.stream().anyMatch(id -> id == null || id.isBlank())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Mã chứng từ hoàn trả không hợp lệ");
+        }
+        attachmentService.validateExists(ids);
+    }
+
+    private void validateRefundNote(String refundNote) {
+        if (refundNote != null && refundNote.trim().length() > 300) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Ghi chú hoàn trả tối đa 300 ký tự");
+        }
+    }
+
+    /** Nối ghi chú hoàn trả vào processedNote: "<note duyệt> | Hoàn trả: <note>" (hoặc chỉ "Hoàn trả: <note>"). */
+    private void appendRefundNote(RoomTransferRequest request, String refundNote) {
+        if (refundNote == null || refundNote.isBlank()) {
+            return;
+        }
+        String text = "Hoàn trả: " + refundNote.trim();
+        String current = request.getProcessedNote();
+        request.setProcessedNote(current == null || current.isBlank() ? text : current + " | " + text);
     }
 
     @Transactional
@@ -755,6 +803,7 @@ public class RoomTransferRequestService {
         return RoomTransferRequestResponse.from(
                 request,
                 attachmentService.resolveSummaries(request.getAttachmentIds()),
+                attachmentService.resolveSummaries(request.getRefundProofAttachmentIds()),
                 assetEvaluations,
                 settlementBills,
                 postTransferCheckIn);

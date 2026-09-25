@@ -40,6 +40,7 @@ public record RoomTransferRequestResponse(
         boolean refundConfirmed,
         String refundConfirmedBy,
         OffsetDateTime refundConfirmedAt,
+        List<AttachmentSummaryResponse> refundProofs,
         OffsetDateTime settledAt,
         OffsetDateTime expiredAt,
         String forcedCompletionNote,
@@ -52,6 +53,7 @@ public record RoomTransferRequestResponse(
     public static RoomTransferRequestResponse from(
             RoomTransferRequest request,
             List<AttachmentSummaryResponse> attachments,
+            List<AttachmentSummaryResponse> refundProofs,
             List<RoomTransferAssetEvaluationResponse> assetEvaluations,
             List<BillResponse> settlementBills,
             CheckInRecord postTransferCheckIn) {
@@ -93,6 +95,7 @@ public record RoomTransferRequestResponse(
                 request.isRefundConfirmed(),
                 request.getRefundConfirmedBy(),
                 request.getRefundConfirmedAt(),
+                refundProofs,
                 request.getSettledAt(),
                 request.getExpiredAt(),
                 request.getForcedCompletionNote(),
