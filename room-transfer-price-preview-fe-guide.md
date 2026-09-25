@@ -52,7 +52,7 @@ Hai endpoint xem trước còn lại cũng trả **cùng cấu trúc** (dùng kh
 | `currentRoomPrice` | `number \| null` | **mới** | Giá thuê **1 tháng** của phòng hiện tại |
 | `desiredRoomPrice` | `number \| null` | **mới** | Giá thuê **1 tháng** của phòng muốn chuyển đến |
 | `monthlyDifference` | `number \| null` | **mới** | `desiredRoomPrice − currentRoomPrice`, **có dấu** (dương = phòng mới đắt hơn, âm = rẻ hơn) |
-| `remainingMonths` | `number \| null` | **mới** | Số tháng còn lại của kỳ đăng ký (hệ số nhân với `monthlyDifference`) |
+| `remainingMonths` | `number \| null` | **mới** | Số tháng còn lại của kỳ đăng ký (hệ số nhân với `monthlyDifference`). **Có thể lẻ nửa tháng** (vd `5.5`) — xem mục 4 |
 | `totalMonths` | `number \| null` | **mới** | Tổng số tháng của kỳ đăng ký (6 hoặc 12) |
 
 Quan hệ: `|priceDifferenceAmount hoặc refundAmount| = |monthlyDifference| × remainingMonths` (đã làm tròn về đồng).
@@ -187,11 +187,16 @@ Nếu trang chi tiết yêu cầu của BQL/sinh viên đang hiển thị kết 
 ```
 monthlyDifference = giá phòng mới/tháng − giá phòng cũ/tháng
 số tiền           = monthlyDifference × remainingMonths      (làm tròn về đồng)
-remainingMonths   = totalMonths − số tháng nguyên đã ở
+remainingMonths   = totalMonths − usedMonths                  (có thể lẻ 0.5)
+usedMonths        = số tháng nguyên đã ở + phần lẻ
+                    phần lẻ = 0 ngày       → +0
+                    phần lẻ 1–15 ngày      → +0.5 tháng
+                    phần lẻ trên 15 ngày   → +1 tháng
 ```
 
 - `totalMonths`: kỳ đăng ký của sinh viên (6 hoặc 12 tháng).
-- Số tháng đã ở tính từ ngày bắt đầu ở (`stayStartDate` của biên bản nhận phòng đăng ký) đến hôm nay, tính theo **tháng nguyên** — nên số tiền ổn định trong cả tháng, không đổi mỗi ngày.
+- Số tháng đã ở tính từ ngày bắt đầu ở (`stayStartDate` của biên bản nhận phòng đăng ký) đến hôm nay theo quy tắc trên: ở **15 ngày lẻ trở xuống tính nửa tháng, trên 15 ngày tính trọn 1 tháng**. Ví dụ bắt đầu ở 25/09, chuyển ngày 05/10 (10 ngày) → đã ở 0.5 tháng, còn 5.5 tháng.
+- FE hiển thị `remainingMonths` đúng như BE trả (`5.5` → "5,5 tháng"); không làm tròn.
 - Sinh viên chuyển phòng nhiều lần vẫn tính theo mốc bắt đầu kỳ **đăng ký gốc**, không reset theo lần chuyển.
 - **FE không tự tính** số tiền. Luôn lấy `priceDifferenceAmount` / `refundAmount` từ BE; các field mới chỉ để trình bày.
 
@@ -202,6 +207,8 @@ Ví dụ:
 | 1.500.000đ | 1.700.000đ | 6 tháng | nộp thêm 1.200.000đ (`monthlyDifference = 200000`) |
 | 1.600.000đ | 1.500.000đ | 6 tháng | hoàn 600.000đ (`monthlyDifference = -100000`) |
 | 1.500.000đ | 1.700.000đ | 3 tháng | nộp thêm 600.000đ |
+| 1.500.000đ | 1.700.000đ | 5.5 tháng (ở 10 ngày) | nộp thêm 1.100.000đ (`200000 × 5.5`) |
+| 1.500.000đ | 1.700.000đ | 5 tháng (ở 16 ngày) | nộp thêm 1.000.000đ |
 | 1.500.000đ | 1.500.000đ | — | không chênh lệch (`monthlyDifference = 0`) |
 
 ## 5. Checklist test

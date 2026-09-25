@@ -17,8 +17,9 @@ public record RoomTransferPricePreviewResponse(
         BigDecimal desiredRoomPrice,
         /** Chênh lệch giá 1 tháng, có dấu: desiredRoomPrice - currentRoomPrice (dương = phòng mới đắt hơn). */
         BigDecimal monthlyDifference,
-        /** Số tháng còn lại của kỳ đăng ký (hệ số nhân của monthlyDifference). null nếu không có dữ liệu để prorate
+        /** Số tháng còn lại của kỳ đăng ký (hệ số nhân của monthlyDifference), có thể lẻ nửa tháng (vd 5.5:
+         * phần lẻ <= 15 ngày tính 0.5 tháng, > 15 ngày tính 1 tháng). null nếu không có dữ liệu để prorate
          * (không có hồ sơ đăng ký) — khi đó số tiền là 0. 0 nghĩa là đã hết kỳ. */
-        Integer remainingMonths,
+        BigDecimal remainingMonths,
         /** Tổng số tháng của kỳ đăng ký (6 hoặc 12). null nếu không có dữ liệu để prorate. */
         Integer totalMonths) {}

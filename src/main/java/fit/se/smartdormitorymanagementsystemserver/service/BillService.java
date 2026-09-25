@@ -136,6 +136,9 @@ public class BillService {
         return billRepository.findById(id).map(BillResponse::from).orElse(null);
     }
 
+    /** Phương thức thanh toán ghi trên hoá đơn được cấn trừ vào tiền hoàn trả phòng. */
+    public static final String OFFSET_PAYMENT_METHOD = "Cấn trừ tiền hoàn trả phòng";
+
     private static final List<BillStatus> STATUS_ATTENTION_ORDER =
             List.of(BillStatus.PENDING, BillStatus.FAILED, BillStatus.PAID, BillStatus.CANCELLED);
 
@@ -200,6 +203,43 @@ public class BillService {
     @Transactional(readOnly = true)
     public List<Bill> findAllForStudent(String studentId) {
         return billRepository.findByStudentId(studentId);
+    }
+
+    /** Cấn trừ `credit` (tiền KTX phải hoàn cho sinh viên khi trả phòng) vào các hoá đơn còn nợ (pending/failed) của
+     * sinh viên, hoá đơn cũ nhất trước. Hoá đơn được trừ đủ thì chuyển PAID (phương thức "Cấn trừ tiền hoàn trả phòng");
+     * hoá đơn chỉ được trừ một phần thì giảm `amount` đi phần đã cấn trừ (ghi vào tiêu đề) và vẫn còn nợ.
+     * CHỈ dùng cho yêu cầu trả phòng — các yêu cầu khác không cấn trừ. Trả về số tiền đã cấn trừ. */
+    @Transactional
+    public BigDecimal offsetDebtWithCredit(String studentId, BigDecimal credit) {
+        if (credit == null || credit.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        List<Bill> debts = billRepository.findByStudentId(studentId).stream()
+                .filter(bill -> bill.getStatus() == BillStatus.PENDING || bill.getStatus() == BillStatus.FAILED)
+                .sorted(Comparator.comparing(Bill::getCreatedAt))
+                .toList();
+        BigDecimal remainingCredit = credit;
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        for (Bill bill : debts) {
+            if (remainingCredit.signum() <= 0) {
+                break;
+            }
+            if (remainingCredit.compareTo(bill.getAmount()) >= 0) {
+                remainingCredit = remainingCredit.subtract(bill.getAmount());
+                bill.setStatus(BillStatus.PAID);
+                bill.setPaymentMethod(OFFSET_PAYMENT_METHOD);
+                bill.setPaidAt(now);
+            } else {
+                String suffix = " (đã cấn trừ " + remainingCredit.toPlainString() + "đ từ tiền hoàn trả phòng)";
+                bill.setAmount(bill.getAmount().subtract(remainingCredit));
+                if (bill.getTitle().length() + suffix.length() <= 255) {
+                    bill.setTitle(bill.getTitle() + suffix);
+                }
+                remainingCredit = BigDecimal.ZERO;
+            }
+            billRepository.save(bill);
+        }
+        return credit.subtract(remainingCredit);
     }
 
     public BigDecimal sumByStatuses(List<Bill> bills, Set<BillStatus> statuses) {

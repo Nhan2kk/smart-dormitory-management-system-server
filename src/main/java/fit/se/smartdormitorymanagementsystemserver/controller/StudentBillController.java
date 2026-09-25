@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillPayRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.BillService;
+import fit.se.smartdormitorymanagementsystemserver.service.RoomCheckoutRequestService;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,10 +22,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentBillController {
     private final BillService service;
     private final RoomTransferRequestService roomTransferRequestService;
+    private final RoomCheckoutRequestService roomCheckoutRequestService;
 
-    public StudentBillController(BillService service, RoomTransferRequestService roomTransferRequestService) {
+    public StudentBillController(
+            BillService service,
+            RoomTransferRequestService roomTransferRequestService,
+            RoomCheckoutRequestService roomCheckoutRequestService) {
         this.service = service;
         this.roomTransferRequestService = roomTransferRequestService;
+        this.roomCheckoutRequestService = roomCheckoutRequestService;
     }
 
     @GetMapping
@@ -48,6 +54,8 @@ public class StudentBillController {
         if ("roomTransferRequest".equals(response.sourceType())) {
             roomTransferRequestService.syncSettlementAfterPayment(response.sourceId());
         }
+        // Mọi loại hoá đơn đều có thể là điều kiện cuối cùng để hoàn tất yêu cầu trả phòng đang chờ tất toán.
+        roomCheckoutRequestService.syncSettlementAfterPayment();
         return ResponseEntity.ok(response);
     }
 }

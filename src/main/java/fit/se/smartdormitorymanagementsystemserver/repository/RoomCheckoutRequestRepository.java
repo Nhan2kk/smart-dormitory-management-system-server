@@ -2,14 +2,29 @@ package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface RoomCheckoutRequestRepository
         extends JpaRepository<RoomCheckoutRequest, String>, JpaSpecificationExecutor<RoomCheckoutRequest> {
     Page<RoomCheckoutRequest> findByStudentId(String studentId, Pageable pageable);
 
     boolean existsByStudentIdAndStatus(String studentId, RoomCheckoutStatus status);
+
+    List<RoomCheckoutRequest> findByStudentIdAndStatus(String studentId, RoomCheckoutStatus status);
+
+    List<RoomCheckoutRequest> findByStatusAndVacatedAtIsNull(RoomCheckoutStatus status);
+
+    /** Yêu cầu trả phòng chưa kết thúc: đang chờ duyệt, chờ tất toán, hoặc đã duyệt nhưng sinh viên chưa dọn đi. */
+    @Query("select count(r) > 0 from RoomCheckoutRequest r where r.studentId = :studentId and ("
+            + "r.status in (fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.PENDING, "
+            + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.AWAITING_SETTLEMENT) or "
+            + "(r.status = fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.APPROVED "
+            + "and r.vacatedAt is null))")
+    boolean existsActiveByStudentId(@Param("studentId") String studentId);
 }

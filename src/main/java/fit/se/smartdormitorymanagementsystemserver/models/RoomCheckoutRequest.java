@@ -121,6 +121,74 @@ public class RoomCheckoutRequest {
     @Column(name = "settled_at")
     private OffsetDateTime settledAt;
 
+    /** Tiền thuê đã đóng cả kỳ nhưng chưa ở hết — KTX hoàn lại cho sinh viên, tính GỘP trước khi cấn trừ nợ
+     * (null nếu không có). */
+    @Column(name = "rent_refund_amount", precision = 14, scale = 2)
+    private BigDecimal rentRefundAmount;
+
+    /** Phần tiền hoàn đã cấn trừ vào hoá đơn sinh viên còn nợ (chỉ cấn trừ khi trả phòng). null nếu không có. */
+    @Column(name = "debt_offset_amount", precision = 14, scale = 2)
+    private BigDecimal debtOffsetAmount;
+
+    /** Phần tiền hoàn còn lại KTX thực chi cho sinh viên sau cấn trừ (có chứng từ). null nếu không có. */
+    @Column(name = "refund_payout_amount", precision = 14, scale = 2)
+    private BigDecimal refundPayoutAmount;
+
+    /** Thành phần công thức tính rentRefundAmount (giá thuê 1 tháng x số tháng còn lại), để FE giải thích. */
+    @Column(name = "monthly_rent_price", precision = 14, scale = 2)
+    private BigDecimal monthlyRentPrice;
+
+    @Column(name = "used_months", precision = 4, scale = 1)
+    private BigDecimal usedMonths;
+
+    @Column(name = "remaining_months", precision = 4, scale = 1)
+    private BigDecimal remainingMonths;
+
+    @Column(name = "total_months")
+    private Integer totalMonths;
+
+    /** Tổng đền bù tài sản hư hao mà sinh viên phải chịu (đã sinh hoá đơn). */
+    @Column(name = "compensation_amount", precision = 14, scale = 2)
+    private BigDecimal compensationAmount;
+
+    @Column(name = "asset_inspection_completed_at")
+    private OffsetDateTime assetInspectionCompletedAt;
+
+    /** Còn hoá đơn sinh viên phải thanh toán trước khi hoàn tất. */
+    @Column(name = "settlement_required", nullable = false)
+    private boolean settlementRequired;
+
+    @Column(name = "refund_confirmed", nullable = false)
+    private boolean refundConfirmed;
+
+    @Column(name = "refund_confirmed_by", length = 100)
+    private String refundConfirmedBy;
+
+    @Column(name = "refund_confirmed_at")
+    private OffsetDateTime refundConfirmedAt;
+
+    /** Chứng từ BQL đã hoàn trả tiền thuê cho sinh viên. Bất biến sau khi lưu. */
+    @ElementCollection
+    @CollectionTable(
+            name = "room_checkout_request_refund_proofs",
+            joinColumns = @JoinColumn(name = "request_id"))
+    @Column(name = "attachment_id", length = 36)
+    private List<String> refundProofAttachmentIds = new ArrayList<>();
+
+    @Column(name = "forced_completion_note", columnDefinition = "TEXT")
+    private String forcedCompletionNote;
+
+    @Column(name = "forced_completion_by", length = 100)
+    private String forcedCompletionBy;
+
+    @Column(name = "forced_completion_at")
+    private OffsetDateTime forcedCompletionAt;
+
+    /** Thời điểm sinh viên thật sự rời phòng (giường được giải phóng). null nếu chưa — giường được giữ
+     * đến hết ngày trả phòng dự kiến. */
+    @Column(name = "vacated_at")
+    private OffsetDateTime vacatedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

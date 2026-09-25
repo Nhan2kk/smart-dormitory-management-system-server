@@ -1,9 +1,15 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutApproveRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutForceCompleteRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutProcessRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRefundPreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRequestResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetChecklistItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomCheckoutRequestService;
+import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,11 +47,30 @@ public class RoomCheckoutRequestController {
         return ResponseEntity.ok(service.search(page, size, keyword, status, building, room));
     }
 
+    @GetMapping("/{id}/asset-checklist")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
+    public ResponseEntity<List<AssetChecklistItemResponse>> getAssetChecklist(@PathVariable String id) {
+        return ResponseEntity.ok(service.getAssetChecklist(id));
+    }
+
+    @GetMapping("/{id}/refund-preview")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
+    public ResponseEntity<RoomCheckoutRefundPreviewResponse> previewRefund(@PathVariable String id) {
+        return ResponseEntity.ok(service.previewRefund(id));
+    }
+
     @PutMapping("/{id}/approve")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xu_ly')")
     public ResponseEntity<RoomCheckoutRequestResponse> approve(
-            @PathVariable String id, @RequestBody(required = false) RoomCheckoutProcessRequest request) {
+            @PathVariable String id, @RequestBody(required = false) RoomCheckoutApproveRequest request) {
         return ResponseEntity.ok(service.approve(id, request));
+    }
+
+    @PutMapping("/{id}/force-complete")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xu_ly')")
+    public ResponseEntity<RoomCheckoutRequestResponse> forceComplete(
+            @PathVariable String id, @Valid @RequestBody RoomCheckoutForceCompleteRequest request) {
+        return ResponseEntity.ok(service.forceComplete(id, request));
     }
 
     @PutMapping("/{id}/reject")

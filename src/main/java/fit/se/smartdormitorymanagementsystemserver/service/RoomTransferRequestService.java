@@ -28,7 +28,6 @@ import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
-import fit.se.smartdormitorymanagementsystemserver.models.CheckInAssetEvaluation;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
@@ -40,9 +39,9 @@ import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.CheckInAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomCheckoutRequestRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferRequestRepository;
@@ -56,7 +55,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -86,8 +84,10 @@ public class RoomTransferRequestService {
     private final AssetService assetService;
     private final BillService billService;
     private final CheckInRecordRepository checkInRecordRepository;
-    private final CheckInAssetEvaluationRepository checkInEvaluationRepository;
     private final CheckInRecordFactory checkInRecordFactory;
+    private final AssetChecklistBuilder assetChecklistBuilder;
+    private final RefundProofSupport refundProofSupport;
+    private final RoomCheckoutRequestRepository roomCheckoutRequestRepository;
     private final long settlementDeadlineDays;
 
     public RoomTransferRequestService(
@@ -105,8 +105,10 @@ public class RoomTransferRequestService {
             AssetService assetService,
             BillService billService,
             CheckInRecordRepository checkInRecordRepository,
-            CheckInAssetEvaluationRepository checkInEvaluationRepository,
             CheckInRecordFactory checkInRecordFactory,
+            AssetChecklistBuilder assetChecklistBuilder,
+            RefundProofSupport refundProofSupport,
+            RoomCheckoutRequestRepository roomCheckoutRequestRepository,
             @Value("${app.room-transfer.settlement-deadline-days:3}") long settlementDeadlineDays) {
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
@@ -122,8 +124,10 @@ public class RoomTransferRequestService {
         this.assetService = assetService;
         this.billService = billService;
         this.checkInRecordRepository = checkInRecordRepository;
-        this.checkInEvaluationRepository = checkInEvaluationRepository;
         this.checkInRecordFactory = checkInRecordFactory;
+        this.assetChecklistBuilder = assetChecklistBuilder;
+        this.refundProofSupport = refundProofSupport;
+        this.roomCheckoutRequestRepository = roomCheckoutRequestRepository;
         this.settlementDeadlineDays = settlementDeadlineDays;
     }
 
@@ -180,6 +184,11 @@ public class RoomTransferRequestService {
             String reason,
             List<String> attachmentIds,
             String originCheckInId) {
+        if (roomCheckoutRequestRepository.existsActiveByStudentId(student.getId())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Bạn đang có yêu cầu trả phòng chưa hoàn tất, không thể tạo yêu cầu chuyển phòng");
+        }
         if (requestRepository.existsByStudentIdAndStatus(student.getId(), RoomTransferStatus.PENDING)) {
             throw new ApiException(
                     HttpStatus.CONFLICT, "Bạn đã có 1 yêu cầu chuyển phòng đang chờ duyệt");
@@ -330,30 +339,7 @@ public class RoomTransferRequestService {
         if (request.getCurrentRoom() == null) {
             return List.of();
         }
-        // Đối chiếu với biên bản nhận phòng gần nhất của sinh viên tại chính phòng này (mọi type/status)
-        // để BQL thấy hư hỏng sinh viên đã báo lúc nhận phòng và không tính đền bù khoản đó.
-        Map<String, CheckInAssetEvaluation> baselineByAssetId = checkInRecordRepository
-                .findFirstByStudentIdAndRoomIdOrderByCreatedAtDesc(
-                        request.getStudentId(), request.getCurrentRoom().getId())
-                .map(record -> checkInEvaluationRepository.findByCheckInRecordId(record.getId()).stream()
-                        .collect(Collectors.toMap(
-                                evaluation -> evaluation.getAsset().getId(), evaluation -> evaluation, (x, y) -> x)))
-                .orElseGet(HashMap::new);
-        return assetRepository.findByRoomId(request.getCurrentRoom().getId()).stream()
-                .map(asset -> AssetChecklistItemResponse.from(asset, toBaseline(baselineByAssetId.get(asset.getId()))))
-                .toList();
-    }
-
-    private AssetChecklistItemResponse.CheckInBaseline toBaseline(CheckInAssetEvaluation evaluation) {
-        if (evaluation == null) {
-            return null;
-        }
-        return new AssetChecklistItemResponse.CheckInBaseline(
-                evaluation.getStatus().name().toLowerCase(),
-                evaluation.getIssueType() != null ? evaluation.getIssueType().toWireValue() : null,
-                evaluation.getNote(),
-                attachmentService.resolveSummaries(evaluation.getEvidenceAttachmentIds()),
-                evaluation.getUpdatedAt());
+        return assetChecklistBuilder.build(request.getStudentId(), request.getCurrentRoom().getId());
     }
 
     /** BQL duyệt: kiểm tra tài sản phòng cũ, tính chênh lệch giá + đền bù (nếu có), phát sinh hoá
@@ -391,8 +377,8 @@ public class RoomTransferRequestService {
                         "Yêu cầu có khoản hoàn trả " + priceDifference.negate().toPlainString()
                                 + "đ — cần đính kèm chứng từ đã hoàn trả để phê duyệt");
             }
-            validateRefundProofs(refundProofIds);
-            validateRefundNote(processRequest.refundNote());
+            refundProofSupport.validateProofs(refundProofIds);
+            refundProofSupport.validateNote(processRequest.refundNote());
         }
 
         BigDecimal compensationTotal = inspectAssets(request, processRequest, staffUsername, now);
@@ -469,7 +455,7 @@ public class RoomTransferRequestService {
         if (proofIds == null || proofIds.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cần đính kèm chứng từ đã hoàn trả");
         }
-        validateRefundProofs(proofIds);
+        refundProofSupport.validateProofs(proofIds);
         request.getRefundProofAttachmentIds().addAll(proofIds);
         request.setRefundConfirmed(true);
         request.setRefundConfirmedBy(currentUserService.getCurrentUser().getUsername());
@@ -479,34 +465,8 @@ public class RoomTransferRequestService {
         return toResponse(syncSettlement(saved));
     }
 
-    /** Tối đa 5 chứng từ, không trùng, phải tồn tại. Không kiểm tra loại tệp (POST /attachments nhận mọi loại). */
-    private void validateRefundProofs(List<String> ids) {
-        if (ids.size() > 5) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ được đính kèm tối đa 5 chứng từ hoàn trả");
-        }
-        if (new HashSet<>(ids).size() != ids.size()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách chứng từ hoàn trả bị trùng");
-        }
-        if (ids.stream().anyMatch(id -> id == null || id.isBlank())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Mã chứng từ hoàn trả không hợp lệ");
-        }
-        attachmentService.validateExists(ids);
-    }
-
-    private void validateRefundNote(String refundNote) {
-        if (refundNote != null && refundNote.trim().length() > 300) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Ghi chú hoàn trả tối đa 300 ký tự");
-        }
-    }
-
-    /** Nối ghi chú hoàn trả vào processedNote: "<note duyệt> | Hoàn trả: <note>" (hoặc chỉ "Hoàn trả: <note>"). */
     private void appendRefundNote(RoomTransferRequest request, String refundNote) {
-        if (refundNote == null || refundNote.isBlank()) {
-            return;
-        }
-        String text = "Hoàn trả: " + refundNote.trim();
-        String current = request.getProcessedNote();
-        request.setProcessedNote(current == null || current.isBlank() ? text : current + " | " + text);
+        request.setProcessedNote(refundProofSupport.appendNote(request.getProcessedNote(), refundNote));
     }
 
     @Transactional
@@ -686,20 +646,18 @@ public class RoomTransferRequestService {
         return compensationTotal;
     }
 
-    /** Chênh lệch tiền phòng, prorate theo SỐ THÁNG còn lại của kỳ đăng ký (đã đóng trọn kỳ lúc
-     * đăng ký — Registration.totalAmount = Room.price x totalPeriod tháng):
+    /** Chênh lệch tiền phòng, prorate theo số tháng còn lại của kỳ đăng ký (đã đóng trọn kỳ lúc đăng ký —
+     * Registration.totalAmount = Room.price x totalPeriod tháng):
      * <pre>
-     * oldRoomPrice/newRoomPrice = giá phòng cho TOÀN BỘ kỳ = Room.price (giá/tháng) x totalPeriod
-     * usedPeriod    = số tháng đã ở (từ stayStartDate của biên bản nhận phòng ĐĂNG KÝ — mọi status, vì sinh viên
-     *                 có thể chuyển phòng trước khi submit nhận phòng — đến hôm nay), chặn trong [0, totalPeriod]
-     * remainingPeriod = totalPeriod - usedPeriod
-     * priceDifference   = newRoomPrice - oldRoomPrice
-     * remainingDifference = priceDifference x remainingPeriod / totalPeriod
+     * usedMonths      = số tháng đã ở từ stayStartDate của biên bản nhận phòng ĐĂNG KÝ (mọi status, vì sinh viên có thể
+     *                   chuyển phòng trước khi submit nhận phòng) đến hôm nay theo StayPeriodCalculator: tháng nguyên +
+     *                   phần lẻ &lt;= 15 ngày tính 0.5 tháng, &gt; 15 ngày tính 1 tháng; chặn trong [0, totalPeriod]
+     * remainingMonths = totalPeriod - usedMonths (có thể lẻ 0.5)
+     * amount          = (giá phòng mới - giá phòng cũ)/tháng x remainingMonths
      * </pre>
-     * Dương = phòng mới đắt hơn (SV phải nộp thêm); âm = phòng mới rẻ hơn (KTX phải hoàn trả). Làm
-     * tròn HALF_UP về số nguyên (đồng) để tránh lẻ hào lúc lên hoá đơn. Trả về 0 nếu thiếu dữ liệu
-     * để prorate (không có hồ sơ nhận phòng/đăng ký tương ứng), hết kỳ, hoặc 2 phòng cùng giá. Nhận
-     * tham số rời (không phải entity) để tái sử dụng được cho cả preview trước khi tạo request. */
+     * Dương = phòng mới đắt hơn (SV phải nộp thêm); âm = phòng mới rẻ hơn (KTX phải hoàn trả). Làm tròn HALF_UP về số
+     * nguyên (đồng). Trả về 0 nếu thiếu dữ liệu để prorate (không có biên bản đăng ký), hết kỳ, hoặc 2 phòng cùng giá.
+     * Nhận tham số rời (không phải entity) để tái sử dụng được cho cả preview trước khi tạo request. */
     private BigDecimal calculatePriceDifference(String studentId, Room oldRoom, Room newRoom) {
         return calculatePriceBreakdown(studentId, oldRoom, newRoom).amount();
     }
@@ -712,7 +670,7 @@ public class RoomTransferRequestService {
             BigDecimal oldMonthlyPrice,
             BigDecimal newMonthlyPrice,
             BigDecimal monthlyDifference,
-            Integer remainingMonths,
+            BigDecimal remainingMonths,
             Integer totalMonths) {}
 
     private PriceBreakdown calculatePriceBreakdown(String studentId, Room oldRoom, Room newRoom) {
@@ -734,25 +692,16 @@ public class RoomTransferRequestService {
                         return noData;
                     }
                     long totalPeriod = registration.getPricingPeriod().getMonths();
-                    long usedPeriod = ChronoUnit.MONTHS.between(periodStart, LocalDate.now());
-                    usedPeriod = Math.max(0, Math.min(usedPeriod, totalPeriod));
-                    long remainingPeriod = totalPeriod - usedPeriod;
                     if (totalPeriod <= 0) {
                         return noData;
                     }
+                    BigDecimal usedMonths = StayPeriodCalculator.usedMonths(periodStart, LocalDate.now(), totalPeriod);
+                    BigDecimal remainingMonths = StayPeriodCalculator.remainingMonths(usedMonths, totalPeriod);
                     // Giá cả kỳ chênh nhau (newPrice - oldPrice) x totalPeriod, prorate theo remaining/total
-                    // => tương đương monthlyDifference x remainingPeriod, làm tròn HALF_UP về đồng.
-                    BigDecimal amount = monthlyDifference
-                            .multiply(BigDecimal.valueOf(totalPeriod))
-                            .multiply(BigDecimal.valueOf(remainingPeriod))
-                            .divide(BigDecimal.valueOf(totalPeriod), 0, RoundingMode.HALF_UP);
+                    // => tương đương monthlyDifference x remainingMonths, làm tròn HALF_UP về đồng.
+                    BigDecimal amount = monthlyDifference.multiply(remainingMonths).setScale(0, RoundingMode.HALF_UP);
                     return new PriceBreakdown(
-                            amount,
-                            oldPrice,
-                            newPrice,
-                            monthlyDifference,
-                            (int) remainingPeriod,
-                            (int) totalPeriod);
+                            amount, oldPrice, newPrice, monthlyDifference, remainingMonths, (int) totalPeriod);
                 })
                 .orElse(noData);
     }

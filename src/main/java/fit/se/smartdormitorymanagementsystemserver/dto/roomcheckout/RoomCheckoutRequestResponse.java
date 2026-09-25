@@ -32,18 +32,48 @@ public record RoomCheckoutRequestResponse(
         String processedNote,
         String processedBy,
         OffsetDateTime processedAt,
+        /** Không còn dùng tiền cọc — luôn 0, giữ field để tương thích. */
         BigDecimal depositAmount,
         BigDecimal totalIncurredCost,
         BigDecimal totalPaidCost,
         BigDecimal outstandingDebt,
+        /** Không còn dùng tiền cọc — luôn 0, giữ field để tương thích. */
         BigDecimal depositRefundAmount,
+        /** Không còn dùng tiền cọc — bằng outstandingDebt, giữ field để tương thích. */
         BigDecimal remainingDebtAfterDeposit,
         OffsetDateTime settledAt,
         List<BillResponse> bills,
-        List<RequestTimelineItem> history) {
+        List<RequestTimelineItem> history,
+        List<RoomCheckoutAssetEvaluationResponse> assetEvaluations,
+        OffsetDateTime assetInspectionCompletedAt,
+        BigDecimal compensationAmount,
+        /** Tiền thuê KTX phải hoàn cho sinh viên (ở chưa hết kỳ đã đóng), tính GỘP trước khi cấn trừ nợ. null nếu không có. */
+        BigDecimal rentRefundAmount,
+        /** Phần đã cấn trừ vào hoá đơn sinh viên còn nợ (chỉ khi trả phòng). null nếu không có. */
+        BigDecimal debtOffsetAmount,
+        /** Phần KTX thực chi cho sinh viên sau cấn trừ (có chứng từ hoàn trả). null nếu không có. */
+        BigDecimal refundPayoutAmount,
+        BigDecimal monthlyRentPrice,
+        BigDecimal usedMonths,
+        BigDecimal remainingMonths,
+        Integer totalMonths,
+        boolean refundConfirmed,
+        String refundConfirmedBy,
+        OffsetDateTime refundConfirmedAt,
+        List<AttachmentSummaryResponse> refundProofs,
+        boolean settlementRequired,
+        String forcedCompletionNote,
+        String forcedCompletionBy,
+        OffsetDateTime forcedCompletionAt,
+        /** Thời điểm sinh viên thật sự rời phòng. null khi chưa — giường giữ đến hết ngày trả phòng dự kiến. */
+        OffsetDateTime vacatedAt) {
 
     public static RoomCheckoutRequestResponse from(
-            RoomCheckoutRequest request, List<AttachmentSummaryResponse> attachments, List<BillResponse> bills) {
+            RoomCheckoutRequest request,
+            List<AttachmentSummaryResponse> attachments,
+            List<AttachmentSummaryResponse> refundProofs,
+            List<RoomCheckoutAssetEvaluationResponse> assetEvaluations,
+            List<BillResponse> bills) {
         return new RoomCheckoutRequestResponse(
                 request.getId(),
                 request.getStudentId(),
@@ -74,7 +104,26 @@ public record RoomCheckoutRequestResponse(
                 request.getRemainingDebtAfterDeposit(),
                 request.getSettledAt(),
                 bills,
-                buildHistory(request));
+                buildHistory(request),
+                assetEvaluations,
+                request.getAssetInspectionCompletedAt(),
+                request.getCompensationAmount(),
+                request.getRentRefundAmount(),
+                request.getDebtOffsetAmount(),
+                request.getRefundPayoutAmount(),
+                request.getMonthlyRentPrice(),
+                request.getUsedMonths(),
+                request.getRemainingMonths(),
+                request.getTotalMonths(),
+                request.isRefundConfirmed(),
+                request.getRefundConfirmedBy(),
+                request.getRefundConfirmedAt(),
+                refundProofs,
+                request.isSettlementRequired(),
+                request.getForcedCompletionNote(),
+                request.getForcedCompletionBy(),
+                request.getForcedCompletionAt(),
+                request.getVacatedAt());
     }
 
     private static List<RequestTimelineItem> buildHistory(RoomCheckoutRequest request) {
@@ -82,8 +131,17 @@ public record RoomCheckoutRequestResponse(
         history.add(new RequestTimelineItem("submitted", request.getSubmittedAt(), null));
         switch (request.getStatus()) {
             case PENDING -> history.add(new RequestTimelineItem("awaiting_approval", request.getSubmittedAt(), null));
-            case APPROVED -> history.add(
-                    new RequestTimelineItem("approved", request.getProcessedAt(), request.getProcessedBy()));
+            case AWAITING_SETTLEMENT -> history.add(new RequestTimelineItem(
+                    "awaiting_settlement", request.getAssetInspectionCompletedAt(), request.getProcessedBy()));
+            case APPROVED -> {
+                history.add(new RequestTimelineItem(
+                        "approved",
+                        request.getSettledAt() != null ? request.getSettledAt() : request.getProcessedAt(),
+                        request.getProcessedBy()));
+                if (request.getVacatedAt() != null) {
+                    history.add(new RequestTimelineItem("vacated", request.getVacatedAt(), "system"));
+                }
+            }
             case REJECTED -> history.add(
                     new RequestTimelineItem("rejected", request.getProcessedAt(), request.getProcessedBy()));
         }
