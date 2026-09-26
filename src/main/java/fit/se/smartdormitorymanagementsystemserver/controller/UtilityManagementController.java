@@ -1,24 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import tools.jackson.databind.ObjectMapper;
-import fit.se.smartdormitorymanagementsystemserver.models.Room;
-import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
-import java.util.List;
+import fit.se.smartdormitorymanagementsystemserver.service.UtilityTelemetryClient;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,27 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/management/utilities")
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.xem')")
 public class UtilityManagementController {
-    private static final Logger LOGGER = LoggerFactory.getLogger(UtilityManagementController.class);
+    private final UtilityTelemetryClient telemetryClient;
 
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .version(HttpClient.Version.HTTP_1_1)
-            .connectTimeout(Duration.ofSeconds(6))
-            .build();
-
-    private final String iotBaseUrl;
-    private final String expectedDeviceKey;
-    private final RoomRepository roomRepository;
-    private final ObjectMapper objectMapper;
-
-    public UtilityManagementController(
-            @Value("${app.iot.base-url}") String iotBaseUrl,
-            @Value("${app.iot.device-key}") String expectedDeviceKey,
-            RoomRepository roomRepository,
-            ObjectMapper objectMapper) {
-        this.iotBaseUrl = iotBaseUrl.replaceAll("/+$", "");
-        this.expectedDeviceKey = expectedDeviceKey;
-        this.roomRepository = roomRepository;
-        this.objectMapper = objectMapper;
+    public UtilityManagementController(UtilityTelemetryClient telemetryClient) {
+        this.telemetryClient = telemetryClient;
     }
 
     @PostMapping({"/summary", ""})
@@ -59,9 +29,8 @@ public class UtilityManagementController {
             @RequestParam(required = false) String building,
             @RequestParam(required = false) Integer month,
             @RequestParam(required = false) Integer year) {
-        String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/summary";
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, null, null);
-        return forwardPostRequest(targetUrl, payload);
+        return forwardPostRequest("summary", payload);
     }
 
     @PostMapping("/analytics")
@@ -70,9 +39,8 @@ public class UtilityManagementController {
             @RequestParam(required = false) String building,
             @RequestParam(required = false) Integer month,
             @RequestParam(required = false) Integer year) {
-        String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/analytics";
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, null, null);
-        return forwardPostRequest(targetUrl, payload);
+        return forwardPostRequest("analytics", payload);
     }
 
     @PostMapping({"/rooms", "/rooms/list"})
@@ -83,9 +51,8 @@ public class UtilityManagementController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword) {
-        String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/rooms";
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, status, keyword);
-        return forwardPostRequest(targetUrl, payload);
+        return forwardPostRequest("rooms", payload);
     }
 
     @PostMapping({"/rooms/{roomCode}/details", "/rooms/details"})
@@ -96,9 +63,8 @@ public class UtilityManagementController {
         if (targetRoom == null || targetRoom.isBlank()) {
             return ResponseEntity.badRequest().body("{\"message\":\"roomCode is required\"}");
         }
-        String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/rooms/details";
         Map<String, Object> payload = Map.of("roomCode", targetRoom);
-        return forwardPostRequest(targetUrl, payload);
+        return forwardPostRequest("rooms/details", payload);
     }
 
     @PostMapping("/bills/generate")
@@ -118,8 +84,7 @@ public class UtilityManagementController {
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.quan_ly')")
     public ResponseEntity<String> seedSimulatedTelemetry(
             @RequestBody(required = false) Map<String, Object> body) {
-        String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/simulate/seed";
-        return forwardPostRequest(targetUrl, body != null ? body : Map.of());
+        return forwardPostRequest("simulate/seed", body != null ? body : Map.of());
     }
 
     private Map<String, Object> buildFilterPayload(
@@ -136,31 +101,10 @@ public class UtilityManagementController {
         return payload;
     }
 
-    private ResponseEntity<String> forwardPostRequest(String url, Map<String, Object> payload) {
-        try {
-            String jsonBody = objectMapper.writeValueAsString(payload != null ? payload : Map.of());
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(6))
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "application/json")
-                    .header("X-Device-Key", expectedDeviceKey)
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 200 && response.statusCode() < 300 && response.body() != null && !response.body().isBlank()) {
-                return ResponseEntity.ok()
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(response.body());
-            }
-            LOGGER.warn("IoT Service returned HTTP {} at {}", response.statusCode(), url);
-        } catch (Exception ex) {
-            LOGGER.warn("IoT Service query failed at {}: {}", url, ex.getMessage());
-        }
-
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+    private ResponseEntity<String> forwardPostRequest(String endpoint, Map<String, Object> payload) {
+        return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
-                .body("{\"message\":\"IoT telemetry service unavailable\"}");
+                .body(telemetryClient.post(endpoint, payload));
     }
 
 }
