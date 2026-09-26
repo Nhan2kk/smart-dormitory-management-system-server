@@ -1,5 +1,13 @@
 # Rà soát kế hoạch cấu hình đợt đăng ký KTX
 
+## Tiến độ triển khai theo commit
+
+- **Đã commit:** nền dữ liệu Hibernate cho đợt đăng ký và API quản lý dùng POST. Tạo đợt hợp lệ có hiệu lực ngay, trạng thái `UPCOMING`/`OPEN`/`CLOSED` tính theo giờ máy chủ; không có nháp hay công bố.
+- **Phần giao diện quản lý đang thực hiện:** thay dữ liệu mẫu bằng POST tìm kiếm/phân trang, xem chi tiết, tạo, sửa trước giờ mở, đóng sớm và hủy khi chưa có đơn. BE trả thêm `hasRegistrations` để UI ẩn thao tác sửa/hủy khi đã từng có đơn, kể cả đơn hết hạn không còn chiếm chỉ tiêu. Form có hạn thanh toán, thời gian nhận phòng, phạm vi tòa và phân bổ chỉ tiêu. Tab lịch dùng cùng trang dữ liệu đã tìm kiếm; tự tải lại mỗi phút để cập nhật trạng thái theo giờ.
+- **Chưa triển khai:** ràng buộc đợt khi sinh viên chọn giường, xác định nhóm sinh viên từ hồ sơ, thu hồi đơn quá hạn, SePay và sự kiện thanh toán. Không nhận tiền thật cho luồng đăng ký này trước khi các phần đó hoàn tất.
+- **Phân quyền API:** `/management/registration-campaigns/**` chỉ cho `ADMIN` hoặc `EMPLOYEE` có `dot_dang_ky.quan_ly`; frontend cũng bảo vệ route/menu bằng quyền này. BE kiểm tra quyền trên controller, không dựa vào việc ẩn nút ở giao diện. Quy chuẩn chung của BE được ghi tại `PROJECT_RULES.md`.
+- **Quy ước method:** toàn bộ API nghiệp vụ của BE hướng tới HTTP `POST`, gồm cả API đọc dữ liệu và webhook. API đợt đăng ký mới đã theo quy ước này; các API cũ dùng method khác cần chuyển cùng frontend và các client liên quan theo từng phần, tránh cắt luồng đang deploy.
+
 > **Kết luận:** Kế hoạch cũ ở phía dưới có đúng ý tưởng tạo đợt, giữ giường, hạn thanh toán và nhận phòng, nhưng **chưa đủ chính xác để triển khai nguyên trạng**. Các quyết định và thứ tự thực hiện trong phần rà soát này được ưu tiên nếu khác bản cũ. Theo quyết định mới: **không có nháp hay bước công bố; tạo đợt hợp lệ là lưu cấu hình ngay và tự mở theo giờ đã chọn**.
 
 ## A. Đối chiếu code và màn hình hiện tại

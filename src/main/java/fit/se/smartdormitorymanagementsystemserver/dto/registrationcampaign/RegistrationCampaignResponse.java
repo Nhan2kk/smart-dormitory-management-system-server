@@ -30,6 +30,7 @@ public record RegistrationCampaignResponse(
         String description,
         String status,
         long registeredCount,
+        boolean hasRegistrations,
         String createdBy,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,

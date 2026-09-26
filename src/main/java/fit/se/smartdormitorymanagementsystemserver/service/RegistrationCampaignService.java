@@ -404,6 +404,7 @@ public class RegistrationCampaignService {
                 campaign.getSelectedBuildings().stream().map(Building::getId).toList(), audiences,
                 campaign.getDescription(), status(campaign, OffsetDateTime.now(ZoneOffset.UTC)),
                 registrationRepository.countByCampaignIdAndStatusIn(campaign.getId(), OCCUPYING_STATUSES),
+                registrationRepository.existsByCampaignId(campaign.getId()),
                 campaign.getCreatedBy(), campaign.getCreatedAt(), campaign.getUpdatedAt(),
                 campaign.getClosedEarlyAt(), campaign.getCancelledAt(), campaign.getVersion());
     }

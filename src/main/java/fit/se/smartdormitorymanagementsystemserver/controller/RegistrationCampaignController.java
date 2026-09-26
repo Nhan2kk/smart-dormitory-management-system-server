@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/management/registration-campaigns")
-@PreAuthorize("hasRole('ADMIN') or hasAuthority('dot_dang_ky.quan_ly')")
+@PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('dot_dang_ky.quan_ly'))")
 public class RegistrationCampaignController {
     private final RegistrationCampaignService service;
 
