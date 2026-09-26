@@ -1,0 +1,364 @@
+package fit.se.smartdormitorymanagementsystemserver.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentIngestRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.iot.ResolveIncidentRequest;
+import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentSeverity;
+import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.IotIncident;
+import fit.se.smartdormitorymanagementsystemserver.models.IotDevice;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import fit.se.smartdormitorymanagementsystemserver.models.User;
+import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.IotIncidentRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class IotIncidentService {
+
+    private final IotIncidentRepository iotIncidentRepository;
+    private final IotDeviceRepository iotDeviceRepository;
+    private final RoomRepository roomRepository;
+    private final ResidencyRecordRepository residencyRecordRepository;
+    private final UserRepository userRepository;
+    private final NotifyService notifyService;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+
+    @Transactional
+    public IotIncidentResponse ingestIncident(IotIncidentIngestRequest request) {
+        log.info("Processing IoT incident ingest event: eventId={}, deviceId={}, roomCode={}",
+                request.getEventId(), request.getDeviceId(), request.getRoomCode());
+
+        // Validate device exists and room assignment
+        Optional<IotDevice> deviceOpt = iotDeviceRepository.findByDeviceId(request.getDeviceId());
+        if (deviceOpt.isPresent()) {
+            IotDevice dev = deviceOpt.get();
+            if (dev.getRoomCode() != null && !dev.getRoomCode().equalsIgnoreCase(request.getRoomCode())) {
+                log.warn("Device-room mismatch detected: deviceId={} is assigned to room {}, but reported for room {}. Overriding roomCode.",
+                        request.getDeviceId(), dev.getRoomCode(), request.getRoomCode());
+                request.setRoomCode(dev.getRoomCode());
+            }
+            request.setDataSource("ESP32_IOT_01".equalsIgnoreCase(request.getDeviceId())
+                    && "A101".equalsIgnoreCase(request.getRoomCode()) ? "REAL" : "SIMULATED");
+        } else if (!"SIMULATED".equalsIgnoreCase(request.getDataSource())) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Thiết bị IoT chưa đăng ký: " + request.getDeviceId());
+        }
+
+        // Retries of the same event and reading must not inflate occurrenceCount.
+        Optional<IotIncident> existing = iotIncidentRepository.findByEventId(request.getEventId());
+        if (existing.isPresent()) {
+            IotIncident incident = existing.get();
+            log.info("Event {} already exists. Merging only new evidence.", request.getEventId());
+            if (request.getRiskScore() != null && (incident.getRiskScore() == null || request.getRiskScore() > incident.getRiskScore())) {
+                incident.setRiskScore(request.getRiskScore());
+            }
+            if (request.getSeverity() != null && "DANGER".equalsIgnoreCase(request.getSeverity().name())) {
+                incident.setSeverity(request.getSeverity());
+            }
+
+            boolean hasNewReading = false;
+            // Merge readingIds
+            if (request.getReadingIds() != null && !request.getReadingIds().isEmpty()) {
+                try {
+                    List<String> currentIds = incident.getReadingIdsJson() != null
+                            ? objectMapper.readValue(incident.getReadingIdsJson(), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {})
+                            : new ArrayList<>();
+                    for (String rId : request.getReadingIds()) {
+                        if (!currentIds.contains(rId)) {
+                            currentIds.add(rId);
+                            hasNewReading = true;
+                        }
+                    }
+                    incident.setReadingIdsJson(objectMapper.writeValueAsString(currentIds));
+                } catch (Exception e) {
+                    log.error("Failed to merge readingIds for existing incident", e);
+                }
+            }
+
+            if (hasNewReading) {
+                incident.setOccurrenceCount(incident.getOccurrenceCount() + 1);
+                OffsetDateTime detectedAt = request.getDetectedAt() != null
+                        ? request.getDetectedAt() : OffsetDateTime.now(ZoneOffset.UTC);
+                if (incident.getLastDetectedAt() == null || detectedAt.isAfter(incident.getLastDetectedAt())) {
+                    incident.setLastDetectedAt(detectedAt);
+                }
+            }
+
+            // Merge reasons
+            if (request.getReasons() != null && !request.getReasons().isEmpty()) {
+                try {
+                    List<String> currentReasons = incident.getReasonsJson() != null
+                            ? objectMapper.readValue(incident.getReasonsJson(), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {})
+                            : new ArrayList<>();
+                    for (String r : request.getReasons()) {
+                        if (!currentReasons.contains(r)) {
+                            currentReasons.add(r);
+                        }
+                    }
+                    incident.setReasonsJson(objectMapper.writeValueAsString(currentReasons));
+                } catch (Exception e) {
+                    log.error("Failed to merge reasons for existing incident", e);
+                }
+            }
+
+            incident = iotIncidentRepository.save(incident);
+            if ("FAILED".equalsIgnoreCase(incident.getNotificationStatus())) {
+                dispatchAlertNotifications(incident, request.getReasons());
+                incident.setNotificationStatus("SENT");
+                incident = iotIncidentRepository.save(incident);
+            }
+            IotIncidentResponse response = IotIncidentResponse.from(incident);
+            try {
+                messagingTemplate.convertAndSend("/topic/iot/incidents", response);
+            } catch (Exception e) {
+                log.error("Failed to broadcast updated incident to WebSocket", e);
+            }
+            return response;
+        }
+
+        // Resolve room and roomId
+        String roomCode = request.getRoomCode();
+        String roomId = null;
+        Optional<Room> roomOpt = roomRepository.findByCodeIgnoreCase(roomCode);
+        if (roomOpt.isPresent()) {
+            roomId = roomOpt.get().getId();
+            roomCode = roomOpt.get().getCode();
+        }
+
+        // Serialize readingIds and reasons to JSON
+        String readingIdsJson = null;
+        String reasonsJson = null;
+        try {
+            if (request.getReadingIds() != null) {
+                readingIdsJson = objectMapper.writeValueAsString(request.getReadingIds());
+            }
+            if (request.getReasons() != null) {
+                reasonsJson = objectMapper.writeValueAsString(request.getReasons());
+            }
+        } catch (JsonProcessingException e) {
+            log.error("Failed to serialize incident details to JSON", e);
+        }
+
+        OffsetDateTime detectedAt = request.getDetectedAt() != null
+                ? request.getDetectedAt()
+                : OffsetDateTime.now(ZoneOffset.UTC);
+
+        IotIncident incident = IotIncident.builder()
+                .eventId(request.getEventId())
+                .deviceId(request.getDeviceId())
+                .roomCode(roomCode)
+                .roomId(roomId)
+                .dataSource(request.getDataSource() != null ? request.getDataSource() : "REAL")
+                .type(request.getType())
+                .severity(request.getSeverity())
+                .riskScore(request.getRiskScore())
+                .ruleRisk(request.getRuleRisk())
+                .mlElectricRisk(request.getMlElectricRisk())
+                .mlWaterRisk(request.getMlWaterRisk())
+                .status(IotIncidentStatus.OPEN)
+                .firstDetectedAt(detectedAt)
+                .lastDetectedAt(detectedAt)
+                .occurrenceCount(1)
+                .readingIdsJson(readingIdsJson)
+                .reasonsJson(reasonsJson)
+                .modelVersion(request.getModelVersion())
+                .notificationStatus("PENDING")
+                .build();
+
+        incident = iotIncidentRepository.save(incident);
+
+        // Distribute alerts to Managers (ADMIN, EMPLOYEE) and active Room Students (if REAL)
+        try {
+            dispatchAlertNotifications(incident, request.getReasons());
+            incident.setNotificationStatus("SENT");
+            incident = iotIncidentRepository.save(incident);
+        } catch (Exception e) {
+            log.error("Failed to dispatch alert notifications for incident {}", incident.getId(), e);
+            incident.setNotificationStatus("FAILED");
+            iotIncidentRepository.save(incident);
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Chưa thể phát thông báo sự cố; IoT outbox sẽ thử lại");
+        }
+
+        IotIncidentResponse response = IotIncidentResponse.from(incident);
+
+        // Broadcast realtime incident update via STOMP WebSocket
+        try {
+            messagingTemplate.convertAndSend("/topic/iot/incidents", response);
+        } catch (Exception e) {
+            log.error("Failed to broadcast incident to WebSocket /topic/iot/incidents", e);
+        }
+
+        return response;
+    }
+
+    @Transactional
+    public void autoResolveByRoom(String roomCode, String incidentType, String reason) {
+        List<IotIncident> openIncidents = iotIncidentRepository.findByRoomCodeAndStatusIn(
+                roomCode, List.of(IotIncidentStatus.OPEN, IotIncidentStatus.ACKNOWLEDGED));
+        for (IotIncident incident : openIncidents) {
+            boolean manualResolutionRequired = incident.getType().name().equals("LEAK_SUSPECTED")
+                    || incident.getType().name().equals("SENSOR_ERROR")
+                    || incident.getType().name().equals("DEVICE_OFFLINE");
+            boolean matchingType = incidentType == null || incidentType.isBlank()
+                    || incident.getType().name().equalsIgnoreCase(incidentType);
+            if (!manualResolutionRequired && matchingType) {
+                incident.setStatus(IotIncidentStatus.RESOLVED);
+                incident.setResolutionNote("Tự động giải quyết (Auto-resolved): " + reason);
+                incident.setResolvedAt(OffsetDateTime.now(ZoneOffset.UTC));
+                iotIncidentRepository.save(incident);
+                log.info("Auto-resolved incident {} for room {}", incident.getId(), roomCode);
+                try {
+                    messagingTemplate.convertAndSend("/topic/iot/incidents", IotIncidentResponse.from(incident));
+                } catch (Exception e) {
+                    log.error("Failed to broadcast auto-resolved incident", e);
+                }
+            }
+        }
+    }
+
+    private void dispatchAlertNotifications(IotIncident incident, List<String> reasons) {
+        Map<String, User> recipientMap = new LinkedHashMap<>();
+
+        // 1. All active managers (ADMIN, EMPLOYEE)
+        List<User> managers = userRepository.findByRoleInAndActiveTrue(List.of(UserRole.ADMIN, UserRole.EMPLOYEE));
+        for (User manager : managers) {
+            recipientMap.put(manager.getId(), manager);
+        }
+
+        // 2. Active students residing in the incident room ONLY IF REAL DATA
+        if (!"SIMULATED".equalsIgnoreCase(incident.getDataSource())) {
+            List<String> studentIds = residencyRecordRepository.findActiveStudentIdsByRoomCode(incident.getRoomCode());
+            if (!studentIds.isEmpty()) {
+                List<User> students = userRepository.findByIdInAndActiveTrue(studentIds);
+                for (User student : students) {
+                    recipientMap.put(student.getId(), student);
+                }
+            }
+        } else {
+            log.info("Incident {} is from SIMULATED data: suppressed student notification.", incident.getId());
+        }
+
+        List<User> recipients = new ArrayList<>(recipientMap.values());
+        if (recipients.isEmpty()) {
+            log.warn("No active recipients found for incident {}", incident.getId());
+            return;
+        }
+
+        String title = String.format("[CẢNH BÁO IOT] Phát hiện %s tại phòng %s",
+                incident.getType().name(), incident.getRoomCode());
+
+        StringBuilder contentBuilder = new StringBuilder();
+        contentBuilder.append(String.format("Mức độ: %s (Điểm rủi ro: %.2f)\n",
+                incident.getSeverity().name(), incident.getRiskScore()));
+        if (reasons != null && !reasons.isEmpty()) {
+            contentBuilder.append("Nguyên nhân nhận diện:\n");
+            for (String reason : reasons) {
+                contentBuilder.append("• ").append(reason).append("\n");
+            }
+        }
+
+        NotificationPriority priority = incident.getSeverity() == IotIncidentSeverity.DANGER
+                ? NotificationPriority.URGENT
+                : NotificationPriority.IMPORTANT;
+
+        NotifyKind kind = incident.getSeverity() == IotIncidentSeverity.DANGER
+                ? NotifyKind.DANGER
+                : NotifyKind.WARNING;
+
+        String targetPath = "/management/iot-incidents/" + incident.getId();
+
+        notifyService.createSystemNotify(
+                incident.getEventId(),
+                title,
+                contentBuilder.toString().trim(),
+                kind,
+                priority,
+                targetPath,
+                true,
+                recipients
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<IotIncidentResponse> searchIncidents(
+            String roomCode, IotIncidentStatus status, IotIncidentSeverity severity, Pageable pageable) {
+        Page<IotIncident> page = iotIncidentRepository.searchIncidents(roomCode, status, severity, pageable);
+        return PageResponse.from(page.map(IotIncidentResponse::from));
+    }
+
+    @Transactional(readOnly = true)
+    public IotIncidentResponse getIncidentById(String id) {
+        IotIncident incident = iotIncidentRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sự cố IoT với ID: " + id));
+        return IotIncidentResponse.from(incident);
+    }
+
+    @Transactional
+    public IotIncidentResponse acknowledgeIncident(String id, User currentUser) {
+        IotIncident incident = iotIncidentRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sự cố IoT với ID: " + id));
+
+        if (incident.getStatus() != IotIncidentStatus.OPEN) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Chỉ có thể tiếp nhận sự cố đang ở trạng thái OPEN. Trạng thái hiện tại: " + incident.getStatus());
+        }
+
+        incident.setStatus(IotIncidentStatus.ACKNOWLEDGED);
+        incident.setAcknowledgedBy(currentUser.getId());
+        incident.setAcknowledgedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        incident = iotIncidentRepository.save(incident);
+
+        IotIncidentResponse response = IotIncidentResponse.from(incident);
+        messagingTemplate.convertAndSend("/topic/iot/incidents", response);
+        return response;
+    }
+
+    @Transactional
+    public IotIncidentResponse resolveIncident(String id, ResolveIncidentRequest request, User currentUser) {
+        IotIncident incident = iotIncidentRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sự cố IoT với ID: " + id));
+
+        if (incident.getStatus() == IotIncidentStatus.RESOLVED) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Sự cố này đã được xử lý xong trước đó");
+        }
+
+        incident.setStatus(IotIncidentStatus.RESOLVED);
+        incident.setResolvedBy(currentUser.getId());
+        incident.setResolvedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        incident.setResolutionNote(request.getResolutionNote());
+        incident = iotIncidentRepository.save(incident);
+
+        IotIncidentResponse response = IotIncidentResponse.from(incident);
+        messagingTemplate.convertAndSend("/topic/iot/incidents", response);
+        return response;
+    }
+}

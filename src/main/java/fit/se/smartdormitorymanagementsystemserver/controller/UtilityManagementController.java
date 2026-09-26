@@ -61,7 +61,7 @@ public class UtilityManagementController {
             @RequestParam(required = false) Integer year) {
         String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/summary";
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, null, null);
-        return forwardPostRequest(targetUrl, payload, createFallbackSummary(building));
+        return forwardPostRequest(targetUrl, payload);
     }
 
     @PostMapping("/analytics")
@@ -72,7 +72,7 @@ public class UtilityManagementController {
             @RequestParam(required = false) Integer year) {
         String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/analytics";
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, null, null);
-        return forwardPostRequest(targetUrl, payload, createFallbackAnalytics());
+        return forwardPostRequest(targetUrl, payload);
     }
 
     @PostMapping({"/rooms", "/rooms/list"})
@@ -85,17 +85,20 @@ public class UtilityManagementController {
             @RequestParam(required = false) String keyword) {
         String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/rooms";
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, status, keyword);
-        return forwardPostRequest(targetUrl, payload, createFallbackRooms(building, keyword, status));
+        return forwardPostRequest(targetUrl, payload);
     }
 
     @PostMapping({"/rooms/{roomCode}/details", "/rooms/details"})
     public ResponseEntity<String> getRoomDetails(
             @PathVariable(required = false) String roomCode,
             @RequestBody(required = false) Map<String, Object> body) {
-        String targetRoom = roomCode != null ? roomCode : (body != null && body.get("roomCode") != null ? String.valueOf(body.get("roomCode")) : "ROOM_01");
+        String targetRoom = roomCode != null ? roomCode : (body != null && body.get("roomCode") != null ? String.valueOf(body.get("roomCode")) : null);
+        if (targetRoom == null || targetRoom.isBlank()) {
+            return ResponseEntity.badRequest().body("{\"message\":\"roomCode is required\"}");
+        }
         String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/rooms/details";
         Map<String, Object> payload = Map.of("roomCode", targetRoom);
-        return forwardPostRequest(targetUrl, payload, createFallbackRoomDetail(targetRoom));
+        return forwardPostRequest(targetUrl, payload);
     }
 
     @PostMapping("/bills/generate")
@@ -105,13 +108,9 @@ public class UtilityManagementController {
         String month = payload != null ? String.valueOf(payload.getOrDefault("month", "9")) : "9";
         String building = payload != null ? String.valueOf(payload.getOrDefault("building", "all")) : "all";
 
-        return ResponseEntity.ok(Map.of(
-                "status", "SUCCESS",
-                "message", "Đã chốt sổ và lập danh sách thu tiền điện nước tháng " + month + " thành công.",
-                "month", month,
-                "building", building,
-                "generatedCount", 48,
-                "totalAmount", 18500000.0
+        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).body(Map.of(
+                "status", "UNAVAILABLE",
+                "message", "Chức năng lập hóa đơn điện nước chưa được kết nối với dữ liệu thực."
         ));
     }
 
@@ -120,7 +119,7 @@ public class UtilityManagementController {
     public ResponseEntity<String> seedSimulatedTelemetry(
             @RequestBody(required = false) Map<String, Object> body) {
         String targetUrl = iotBaseUrl + "/api/sdms/v1/iot/telemetry/simulate/seed";
-        return forwardPostRequest(targetUrl, body != null ? body : Map.of(), "{\"status\":\"SUCCESS\",\"message\":\"Đã nạp dữ liệu mô phỏng thành công.\"}");
+        return forwardPostRequest(targetUrl, body != null ? body : Map.of());
     }
 
     private Map<String, Object> buildFilterPayload(
@@ -137,7 +136,7 @@ public class UtilityManagementController {
         return payload;
     }
 
-    private ResponseEntity<String> forwardPostRequest(String url, Map<String, Object> payload, String fallbackJson) {
+    private ResponseEntity<String> forwardPostRequest(String url, Map<String, Object> payload) {
         try {
             String jsonBody = objectMapper.writeValueAsString(payload != null ? payload : Map.of());
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
@@ -154,166 +153,14 @@ public class UtilityManagementController {
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(response.body());
             }
+            LOGGER.warn("IoT Service returned HTTP {} at {}", response.statusCode(), url);
         } catch (Exception ex) {
-            LOGGER.warn("IoT Service query failed at {}: {}. Sử dụng dữ liệu fallback.", url, ex.getMessage());
+            LOGGER.warn("IoT Service query failed at {}: {}", url, ex.getMessage());
         }
 
-        return ResponseEntity.ok()
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(fallbackJson);
+                .body("{\"message\":\"IoT telemetry service unavailable\"}");
     }
 
-    private String createFallbackSummary(String building) {
-        return """
-                {
-                  "totalElectricityKwh": 1420.5,
-                  "totalWaterM3": 86.4,
-                  "totalCost": 5557500,
-                  "occupiedRooms": 42,
-                  "totalRooms": 48,
-                  "anomalyRoomsCount": 1,
-                  "activeDevicesCount": 42
-                }
-                """;
-    }
-
-    private String createFallbackAnalytics() {
-        return """
-                {
-                  "trends": [
-                    {"month": 1, "electricityKwh": 1120.0, "waterM3": 42.5},
-                    {"month": 2, "electricityKwh": 1210.0, "waterM3": 48.0},
-                    {"month": 3, "electricityKwh": 1290.0, "waterM3": 54.2},
-                    {"month": 4, "electricityKwh": 1340.0, "waterM3": 61.0},
-                    {"month": 5, "electricityKwh": 1410.0, "waterM3": 69.5},
-                    {"month": 6, "electricityKwh": 1480.0, "waterM3": 78.0},
-                    {"month": 7, "electricityKwh": 1520.0, "waterM3": 82.5},
-                    {"month": 8, "electricityKwh": 1450.0, "waterM3": 85.0},
-                    {"month": 9, "electricityKwh": 1420.5, "waterM3": 86.4}
-                  ],
-                  "byBuilding": [
-                    {"building": "A", "electricityKwh": 480.2, "waterM3": 28.5, "percentage": 33.8},
-                    {"building": "B", "electricityKwh": 390.1, "waterM3": 24.1, "percentage": 27.5},
-                    {"building": "C", "electricityKwh": 310.2, "waterM3": 19.8, "percentage": 21.8},
-                    {"building": "D", "electricityKwh": 240.0, "waterM3": 14.0, "percentage": 16.9}
-                  ],
-                  "topRooms": [
-                    {"roomCode": "ROOM_01", "buildingCode": "A", "electricityKwh": 185.4, "waterM3": 8.2},
-                    {"roomCode": "A205", "buildingCode": "A", "electricityKwh": 162.0, "waterM3": 7.5},
-                    {"roomCode": "B102", "buildingCode": "B", "electricityKwh": 148.5, "waterM3": 6.9},
-                    {"roomCode": "C304", "buildingCode": "C", "electricityKwh": 135.2, "waterM3": 5.8},
-                    {"roomCode": "D201", "buildingCode": "D", "electricityKwh": 120.0, "waterM3": 5.1}
-                  ]
-                }
-                """;
-    }
-
-    private String createFallbackRooms(String building, String keyword, String status) {
-        return """
-                [
-                  {
-                    "id": "util-A101",
-                    "roomCode": "A101",
-                    "buildingCode": "A",
-                    "floor": 1,
-                    "occupantsCount": 4,
-                    "startElectricityKwh": 120.5,
-                    "endElectricityKwh": 305.9,
-                    "electricityKwh": 185.4,
-                    "startWaterM3": 12.3,
-                    "endWaterM3": 20.5,
-                    "waterM3": 8.2,
-                    "electricityCost": 556200,
-                    "waterCost": 123000,
-                    "totalCost": 679200,
-                    "status": "normal",
-                    "hasAnomaly": false,
-                    "anomalyDescription": null,
-                    "lastReportedAt": "2026-09-24T12:00:00Z"
-                  },
-                  {
-                    "id": "util-A205",
-                    "roomCode": "A205",
-                    "buildingCode": "A",
-                    "floor": 2,
-                    "occupantsCount": 4,
-                    "startElectricityKwh": 85.0,
-                    "endElectricityKwh": 247.0,
-                    "electricityKwh": 162.0,
-                    "startWaterM3": 8.5,
-                    "endWaterM3": 16.0,
-                    "waterM3": 7.5,
-                    "electricityCost": 486000,
-                    "waterCost": 112500,
-                    "totalCost": 598500,
-                    "status": "anomaly",
-                    "hasAnomaly": true,
-                    "anomalyDescription": "NGUY CƠ RÒ RỈ NƯỚC: Nước chảy liên tục vào 2h sáng!",
-                    "lastReportedAt": "2026-09-23T15:00:00Z"
-                  },
-                  {
-                    "id": "util-B102",
-                    "roomCode": "B102",
-                    "buildingCode": "B",
-                    "floor": 1,
-                    "occupantsCount": 3,
-                    "startElectricityKwh": 105.0,
-                    "endElectricityKwh": 253.5,
-                    "electricityKwh": 148.5,
-                    "startWaterM3": 9.2,
-                    "endWaterM3": 16.1,
-                    "waterM3": 6.9,
-                    "electricityCost": 445500,
-                    "waterCost": 103500,
-                    "totalCost": 549000,
-                    "status": "normal",
-                    "hasAnomaly": false,
-                    "anomalyDescription": null,
-                    "lastReportedAt": "2026-09-23T14:45:00Z"
-                  },
-                  {
-                    "id": "util-C304",
-                    "roomCode": "C304",
-                    "buildingCode": "C",
-                    "floor": 3,
-                    "occupantsCount": 4,
-                    "startElectricityKwh": 90.0,
-                    "endElectricityKwh": 225.2,
-                    "electricityKwh": 135.2,
-                    "startWaterM3": 7.1,
-                    "endWaterM3": 12.9,
-                    "waterM3": 5.8,
-                    "electricityCost": 405600,
-                    "waterCost": 87000,
-                    "totalCost": 492600,
-                    "status": "normal",
-                    "hasAnomaly": false,
-                    "anomalyDescription": null,
-                    "lastReportedAt": "2026-09-23T14:30:00Z"
-                  }
-                ]
-                """;
-    }
-
-    private String createFallbackRoomDetail(String roomCode) {
-        return """
-                {
-                  "roomCode": "%s",
-                  "buildingCode": "A",
-                  "floor": 1,
-                  "occupantsCount": 4,
-                  "lastReportedAt": "2026-09-23T15:30:00Z",
-                  "currentVoltageV": 223.5,
-                  "currentCurrentA": 3.8,
-                  "currentPowerW": 845.0,
-                  "currentEnergyKwh": 305.9,
-                  "currentFlowRateLpm": 0.0,
-                  "currentTotalLiters": 20500.0,
-                  "hasAnomaly": false,
-                  "anomalyDescriptions": [],
-                  "electricityHourly": [],
-                  "waterHourly": []
-                }
-                """.formatted(roomCode.toUpperCase());
-    }
 }

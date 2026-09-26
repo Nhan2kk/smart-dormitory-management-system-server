@@ -44,7 +44,8 @@ public class SecurityConfig {
                                         "/auth/refresh",
                                         "/auth/password-reset/request",
                                         "/auth/password-reset/confirm",
-                                        "/iot/**")
+                                        "/iot/**",
+                                        "/internal/iot/**")
                                 .permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/ws", "/ws/**").permitAll()

@@ -18,4 +18,7 @@ public interface RoomRepository
     boolean existsByCodeIgnoreCase(String code);
 
     boolean existsByCodeIgnoreCaseAndIdNot(String code, String id);
+
+    java.util.Optional<Room> findByCodeIgnoreCase(String code);
 }
+

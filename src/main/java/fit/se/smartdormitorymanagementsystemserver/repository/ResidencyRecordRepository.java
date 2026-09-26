@@ -10,4 +10,15 @@ public interface ResidencyRecordRepository
     Optional<ResidencyRecord> findFirstByStudentIdOrderByEffectiveDateDesc(String studentId);
 
     Optional<ResidencyRecord> findTopByCodeStartingWithOrderByCodeDesc(String prefix);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT DISTINCT r.studentId FROM ResidencyRecord r
+        WHERE LOWER(r.room.code) = LOWER(:roomCode)
+        AND r.recordType != fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType.CHECKOUT
+        AND r.effectiveDate = (
+            SELECT MAX(r2.effectiveDate) FROM ResidencyRecord r2 WHERE r2.studentId = r.studentId
+        )
+    """)
+    java.util.List<String> findActiveStudentIdsByRoomCode(@org.springframework.data.repository.query.Param("roomCode") String roomCode);
 }
+
