@@ -14,4 +14,8 @@ public interface RegistrationRepository
     List<Registration> findByStudentIdAndStatusIn(String studentId, List<RegistrationStatus> statuses);
 
     boolean existsByBedIdAndStatusIn(String bedId, List<RegistrationStatus> statuses);
+
+    boolean existsByCampaignId(String campaignId);
+
+    long countByCampaignIdAndStatusIn(String campaignId, List<RegistrationStatus> statuses);
 }

@@ -1,7 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignPaymentMode;
-import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignPublicationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignSemester;
 import jakarta.persistence.Column;
@@ -98,13 +97,6 @@ public class RegistrationCampaign {
     @OneToMany(mappedBy = "campaign", fetch = FetchType.LAZY)
     @OrderBy("registrationStart ASC")
     private List<RegistrationCampaignAudience> audiences = new ArrayList<>();
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "publication_status", nullable = false, length = 20)
-    private RegistrationCampaignPublicationStatus publicationStatus = RegistrationCampaignPublicationStatus.DRAFT;
-
-    @Column(name = "published_at")
-    private OffsetDateTime publishedAt;
 
     @Column(name = "closed_early_at")
     private OffsetDateTime closedEarlyAt;
