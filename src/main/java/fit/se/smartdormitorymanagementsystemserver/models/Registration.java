@@ -34,6 +34,11 @@ public class Registration {
     @Column(name = "student_id", nullable = false, length = 36)
     private String studentId;
 
+    /** Nullable for registrations created before campaigns are enabled. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "campaign_id")
+    private RegistrationCampaign campaign;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "building_id", nullable = false)
     private Building building;
