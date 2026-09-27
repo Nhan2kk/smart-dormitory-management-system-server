@@ -1,8 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
-import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignPaymentMode;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
-import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignSemester;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,7 +16,6 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -42,43 +39,14 @@ public class RegistrationCampaign {
     @Column(nullable = false, length = 255)
     private String name;
 
-    @Column(name = "academic_year", length = 20)
-    private String academicYear;
-
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20)
-    private RegistrationCampaignSemester semester;
-
     @Column(name = "registration_start")
     private OffsetDateTime registrationStart;
 
     @Column(name = "registration_end")
     private OffsetDateTime registrationEnd;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "payment_mode", length = 30)
-    private RegistrationCampaignPaymentMode paymentMode;
-
-    @Column(name = "payment_window_minutes")
-    private Integer paymentWindowMinutes;
-
-    @Column(name = "payment_deadline")
-    private OffsetDateTime paymentDeadline;
-
-    @Column(name = "check_in_start")
-    private OffsetDateTime checkInStart;
-
-    @Column(name = "check_in_end")
-    private OffsetDateTime checkInEnd;
-
     @Column(name = "check_in_instructions", columnDefinition = "TEXT")
     private String checkInInstructions;
-
-    @Column(name = "stay_start")
-    private LocalDate stayStart;
-
-    @Column(name = "stay_end")
-    private LocalDate stayEnd;
 
     @Column(name = "total_quota")
     private Integer totalQuota;

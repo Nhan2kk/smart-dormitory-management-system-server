@@ -6,4 +6,6 @@ public record RegistrationCampaignAudienceRequest(
         String audienceCode,
         OffsetDateTime registrationStart,
         OffsetDateTime registrationEnd,
+        OffsetDateTime checkInStart,
+        OffsetDateTime checkInEnd,
         Integer quota) {}

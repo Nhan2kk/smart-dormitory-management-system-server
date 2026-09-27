@@ -37,6 +37,12 @@ public class RegistrationCampaignAudience {
     @Column(name = "registration_end")
     private OffsetDateTime registrationEnd;
 
+    @Column(name = "check_in_start")
+    private OffsetDateTime checkInStart;
+
+    @Column(name = "check_in_end")
+    private OffsetDateTime checkInEnd;
+
     @Column
     private Integer quota;
 

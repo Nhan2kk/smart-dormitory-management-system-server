@@ -2,6 +2,8 @@ package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import jakarta.persistence.LockModeType;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -18,4 +20,20 @@ public interface RegistrationCampaignRepository
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select campaign from RegistrationCampaign campaign where campaign.id = :id")
     Optional<RegistrationCampaign> findByIdForUpdate(@Param("id") String id);
+
+    @Query("""
+            select campaign from RegistrationCampaign campaign
+            where campaign.cancelledAt is null and campaign.closedEarlyAt is null
+              and campaign.registrationStart <= :now and campaign.registrationEnd > :now
+            order by campaign.registrationEnd asc
+            """)
+    List<RegistrationCampaign> findOpen(@Param("now") OffsetDateTime now);
+
+    @Query("""
+            select campaign from RegistrationCampaign campaign
+            where campaign.cancelledAt is null and campaign.closedEarlyAt is null
+              and campaign.registrationStart > :now
+            order by campaign.registrationStart asc
+            """)
+    List<RegistrationCampaign> findUpcoming(@Param("now") OffsetDateTime now);
 }

@@ -1,0 +1,17 @@
+package fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign;
+
+import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+public record StudentRegistrationCampaignResponse(
+        String id,
+        String code,
+        String name,
+        OffsetDateTime registrationStart,
+        OffsetDateTime registrationEnd,
+        String checkInInstructions,
+        RegistrationCampaignScopeType scopeType,
+        List<String> selectedBuildingIds,
+        List<StudentRegistrationCampaignAudienceResponse> audiences,
+        String description) {}

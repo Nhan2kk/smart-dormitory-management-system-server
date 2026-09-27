@@ -1,5 +1,7 @@
 # Rà soát kế hoạch cấu hình đợt đăng ký KTX
 
+> **Cập nhật mới nhất (ưu tiên hơn mọi nội dung bên dưới):** đợt đăng ký **không còn** năm học, học kỳ, kỳ lưu trú (`stayStart/stayEnd`), chế độ và hạn thanh toán (`paymentMode`, `paymentWindowMinutes`, `paymentDeadline`). Thời gian nhận phòng (`checkInStart`, `checkInEnd`) chuyển từ cấp đợt xuống **từng đối tượng đăng ký** (`audiences`). Sinh viên gọi `POST /student/registration-campaigns/current` để biết đợt đang mở hoặc đợt sắp diễn ra gần nhất; nếu chưa tới giờ thì trang Đăng ký KTX hiện "Chưa tới đợt đăng ký, đợt đăng ký gần nhất bắt đầu từ ngày ... đến ngày ...". Chi tiết API xem `FE_REGISTRATION_CAMPAIGN_INTEGRATION.md`. Các phần nói về hạn thanh toán của đợt trong tài liệu này chỉ còn giá trị tham khảo cho luồng SePay.
+
 ## Tiến độ triển khai theo commit
 
 - **Đã commit:** nền dữ liệu Hibernate cho đợt đăng ký và API quản lý dùng POST. Tạo đợt hợp lệ có hiệu lực ngay, trạng thái `UPCOMING`/`OPEN`/`CLOSED` tính theo giờ máy chủ; không có nháp hay công bố.
