@@ -7,6 +7,8 @@ import java.time.OffsetDateTime;
 public record RegistrationResponse(
         String id,
         String studentId,
+        String campaignId,
+        String campaignCode,
         String buildingId,
         String buildingName,
         String floorId,
@@ -29,6 +31,8 @@ public record RegistrationResponse(
         return new RegistrationResponse(
                 registration.getId(),
                 registration.getStudentId(),
+                registration.getCampaign() != null ? registration.getCampaign().getId() : null,
+                registration.getCampaign() != null ? registration.getCampaign().getCode() : null,
                 registration.getBuilding().getId(),
                 registration.getBuilding().getName(),
                 registration.getFloor().getId(),

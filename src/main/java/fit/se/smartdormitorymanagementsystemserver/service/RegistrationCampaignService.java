@@ -27,7 +27,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -266,45 +265,38 @@ public class RegistrationCampaignService {
         return buildings;
     }
 
+    /**
+     * BE hiện chỉ xác định sinh viên thuộc nhóm đối tượng "ALL" (chưa suy ra nhóm từ hồ sơ học
+     * tập), nên mỗi đợt chỉ được cấu hình đúng một nhóm với mã "ALL" dùng chung chỉ tiêu của cả
+     * đợt. Ràng buộc này gỡ bỏ khi luồng suy ra nhóm từ dữ liệu học tập được chốt và triển khai.
+     */
     private List<RegistrationCampaignAudienceRequest> validateAudiences(RegistrationCampaignSaveRequest request) {
-        if (request.audiences() == null || request.audiences().isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Cần ít nhất một nhóm đối tượng đăng ký");
+        if (request.audiences() == null || request.audiences().size() != 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Hiện chỉ hỗ trợ đúng một nhóm đối tượng \"Tất cả\" (ALL) cho mỗi đợt");
         }
-        Set<String> codes = new HashSet<>();
-        List<RegistrationCampaignAudienceRequest> normalized = new ArrayList<>();
-        long quotaSum = 0;
-        for (RegistrationCampaignAudienceRequest audience : request.audiences()) {
-            if (audience == null || audience.audienceCode() == null || audience.audienceCode().isBlank()
-                    || audience.audienceCode().trim().length() > 30
-                    || audience.registrationStart() == null || audience.registrationEnd() == null
-                    || audience.registrationStart().isBefore(request.registrationStart())
-                    || audience.registrationEnd().isAfter(request.registrationEnd())
-                    || !audience.registrationStart().isBefore(audience.registrationEnd())
-                    || audience.quota() == null || audience.quota() < 1) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Cấu hình nhóm đối tượng không hợp lệ");
-            }
-            if (audience.checkInStart() == null || audience.checkInEnd() == null
-                    || !audience.checkInStart().isBefore(audience.checkInEnd())
-                    || !audience.checkInEnd().isAfter(audience.registrationEnd())) {
-                throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Thời gian nhận phòng của nhóm phải hợp lệ và kết thúc sau khi nhóm đóng đăng ký");
-            }
-            String code = audience.audienceCode().trim().toUpperCase(Locale.ROOT);
-            if (!codes.add(code)) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Nhóm đối tượng bị trùng");
-            }
-            quotaSum += audience.quota();
-            normalized.add(new RegistrationCampaignAudienceRequest(
-                    code, audience.registrationStart(), audience.registrationEnd(),
-                    audience.checkInStart(), audience.checkInEnd(), audience.quota()));
+        RegistrationCampaignAudienceRequest audience = request.audiences().get(0);
+        if (audience == null || audience.audienceCode() == null
+                || !"ALL".equalsIgnoreCase(audience.audienceCode().trim())
+                || audience.registrationStart() == null || audience.registrationEnd() == null
+                || audience.registrationStart().isBefore(request.registrationStart())
+                || audience.registrationEnd().isAfter(request.registrationEnd())
+                || !audience.registrationStart().isBefore(audience.registrationEnd())
+                || audience.quota() == null || audience.quota() < 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cấu hình nhóm đối tượng \"Tất cả\" không hợp lệ");
         }
-        if (codes.contains("ALL") && codes.size() > 1) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Nhóm Tất cả không được dùng cùng nhóm khác");
+        if (audience.checkInStart() == null || audience.checkInEnd() == null
+                || !audience.checkInStart().isBefore(audience.checkInEnd())
+                || !audience.checkInEnd().isAfter(audience.registrationEnd())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Thời gian nhận phòng phải hợp lệ và kết thúc sau khi đóng đăng ký");
         }
-        if (quotaSum != request.totalQuota()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Tổng chỉ tiêu nhóm phải bằng chỉ tiêu đợt");
+        if (!audience.quota().equals(request.totalQuota())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ tiêu nhóm \"Tất cả\" phải bằng chỉ tiêu đợt");
         }
-        return normalized;
+        return List.of(new RegistrationCampaignAudienceRequest(
+                "ALL", audience.registrationStart(), audience.registrationEnd(),
+                audience.checkInStart(), audience.checkInEnd(), audience.quota()));
     }
 
     private void apply(

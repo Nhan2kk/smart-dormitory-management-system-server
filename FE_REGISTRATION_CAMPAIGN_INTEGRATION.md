@@ -14,6 +14,8 @@ Base URL: `http://localhost:8080/api/sdms/v1`. Mọi API dưới đây là **POS
 
 Gửi các field đã bỏ lên BE thì bị bỏ qua, nhưng nên xóa khỏi form và type.
 
+**Cập nhật mới:** mỗi đợt giờ chỉ được cấu hình **đúng một** nhóm đối tượng, mã bắt buộc là `"ALL"` (BE tự chuẩn hóa hoa/thường và tự chèn mã `ALL`, nhưng FE nên gửi đúng `"ALL"` và bỏ nút "Thêm nhóm"). Đây là giới hạn tạm thời vì BE chưa xác định được sinh viên thuộc nhóm nào từ hồ sơ học tập; xem mục 6. `POST /student/registrations` (đặt giường) nay **bắt buộc** kèm `campaignId` và bị BE kiểm tra ngược lại đợt — xem mục 6.
+
 ## 2. Types
 
 ```ts
@@ -110,11 +112,10 @@ Search: `page` từ 0, `size` 1..100 (mặc định 20), `status` = `ALL | UPCOM
 - `registrationStart < registrationEnd` và `registrationEnd` còn ở tương lai.
 - `totalQuota >= 1` và không vượt số giường khả dụng trong phạm vi tòa đã chọn.
 - `scopeType = ALL_BUILDINGS` thì không gửi `selectedBuildingIds`; `SELECTED_BUILDINGS` thì danh sách không rỗng, không trùng, tòa phải đang hoạt động.
-- `audiences` có ít nhất 1 phần tử. Với **mỗi** đối tượng:
-  - `registrationStart`/`registrationEnd` nằm trong khoảng đăng ký của đợt, `registrationStart < registrationEnd`;
-  - **MỚI**: `checkInStart < checkInEnd` và `checkInEnd > registrationEnd` của chính đối tượng đó;
-  - `quota >= 1`, `audienceCode` không trùng; mã `ALL` không dùng chung với mã khác.
-- Tổng `quota` các đối tượng phải bằng `totalQuota`.
+- `audiences` phải có **đúng 1 phần tử**, `audienceCode` phải là `"ALL"` (không phân biệt hoa/thường). Gửi nhiều hơn 1 nhóm hoặc mã khác `ALL` bị BE trả `400`.
+  - `registrationStart`/`registrationEnd` của nhóm nằm trong khoảng đăng ký của đợt, `registrationStart < registrationEnd`;
+  - `checkInStart < checkInEnd` và `checkInEnd > registrationEnd` của chính nhóm đó;
+  - `quota` phải bằng đúng `totalQuota` của đợt (vì chỉ có 1 nhóm, quota nhóm = quota đợt).
 
 Không còn ràng buộc hạn thanh toán / kỳ lưu trú.
 
@@ -126,7 +127,7 @@ Không còn ràng buộc hạn thanh toán / kỳ lưu trú.
 
 ### Gợi ý UI form
 
-Form chung: Tên đợt, giờ mở/đóng đăng ký, tổng chỉ tiêu, phạm vi tòa, hướng dẫn nhận phòng, mô tả. Mục **Phân bổ đối tượng đăng ký**: mỗi dòng gồm mã nhóm, mở đăng ký, đóng đăng ký, **bắt đầu nhận phòng**, **kết thúc nhận phòng**, chỉ tiêu; hiển thị tổng chỉ tiêu các dòng so với tổng đợt.
+Form chung: Tên đợt, giờ mở/đóng đăng ký, tổng chỉ tiêu, phạm vi tòa, hướng dẫn nhận phòng, mô tả. Mục **Phân bổ đối tượng đăng ký** hiện chỉ còn **một dòng cố định "Tất cả" (ALL)**, không cho thêm/xóa nhóm: mở đăng ký, đóng đăng ký (nên mặc định = giờ mở/đóng của đợt), **bắt đầu nhận phòng**, **kết thúc nhận phòng**, và chỉ tiêu (nên tự đồng bộ = tổng chỉ tiêu đợt, ẩn ô nhập riêng nếu muốn đơn giản UI).
 
 ## 4. API sinh viên: trang "Đăng ký KTX"
 
@@ -174,8 +175,41 @@ Lưu ý:
 - `message` do BE dựng, ngày theo `dd/MM/yyyy` múi giờ Việt Nam. FE có thể tự dựng từ `campaign.registrationStart/End` nếu muốn đổi câu chữ.
 - Gọi lại API khi mở trang; nếu `UPCOMING`, đếm ngược tới `registrationStart` rồi gọi lại (trạng thái do BE tính theo giờ máy chủ, không dựa vào giờ trình duyệt).
 
-## 5. Chưa thực hiện ở BE
+## 5. Đặt giường theo đợt — `POST /student/registrations`
 
-- `POST /student/registrations` (đặt giường) **chưa** kiểm tra đợt: BE vẫn nhận đăng ký ngoài đợt. Hiện việc chặn khi `state != 'OPEN'` chỉ ở FE.
-- Chưa xác định nhóm của sinh viên và chưa trừ chỉ tiêu theo nhóm.
+**Đã triển khai.** `campaignId` giờ **bắt buộc**. BE tự kiểm tra lại mọi điều kiện, FE không được coi việc ẩn nút ở bước 4 là đủ.
+
+```ts
+type RegistrationRequest = {
+  campaignId: string;   // MỚI, bắt buộc — lấy từ campaign.id ở mục 4
+  buildingId: string;
+  floorId: string;
+  roomId: string;
+  bedId: string;
+  pricingPeriod: string;
+};
+```
+
+FE lấy `campaignId` từ `campaign.id` trả về ở `POST /student/registration-campaigns/current` (mục 4) và gửi kèm khi đặt giường. Chỉ hiện form đặt giường khi `state === 'OPEN'`.
+
+BE kiểm tra theo thứ tự, trả `400`/`409` kèm message tiếng Việt nếu vi phạm:
+
+1. Sinh viên chưa có đăng ký nào đang hoạt động (`PENDING_PAYMENT`/`PAID`/`APPROVED`) — giữ nguyên quy tắc cũ, không liên quan đợt.
+2. Đợt tồn tại, chưa hủy, chưa đóng sớm, và thời điểm hiện tại nằm trong khoảng đăng ký của **nhóm "ALL"** của đợt đó (không chỉ khoảng của đợt) — BE khóa bản ghi đợt trong lúc xử lý để hai request cùng lúc không cùng vượt chỉ tiêu.
+3. Tòa đã chọn nằm trong phạm vi đợt (`scopeType`/`selectedBuildingIds`), nếu không trả `400` "Tòa không thuộc phạm vi đợt đăng ký".
+4. Số đơn đang chiếm chỗ của đợt (`PENDING_PAYMENT`/`PAID`/`APPROVED`) chưa đạt `totalQuota`, nếu đã đủ trả `409` "Đợt đăng ký đã hết chỉ tiêu".
+5. Giường còn `AVAILABLE` (như cũ).
+
+Response `RegistrationResponse` có thêm `campaignId`, `campaignCode` để FE hiển thị/kiểm tra chéo.
+
+**Lưu ý khi tích hợp:**
+
+- Nếu gọi đặt giường mà không kèm `campaignId`, BE trả `400` "campaignId không được để trống" — cần deploy FE cùng lúc với BE, không gọi API cũ thiếu field này.
+- Vẫn gọi lại `POST /student/registration-campaigns/current` ngay trước khi cho bấm "Đăng ký" để tránh dùng `campaignId` của một đợt đã đóng/hủy từ lâu (ví dụ tab bị treo).
+- Nếu nhận `409` "Đợt đăng ký đã hết chỉ tiêu" hoặc "Giường đã được chọn bởi sinh viên khác", gọi lại API xem sơ đồ giường và `current` để làm mới danh sách trống.
+
+## 6. Còn hạn chế / chưa thực hiện ở BE
+
+- **Chưa xác định nhóm đối tượng của sinh viên từ hồ sơ học tập.** Vì vậy mỗi đợt hiện chỉ được tạo với đúng một nhóm mã `"ALL"` (xem mục 3), và BE luôn đối chiếu sinh viên với nhóm `ALL` này — không có khái niệm "sinh viên không đủ điều kiện nhóm". Khi luồng suy ra nhóm từ dữ liệu học tập được chốt, ràng buộc 1-nhóm-ALL sẽ được gỡ và tài liệu này sẽ cập nhật lại.
 - Cột cũ (`academic_year`, `semester`, `payment_*`, `check_in_*`, `stay_*`) trong bảng `registration_campaigns` sẽ còn tồn tại ở DB đã chạy trước đó (Hibernate `update` không xóa cột). Các đợt cũ sẽ có `checkInStart/checkInEnd` của đối tượng là `null`; nên xóa dữ liệu thử hoặc tạo lại đợt.
+- Chưa có tác vụ nền thu hồi đơn `PENDING_PAYMENT` quá hạn thanh toán và chưa tích hợp thanh toán thật (SePay) — sinh viên vẫn tự xác nhận thanh toán qua `POST /student/registrations/{id}/payment` như trước.
