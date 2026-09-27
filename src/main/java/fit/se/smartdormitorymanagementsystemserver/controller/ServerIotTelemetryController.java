@@ -212,7 +212,7 @@ public class ServerIotTelemetryController {
 
     private ResponseEntity<String> forwardPost(String targetUrl, String jsonBody) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(targetUrl))
-                .timeout(Duration.ofSeconds(15))
+                .timeout(Duration.ofSeconds(30))
                 .header("Content-Type", "application/json")
                 .header("X-Device-Key", expectedDeviceKey)
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody != null ? jsonBody : "{}"))

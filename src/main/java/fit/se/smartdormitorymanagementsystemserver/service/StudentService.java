@@ -10,6 +10,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentEmergencyContactRepository;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -45,13 +46,28 @@ public class StudentService {
             String course,
             String roomNumber,
             String residencyStatus) {
+        return getStudents(page, size, keyword, statusValue, faculty, course, roomNumber, residencyStatus, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<StudentResponse> getStudents(
+            int page,
+            int size,
+            String keyword,
+            String statusValue,
+            String faculty,
+            String course,
+            String roomNumber,
+            String residencyStatus,
+            String sortBy,
+            String sortDirection) {
         validatePage(page, size);
         String normalizedKeyword = normalizeKeyword(keyword);
         String normalizedFaculty = normalizeKeyword(faculty);
         String normalizedCourse = normalizeKeyword(course);
         String normalizedRoomNumber = normalizeKeyword(roomNumber);
         StudentStatus status = resolveStatusFilter(statusValue, residencyStatus);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        var pageable = PageRequest.of(page, size, resolveSort(sortBy, sortDirection));
         return PageResponse.from(
                 studentRepository
                         .findAll(
@@ -179,9 +195,27 @@ public class StudentService {
     }
 
     private void validatePage(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
+        if (page < 0 || size < 1 || size > 500) {
             throw new ApiException(
-                    HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
+                    HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 500");
         }
+    }
+
+    private Sort resolveSort(String sortBy, String sortDirection) {
+        if (sortBy == null || sortBy.isBlank()) {
+            return Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"));
+        }
+        Set<String> allowed = Set.of(
+                "studentCode", "fullName", "gender", "faculty", "course", "roomNumber", "dateOfBirth", "status");
+        if (!allowed.contains(sortBy)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cột sắp xếp không hợp lệ");
+        }
+        if (sortDirection == null ||
+                (!sortDirection.equalsIgnoreCase("asc") && !sortDirection.equalsIgnoreCase("desc"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chiều sắp xếp không hợp lệ");
+        }
+        Sort.Direction direction = Sort.Direction.fromString(sortDirection);
+        String entityField = sortBy.equals("dateOfBirth") ? "birthDate" : sortBy;
+        return Sort.by(direction, entityField).and(Sort.by("id"));
     }
 }

@@ -61,6 +61,8 @@ public class StudentController {
                 request.faculty(),
                 request.course(),
                 request.roomNumber(),
-                request.residencyStatus()));
+                request.residencyStatus(),
+                request.sortBy(),
+                request.sortDirection()));
     }
 }

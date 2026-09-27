@@ -22,7 +22,7 @@ public class UtilityTelemetryClient {
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
-            .connectTimeout(Duration.ofSeconds(6))
+            .connectTimeout(Duration.ofSeconds(10))
             .build();
     private final String iotBaseUrl;
     private final String deviceKey;
@@ -41,19 +41,21 @@ public class UtilityTelemetryClient {
         String url = iotBaseUrl + TELEMETRY_PATH + endpoint;
         try {
             String json = objectMapper.writeValueAsString(payload);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(10))
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(30))
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")
-                    .header("X-Device-Key", deviceKey)
-                    .POST(HttpRequest.BodyPublishers.ofString(json))
-                    .build();
+                    .POST(HttpRequest.BodyPublishers.ofString(json));
+            if (deviceKey != null && !deviceKey.isBlank()) {
+                reqBuilder.header("X-Device-Key", deviceKey);
+            }
+            HttpRequest request = reqBuilder.build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 200 && response.statusCode() < 300
                     && response.body() != null && !response.body().isBlank()) {
                 return response.body();
             }
-            LOGGER.warn("IoT telemetry returned HTTP {} at {}", response.statusCode(), url);
+            LOGGER.warn("IoT telemetry returned HTTP {} at {}. Body: {}", response.statusCode(), url, response.body());
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             LOGGER.warn("IoT telemetry request interrupted at {}", url);

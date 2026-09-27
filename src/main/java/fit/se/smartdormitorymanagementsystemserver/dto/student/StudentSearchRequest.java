@@ -6,11 +6,13 @@ import jakarta.validation.constraints.Min;
 public record StudentSearchRequest(
         @Min(value = 0, message = "page phải từ 0") int page,
         @Min(value = 1, message = "size phải từ 1")
-                @Max(value = 100, message = "size không được vượt quá 100")
+                @Max(value = 500, message = "size không được vượt quá 500")
                 int size,
         String keyword,
         String status,
         String faculty,
         String course,
         String roomNumber,
-        String residencyStatus) {}
+        String residencyStatus,
+        String sortBy,
+        String sortDirection) {}
