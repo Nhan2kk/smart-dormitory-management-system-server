@@ -26,12 +26,14 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -311,7 +313,19 @@ public class IotIncidentService {
     @Transactional(readOnly = true)
     public PageResponse<IotIncidentResponse> searchIncidents(
             String roomCode, IotIncidentStatus status, IotIncidentSeverity severity, Pageable pageable) {
-        Page<IotIncident> page = iotIncidentRepository.searchIncidents(roomCode, status, severity, pageable);
+        Specification<IotIncident> specification = (root, query, cb) -> cb.conjunction();
+        if (roomCode != null && !roomCode.isBlank()) {
+            String normalizedRoomCode = roomCode.trim().toLowerCase(Locale.ROOT);
+            specification = specification.and((root, query, cb) ->
+                    cb.equal(cb.lower(root.get("roomCode")), normalizedRoomCode));
+        }
+        if (status != null) {
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (severity != null) {
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("severity"), severity));
+        }
+        Page<IotIncident> page = iotIncidentRepository.findAll(specification, pageable);
         return PageResponse.from(page.map(IotIncidentResponse::from));
     }
 
