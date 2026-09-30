@@ -6,19 +6,16 @@ import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.UpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.service.AssetService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -29,21 +26,6 @@ public class AssetController {
 
     public AssetController(AssetService assetService) {
         this.assetService = assetService;
-    }
-
-    @GetMapping
-    public ResponseEntity<PageResponse<AssetResponse>> getAssets(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String buildingId,
-            @RequestParam(required = false) String floorId,
-            @RequestParam(required = false) String roomId,
-            @RequestParam(required = false) String type,
-            @RequestParam(required = false) String condition,
-            @RequestParam(required = false) String status) {
-        return ResponseEntity.ok(assetService.getAssets(
-                page, size, keyword, buildingId, floorId, roomId, type, condition, status));
     }
 
     @PostMapping({"/searchRequest", "/search"})
@@ -58,12 +40,14 @@ public class AssetController {
                 request.roomId(),
                 request.type(),
                 request.condition(),
-                request.status()));
+                request.status(),
+                request.sortBy(),
+                request.sortDirection()));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<AssetResponse> getAssetById(@PathVariable String id) {
-        return ResponseEntity.ok(assetService.getAssetById(id));
+    @PostMapping("/detail")
+    public ResponseEntity<AssetResponse> getAssetById(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(assetService.getAssetById(request.id()));
     }
 
     @PostMapping
@@ -72,30 +56,30 @@ public class AssetController {
         return ResponseEntity.ok(assetService.createAsset(request));
     }
 
-    @PutMapping("/{id}")
+    @PostMapping("/update")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly')")
     public ResponseEntity<AssetResponse> updateAsset(
-            @PathVariable String id, @Valid @RequestBody AssetRequest request) {
-        return ResponseEntity.ok(assetService.updateAsset(id, request));
+            @Valid @RequestBody UpdateRequest<AssetRequest> request) {
+        return ResponseEntity.ok(assetService.updateAsset(request.id(), request.data()));
     }
 
-    @DeleteMapping("/{id}")
+    @PostMapping("/delete")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly')")
-    public ResponseEntity<Void> deleteAsset(@PathVariable String id) {
-        assetService.deleteAsset(id);
+    public ResponseEntity<Void> deleteAsset(@Valid @RequestBody IdRequest request) {
+        assetService.deleteAsset(request.id());
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/{id}/maintenance-history")
+    @PostMapping("/maintenance-history/searchRequest")
     public ResponseEntity<List<AssetMaintenanceRecordResponse>> getMaintenanceHistory(
-            @PathVariable String id) {
-        return ResponseEntity.ok(assetService.getMaintenanceHistory(id));
+            @Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(assetService.getMaintenanceHistory(request.id()));
     }
 
-    @PostMapping("/{id}/maintenance-history")
+    @PostMapping("/maintenance-history/create")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly')")
     public ResponseEntity<AssetMaintenanceRecordResponse> addMaintenanceRecord(
-            @PathVariable String id, @Valid @RequestBody AssetMaintenanceRecordRequest request) {
-        return ResponseEntity.ok(assetService.addMaintenanceRecord(id, request));
+            @Valid @RequestBody UpdateRequest<AssetMaintenanceRecordRequest> request) {
+        return ResponseEntity.ok(assetService.addMaintenanceRecord(request.id(), request.data()));
     }
 }

@@ -20,8 +20,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -51,12 +51,22 @@ public class RoomService {
     @Transactional(readOnly = true)
     public PageResponse<RoomResponse> getRooms(
             int page, int size, String keyword, String buildingId, String floorId, String statusValue) {
+        return getRooms(page, size, keyword, buildingId, floorId, statusValue, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoomResponse> getRooms(
+            int page, int size, String keyword, String buildingId, String floorId, String statusValue,
+            String sortBy, String sortDirection) {
         validatePage(page, size);
         String normalizedKeyword = normalize(keyword);
         String normalizedBuildingId = normalize(buildingId);
         String normalizedFloorId = normalize(floorId);
         RoomStatus status = parseStatus(statusValue);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        var pageable = PageRequest.of(page, size, FacilitySort.resolve(
+                sortBy, sortDirection, Map.of(
+                        "code", "code", "type", "type", "capacity", "capacity",
+                        "price", "price", "status", "status")));
         Specification<Room> specification = buildSpecification(
                 normalizedKeyword, normalizedBuildingId, normalizedFloorId, status);
         return PageResponse.from(roomRepository.findAll(specification, pageable).map(this::toResponse));

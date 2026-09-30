@@ -14,8 +14,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -41,10 +41,18 @@ public class BuildingService {
 
     @Transactional(readOnly = true)
     public PageResponse<BuildingResponse> getBuildings(int page, int size, String keyword, String statusValue) {
+        return getBuildings(page, size, keyword, statusValue, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<BuildingResponse> getBuildings(
+            int page, int size, String keyword, String statusValue, String sortBy, String sortDirection) {
         validatePage(page, size);
         String normalizedKeyword = normalize(keyword);
         BuildingStatus status = parseStatus(statusValue);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        var pageable = PageRequest.of(page, size, FacilitySort.resolve(
+                sortBy, sortDirection, Map.of(
+                        "name", "name", "baseRoomPrice", "baseRoomPrice", "status", "status")));
         Specification<Building> specification = buildSpecification(normalizedKeyword, status);
         return PageResponse.from(buildingRepository.findAll(specification, pageable).map(this::toResponse));
     }

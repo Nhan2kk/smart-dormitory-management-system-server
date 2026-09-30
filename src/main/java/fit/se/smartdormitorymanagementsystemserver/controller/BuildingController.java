@@ -2,19 +2,17 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.UpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.service.BuildingService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -27,18 +25,17 @@ public class BuildingController {
         this.buildingService = buildingService;
     }
 
-    @GetMapping
+    @PostMapping("/searchRequest")
     public ResponseEntity<PageResponse<BuildingResponse>> getBuildings(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String status) {
-        return ResponseEntity.ok(buildingService.getBuildings(page, size, keyword, status));
+            @Valid @RequestBody BuildingSearchRequest request) {
+        return ResponseEntity.ok(buildingService.getBuildings(
+                request.page(), request.size(), request.keyword(), request.status(),
+                request.sortBy(), request.sortDirection()));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<BuildingResponse> getBuildingById(@PathVariable String id) {
-        return ResponseEntity.ok(buildingService.getBuildingById(id));
+    @PostMapping("/detail")
+    public ResponseEntity<BuildingResponse> getBuildingById(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(buildingService.getBuildingById(request.id()));
     }
 
     @PostMapping
@@ -47,17 +44,17 @@ public class BuildingController {
         return ResponseEntity.ok(buildingService.createBuilding(request));
     }
 
-    @PutMapping("/{id}")
+    @PostMapping("/update")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
     public ResponseEntity<BuildingResponse> updateBuilding(
-            @PathVariable String id, @Valid @RequestBody BuildingRequest request) {
-        return ResponseEntity.ok(buildingService.updateBuilding(id, request));
+            @Valid @RequestBody UpdateRequest<BuildingRequest> request) {
+        return ResponseEntity.ok(buildingService.updateBuilding(request.id(), request.data()));
     }
 
-    @DeleteMapping("/{id}")
+    @PostMapping("/delete")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
-    public ResponseEntity<Void> deleteBuilding(@PathVariable String id) {
-        buildingService.deleteBuilding(id);
+    public ResponseEntity<Void> deleteBuilding(@Valid @RequestBody IdRequest request) {
+        buildingService.deleteBuilding(request.id());
         return ResponseEntity.noContent().build();
     }
 }

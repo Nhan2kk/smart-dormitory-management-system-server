@@ -20,8 +20,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -61,10 +61,30 @@ public class AssetService {
             String type,
             String conditionValue,
             String statusValue) {
+        return getAssets(page, size, keyword, buildingId, floorId, roomId, type,
+                conditionValue, statusValue, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<AssetResponse> getAssets(
+            int page,
+            int size,
+            String keyword,
+            String buildingId,
+            String floorId,
+            String roomId,
+            String type,
+            String conditionValue,
+            String statusValue,
+            String sortBy,
+            String sortDirection) {
         validatePage(page, size);
         AssetCondition condition = parseCondition(conditionValue);
         AssetStatus status = parseStatus(statusValue);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        var pageable = PageRequest.of(page, size, FacilitySort.resolve(
+                sortBy, sortDirection, Map.of(
+                        "code", "code", "name", "name", "type", "type",
+                        "condition", "condition", "status", "status")));
         Specification<Asset> specification = buildSpecification(
                 normalize(keyword),
                 normalize(buildingId),

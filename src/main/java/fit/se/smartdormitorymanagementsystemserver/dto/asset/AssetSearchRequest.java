@@ -14,4 +14,6 @@ public record AssetSearchRequest(
         String roomId,
         String type,
         String condition,
-        String status) {}
+        String status,
+        String sortBy,
+        String sortDirection) {}

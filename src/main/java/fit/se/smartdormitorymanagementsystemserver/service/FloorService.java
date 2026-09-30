@@ -15,8 +15,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,11 +43,21 @@ public class FloorService {
     @Transactional(readOnly = true)
     public PageResponse<FloorResponse> getFloors(
             int page, int size, String buildingId, String statusValue, String keyword) {
+        return getFloors(page, size, buildingId, statusValue, keyword, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<FloorResponse> getFloors(
+            int page, int size, String buildingId, String statusValue, String keyword,
+            String sortBy, String sortDirection) {
         validatePage(page, size);
         String normalizedKeyword = normalize(keyword);
         String normalizedBuildingId = normalize(buildingId);
         FloorStatus status = parseStatus(statusValue);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        var pageable = PageRequest.of(page, size, FacilitySort.resolve(
+                sortBy, sortDirection, Map.of(
+                        "name", "name", "symbol", "symbol", "baseRoomPrice", "baseRoomPrice",
+                        "status", "status", "template", "template")));
         Specification<Floor> specification =
                 buildSpecification(normalizedBuildingId, status, normalizedKeyword);
         return PageResponse.from(floorRepository.findAll(specification, pageable).map(this::toResponse));
