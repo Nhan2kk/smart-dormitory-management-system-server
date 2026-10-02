@@ -14,6 +14,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckout
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetChecklistItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
@@ -81,6 +83,7 @@ public class RoomCheckoutRequestService {
     private final BillService billService;
     private final AssetChecklistBuilder assetChecklistBuilder;
     private final RefundProofSupport refundProofSupport;
+    private final BusinessNotifier notifier;
 
     public RoomCheckoutRequestService(
             RoomCheckoutRequestRepository requestRepository,
@@ -96,7 +99,8 @@ public class RoomCheckoutRequestService {
             AssetService assetService,
             BillService billService,
             AssetChecklistBuilder assetChecklistBuilder,
-            RefundProofSupport refundProofSupport) {
+            RefundProofSupport refundProofSupport,
+            BusinessNotifier notifier) {
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
         this.roomTransferRequestRepository = roomTransferRequestRepository;
@@ -111,6 +115,7 @@ public class RoomCheckoutRequestService {
         this.billService = billService;
         this.assetChecklistBuilder = assetChecklistBuilder;
         this.refundProofSupport = refundProofSupport;
+        this.notifier = notifier;
     }
 
     @Transactional
@@ -150,7 +155,9 @@ public class RoomCheckoutRequestService {
         if (requestDto.attachmentIds() != null) {
             request.getAttachmentIds().addAll(requestDto.attachmentIds());
         }
-        return toResponse(requestRepository.save(request));
+        RoomCheckoutRequest saved = requestRepository.save(request);
+        notifyStaff(saved, "SUBMITTED", "Yêu cầu trả phòng mới", "Sinh viên đã gửi yêu cầu trả phòng.");
+        return toResponse(saved);
     }
 
     @Transactional
@@ -328,6 +335,9 @@ public class RoomCheckoutRequestService {
             request.setSettledAt(now);
             vacateIfDue(request, now);
         }
+        notifyStudent(request, request.getStatus().name(), "Yêu cầu trả phòng đã được xử lý",
+                hasOutstanding ? "Yêu cầu đang chờ tất toán. Vui lòng kiểm tra các khoản cần thanh toán."
+                        : "Yêu cầu đã được duyệt. Giường sẽ được giải phóng sau ngày trả phòng.", NotifyKind.INFO);
         return toResponse(requestRepository.save(request));
     }
 
@@ -340,6 +350,8 @@ public class RoomCheckoutRequestService {
         }
         request.setStatus(RoomCheckoutStatus.REJECTED);
         applyProcessing(request, processRequest != null ? processRequest.note() : null);
+        notifyStudent(request, "REJECTED", "Yêu cầu trả phòng bị từ chối",
+                "Lý do: " + request.getProcessedNote(), NotifyKind.WARNING);
         return toResponse(requestRepository.save(request));
     }
 
@@ -369,6 +381,7 @@ public class RoomCheckoutRequestService {
         request.setForcedCompletionAt(now);
         refreshTotals(request);
         vacate(request, now);
+        notifyStudent(request, "APPROVED", "Yêu cầu trả phòng đã hoàn tất", "Bạn đã hoàn tất trả phòng.", NotifyKind.SUCCESS);
         return toResponse(requestRepository.save(request));
     }
 
@@ -403,6 +416,7 @@ public class RoomCheckoutRequestService {
             refreshTotals(request);
             request.setStatus(RoomCheckoutStatus.APPROVED);
             request.setSettledAt(now);
+            notifyStudent(request, "APPROVED", "Yêu cầu trả phòng đã được duyệt", "Các khoản tất toán đã hoàn thành.", NotifyKind.SUCCESS);
             changed = true;
         }
         if (request.getStatus() == RoomCheckoutStatus.APPROVED
@@ -457,11 +471,24 @@ public class RoomCheckoutRequestService {
         checkInRecordRepository.saveAll(pendingCheckIns);
 
         request.setVacatedAt(now);
+        notifyStudent(request, "VACATED", "Đã hoàn tất trả phòng", "Giường đã được giải phóng và hồ sơ lưu trú đã cập nhật.", NotifyKind.SUCCESS);
     }
 
     /** Còn hoá đơn (pending/failed) sinh ra TRƯỚC hoặc TẠI lúc duyệt mà sinh viên chưa thanh toán — gồm cả hoá đơn cũ
      * (chi phí sửa chữa, đền bù chuyển phòng...) và hoá đơn đền bù/phát sinh của chính yêu cầu này. Hoá đơn tạo sau lúc
      * duyệt không chặn việc hoàn tất. */
+    private void notifyStudent(RoomCheckoutRequest request, String transition, String title,
+            String content, NotifyKind kind) {
+        notifier.student("ROOM_CHECKOUT", request.getId(), transition, request.getStudentId(), title,
+                content, kind, NotificationPriority.IMPORTANT, "/student/requests?kind=roomCheckout&id=" + request.getId());
+    }
+
+    private void notifyStaff(RoomCheckoutRequest request, String transition, String title, String content) {
+        notifier.staff("ROOM_CHECKOUT", request.getId(), transition, title, content,
+                NotifyKind.INFO, NotificationPriority.NORMAL,
+                "/requests/room-checkouts?id=" + request.getId());
+    }
+
     private boolean hasOutstandingBills(RoomCheckoutRequest request) {
         OffsetDateTime cutoff = request.getProcessedAt();
         return billService.findAllForStudent(request.getStudentId()).stream()

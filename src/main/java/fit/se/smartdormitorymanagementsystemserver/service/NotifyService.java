@@ -27,9 +27,12 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class NotifyService {
+    private static final Logger log = LoggerFactory.getLogger(NotifyService.class);
     private static final int BATCH_SIZE = 500;
 
     private final NotifyRepository notifyRepository;
@@ -183,8 +186,12 @@ public class NotifyService {
             upsertBatch(batch);
         }
         for (Notify notify : notifies) {
-            messagingTemplate.convertAndSendToUser(
-                    notify.getRecipientUsername(), "/queue/notifies", NotifyResponse.from(notify));
+            try {
+                messagingTemplate.convertAndSendToUser(
+                        notify.getRecipientUsername(), "/queue/notifies", NotifyResponse.from(notify));
+            } catch (Exception exception) {
+                log.warn("Cannot push notification {} to {}", notify.getId(), notify.getRecipientId(), exception);
+            }
         }
     }
 

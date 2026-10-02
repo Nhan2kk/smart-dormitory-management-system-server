@@ -7,8 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.service.NotifyService;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -24,29 +23,29 @@ public class NotifyController {
         this.notifyService = notifyService;
     }
 
-    @GetMapping
+    @PostMapping
     public ResponseEntity<PageResponse<NotifyResponse>> getMine(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(notifyService.getMyNotifies(page, size));
     }
 
-    @GetMapping("/unread-count")
+    @PostMapping("/unread-count")
     public ResponseEntity<UnreadCountResponse> getUnreadCount() {
         return ResponseEntity.ok(new UnreadCountResponse(notifyService.getMyUnreadCount()));
     }
 
-    @PatchMapping("/{id}/read")
+    @PostMapping("/{id}/read")
     public ResponseEntity<NotifyResponse> markAsRead(@PathVariable String id) {
         return ResponseEntity.ok(notifyService.markAsRead(id));
     }
 
-    @PatchMapping("/read-all")
+    @PostMapping("/read-all")
     public ResponseEntity<Map<String, Long>> markAllAsRead() {
         return ResponseEntity.ok(Map.of("updatedCount", notifyService.markAllAsRead()));
     }
 
-    @PatchMapping("/{id}/acknowledgement")
+    @PostMapping("/{id}/acknowledgement")
     public ResponseEntity<NotifyResponse> acknowledge(@PathVariable String id) {
         return ResponseEntity.ok(notifyService.acknowledge(id));
     }

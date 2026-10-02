@@ -38,14 +38,14 @@ Sau khi phát hành Announcement, backend lưu các user ID thực tế vào `re
 Tất cả API quản lý Announcement chỉ dành cho `ADMIN` hoặc `EMPLOYEE`.
 
 ```text
-GET   /api/sdms/v1/announcements
-GET   /api/sdms/v1/announcements/{id}
-GET   /api/sdms/v1/announcements/{id}/delivery-stats
-GET   /api/sdms/v1/announcements/{id}/deliveries?page=0&size=20
-POST  /api/sdms/v1/announcements
-PUT   /api/sdms/v1/announcements/{id}
-POST  /api/sdms/v1/announcements/{id}/publish
-PATCH /api/sdms/v1/announcements/{id}/cancel
+POST /api/sdms/v1/management/announcements/search?page=0&size=20
+POST /api/sdms/v1/management/announcements/{id}/detail
+POST /api/sdms/v1/management/announcements/{id}/delivery-stats
+POST /api/sdms/v1/management/announcements/{id}/deliveries?page=0&size=20
+POST /api/sdms/v1/management/announcements/create
+POST /api/sdms/v1/management/announcements/{id}/update
+POST /api/sdms/v1/management/announcements/{id}/publish
+POST /api/sdms/v1/management/announcements/{id}/cancel
 ```
 
 Ví dụ tạo bản nháp:
@@ -76,7 +76,7 @@ Ví dụ tạo bản nháp:
 Admin và nhân viên có thể tạo Notify trực tiếp:
 
 ```text
-POST /api/sdms/v1/notifies
+POST /api/sdms/v1/management/notifications
 ```
 
 ```json
@@ -97,12 +97,17 @@ POST /api/sdms/v1/notifies
 API hộp thư dành cho mọi người dùng đã đăng nhập:
 
 ```text
-GET   /api/sdms/v1/notifies/me?page=0&size=20
-GET   /api/sdms/v1/notifies/me/unread-count
-PATCH /api/sdms/v1/notifies/me/{id}/read
-PATCH /api/sdms/v1/notifies/me/read-all
-PATCH /api/sdms/v1/notifies/me/{id}/acknowledge
+POST /api/sdms/v1/notifications?page=0&size=20
+POST /api/sdms/v1/notifications/unread-count
+POST /api/sdms/v1/notifications/{id}/read
+POST /api/sdms/v1/notifications/read-all
+POST /api/sdms/v1/notifications/{id}/acknowledgement
 ```
+
+Sự cố IoT của sinh viên: `POST /api/sdms/v1/student/iot-incidents/details` với body
+`{"id":"incident-id"}`. Backend chỉ trả sự cố nếu sinh viên đã nhận Notify tương ứng.
+Announcement ở trạng thái `FAILED` sau 5 lần khôi phục phát hành thất bại; nhân viên có thể thử
+phát hành lại từ trang quản lý.
 
 `acknowledge` đồng thời đánh dấu đã đọc. API trả `409` nếu Notify không yêu cầu xác nhận.
 

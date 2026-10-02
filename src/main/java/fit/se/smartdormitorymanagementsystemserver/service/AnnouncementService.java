@@ -105,7 +105,8 @@ public class AnnouncementService {
         User actor = requireManager();
         Announcement announcement = findOrThrow(id);
         if (announcement.getStatus() != AnnouncementStatus.DRAFT
-                && announcement.getStatus() != AnnouncementStatus.SCHEDULED) {
+                && announcement.getStatus() != AnnouncementStatus.SCHEDULED
+                && announcement.getStatus() != AnnouncementStatus.FAILED) {
             throw new ApiException(HttpStatus.CONFLICT, "Thông báo không còn ở trạng thái có thể phát hành");
         }
         Instant now = Instant.now();
@@ -117,7 +118,11 @@ public class AnnouncementService {
             auditAnnouncement("LEN_LICH_THONG_BAO", "Lên lịch phát hành thông báo", saved, beforeData, actor);
             return AnnouncementResponse.from(saved);
         }
-        claimAndDistribute(announcement);
+        try {
+            claimAndDistribute(announcement);
+        } catch (OptimisticLockingFailureException exception) {
+            throw new ApiException(HttpStatus.CONFLICT, "Thông báo đang được phát hành bởi thao tác khác");
+        }
         Announcement saved = findOrThrow(id);
         auditAnnouncement("PHAT_HANH_THONG_BAO", "Phát hành thông báo", saved, beforeData, actor);
         return AnnouncementResponse.from(saved);
@@ -213,6 +218,17 @@ public class AnnouncementService {
                         beforeData);
             } catch (Exception exception) {
                 LOGGER.error("Cannot recover publishing announcement {}", announcement.getId(), exception);
+                announcement.setPublishFailures(announcement.getPublishFailures() + 1);
+                if (announcement.getPublishFailures() >= 5) {
+                    announcement.setStatus(AnnouncementStatus.FAILED);
+                    LOGGER.error("Announcement {} requires manual retry after five failures", announcement.getId());
+                }
+                announcement.setUpdatedAt(Instant.now());
+                try {
+                    announcementRepository.save(announcement);
+                } catch (OptimisticLockingFailureException concurrentUpdate) {
+                    LOGGER.debug("Announcement {} was updated concurrently", announcement.getId());
+                }
             }
         }
         for (Announcement announcement : announcementRepository.findByStatusAndExpiresAtLessThanEqual(
@@ -254,6 +270,7 @@ public class AnnouncementService {
         if (announcement.getPublishedAt() == null) {
             announcement.setPublishedAt(now);
         }
+        announcement.setPublishFailures(0);
         announcement.setUpdatedAt(now);
         announcementRepository.save(announcement);
     }

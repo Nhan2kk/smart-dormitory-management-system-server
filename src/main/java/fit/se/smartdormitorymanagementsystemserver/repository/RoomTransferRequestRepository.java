@@ -4,6 +4,8 @@ import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import java.time.OffsetDateTime;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
@@ -14,4 +16,7 @@ public interface RoomTransferRequestRepository
     boolean existsByStudentIdAndStatus(String studentId, RoomTransferStatus status);
 
     boolean existsByOriginCheckInId(String originCheckInId);
+
+    List<RoomTransferRequest> findByStatusAndSettlementDueAtBefore(
+            RoomTransferStatus status, OffsetDateTime deadline, Pageable pageable);
 }

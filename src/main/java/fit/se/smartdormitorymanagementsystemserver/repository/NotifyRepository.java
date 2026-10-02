@@ -19,6 +19,9 @@ public interface NotifyRepository extends MongoRepository<Notify, String> {
 
     long countBySourceTypeAndSourceId(NotifySourceType sourceType, String sourceId);
 
+    boolean existsBySourceTypeAndSourceIdAndRecipientId(
+            NotifySourceType sourceType, String sourceId, String recipientId);
+
     long countBySourceTypeAndSourceIdAndReadAtIsNotNull(NotifySourceType sourceType, String sourceId);
 
     long countBySourceTypeAndSourceIdAndAcknowledgedAtIsNotNull(

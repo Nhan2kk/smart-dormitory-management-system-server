@@ -4,6 +4,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.PermissionR
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.RoleAccessResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.UserAccessResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RolePermission;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
@@ -19,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +35,7 @@ public class AccessControlService {
     private final UserPermissionConfigurationRepository userPermissionConfigurationRepository;
     private final CurrentUserService currentUserService;
     private final PermissionService permissionService;
+    private final BusinessNotifier notifier;
 
     public AccessControlService(
             RolePermissionRepository rolePermissionRepository,
@@ -40,7 +44,8 @@ public class AccessControlService {
             UserPermissionRepository userPermissionRepository,
             UserPermissionConfigurationRepository userPermissionConfigurationRepository,
             CurrentUserService currentUserService,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            BusinessNotifier notifier) {
         this.rolePermissionRepository = rolePermissionRepository;
         this.auditLogService = auditLogService;
         this.userRepository = userRepository;
@@ -48,6 +53,7 @@ public class AccessControlService {
         this.userPermissionConfigurationRepository = userPermissionConfigurationRepository;
         this.currentUserService = currentUserService;
         this.permissionService = permissionService;
+        this.notifier = notifier;
     }
 
     @Transactional(readOnly = true)
@@ -112,6 +118,12 @@ public class AccessControlService {
         }
         Set<String> grantedPermissions = difference(requestedCodes, before);
         Set<String> revokedPermissions = difference(before, requestedCodes);
+        if (!grantedPermissions.isEmpty() || !revokedPermissions.isEmpty()) {
+            notifier.users("RBAC:ROLE:" + role + ":" + UUID.randomUUID(),
+                    userRepository.findByRole(role).stream().map(User::getId).toList(),
+                    "Quyền truy cập đã thay đổi", "Quyền của vai trò " + roleDisplayName(role) + " đã được cập nhật.",
+                    NotifyKind.SYSTEM, NotificationPriority.IMPORTANT, "/preferences");
+        }
         auditLogService.recordSuccessAfterCommit(
                 AuditLogService.ACCESS_CONTROL_CATEGORY,
                 "CAP_NHAT_QUYEN_VAI_TRO",
@@ -147,6 +159,7 @@ public class AccessControlService {
         }
         target.setRole(newRole);
         userRepository.save(target);
+        if (before != newRole) notifyUser(target, "Vai trò đã thay đổi", "Vai trò tài khoản của bạn đã được cập nhật.");
         auditLogService.recordSuccessAfterCommit(
                 AuditLogService.ACCESS_CONTROL_CATEGORY,
                 "DOI_VAI_TRO",
@@ -195,6 +208,9 @@ public class AccessControlService {
         userPermissionConfigurationRepository.save(configuration);
 
         Set<String> effectivePermissions = PermissionCatalog.orderedCodes(requestedCodes);
+        if (!before.equals(effectivePermissions)) {
+            notifyUser(target, "Quyền truy cập đã thay đổi", "Quyền riêng của tài khoản bạn đã được cập nhật.");
+        }
         auditLogService.recordSuccessAfterCommit(
                 AuditLogService.ACCESS_CONTROL_CATEGORY,
                 "CAP_NHAT_QUYEN_NHAN_VIEN",
@@ -223,6 +239,7 @@ public class AccessControlService {
         boolean before = target.isActive();
         target.setActive(active);
         userRepository.save(target);
+        if (before != active && active) notifyUser(target, "Tài khoản đã được kích hoạt", "Bạn có thể sử dụng lại tài khoản.");
         auditLogService.recordSuccessAfterCommit(
                 AuditLogService.ACCESS_CONTROL_CATEGORY,
                 "DOI_TRANG_THAI",
@@ -235,6 +252,12 @@ public class AccessControlService {
                 actor,
                 Map.of("username", target.getUsername()));
         return UserAccessResponse.from(target, permissionService.getEffectivePermissions(target));
+    }
+
+    private void notifyUser(User user, String title, String content) {
+        notifier.users("RBAC:USER:" + user.getId() + ":" + UUID.randomUUID(), List.of(user.getId()),
+                title, content, NotifyKind.SYSTEM, NotificationPriority.IMPORTANT,
+                user.getRole() == UserRole.STUDENT ? "/student/preferences" : "/preferences");
     }
 
     private RoleAccessResponse toRoleResponse(UserRole role) {

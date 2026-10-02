@@ -20,6 +20,7 @@ import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.security.core.Authentication;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -61,10 +62,33 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                         MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
                 if (accessor != null && StompCommand.CONNECT.equals(accessor.getCommand())) {
                     authenticate(accessor);
+                } else if (accessor != null && StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+                    authorizeSubscription(accessor);
+                } else if (accessor != null && StompCommand.SEND.equals(accessor.getCommand())) {
+                    throw new IllegalArgumentException("Client không được gửi thông điệp WebSocket");
                 }
                 return message;
             }
         });
+    }
+
+    private void authorizeSubscription(StompHeaderAccessor accessor) {
+        if (!(accessor.getUser() instanceof Authentication authentication)
+                || !authentication.isAuthenticated()) {
+            throw new IllegalArgumentException("Chưa xác thực WebSocket");
+        }
+        String destination = accessor.getDestination();
+        if ("/user/queue/notifies".equals(destination)) {
+            return;
+        }
+        if (("/topic/iot/incidents".equals(destination)
+                || "/user/queue/iot/incidents".equals(destination))
+                && authentication.getAuthorities().stream().anyMatch(authority ->
+                        authority.getAuthority().equals("ROLE_ADMIN")
+                        || authority.getAuthority().equals("ROLE_EMPLOYEE"))) {
+            return;
+        }
+        throw new IllegalArgumentException("Không có quyền theo dõi kênh WebSocket này");
     }
 
     private void authenticate(StompHeaderAccessor accessor) {

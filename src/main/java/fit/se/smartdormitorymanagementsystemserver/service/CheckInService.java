@@ -10,6 +10,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.checkin.HandoverAssetResp
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferLocationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
@@ -39,6 +41,7 @@ public class CheckInService {
     private final SupportMaintenanceRequestService supportMaintenanceRequestService;
     private final RoomTransferRequestService roomTransferRequestService;
     private final RoomTransferRequestRepository roomTransferRequestRepository;
+    private final BusinessNotifier notifier;
 
     public CheckInService(
             CheckInRecordRepository checkInRecordRepository,
@@ -48,7 +51,8 @@ public class CheckInService {
             ResidencyRecordService residencyRecordService,
             SupportMaintenanceRequestService supportMaintenanceRequestService,
             RoomTransferRequestService roomTransferRequestService,
-            RoomTransferRequestRepository roomTransferRequestRepository) {
+            RoomTransferRequestRepository roomTransferRequestRepository,
+            BusinessNotifier notifier) {
         this.checkInRecordRepository = checkInRecordRepository;
         this.evaluationRepository = evaluationRepository;
         this.currentUserService = currentUserService;
@@ -57,6 +61,7 @@ public class CheckInService {
         this.supportMaintenanceRequestService = supportMaintenanceRequestService;
         this.roomTransferRequestService = roomTransferRequestService;
         this.roomTransferRequestRepository = roomTransferRequestRepository;
+        this.notifier = notifier;
     }
 
     @Transactional(readOnly = true)
@@ -116,6 +121,9 @@ public class CheckInService {
         record.setStatus(CheckInStatus.COMPLETED);
         record.setLockedAt(now);
         checkInRecordRepository.save(record);
+        notifier.staff("CHECKIN", record.getId(), "COMPLETED", "Sinh viên đã nhận phòng",
+                "Sinh viên đã hoàn tất biên bản nhận phòng.", NotifyKind.SUCCESS,
+                NotificationPriority.NORMAL, "/records");
 
         Student student = currentUserService.getCurrentStudent();
         ResidencyRecord residency = residencyRecordService.findCurrent(student.getId()).orElse(null);

@@ -22,9 +22,12 @@ import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class NotificationAudienceResolver {
+    private static final Logger log = LoggerFactory.getLogger(NotificationAudienceResolver.class);
     private static final Pattern NUMBER_PATTERN = Pattern.compile("\\d+");
 
     private final UserRepository userRepository;
@@ -97,7 +100,9 @@ public class NotificationAudienceResolver {
         if (buildings.size() != ids.size()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách tòa nhà không hợp lệ");
         }
-        return studentRepository.findByBuildingIn(buildings.stream().map(value -> value.getName()).toList());
+        List<Student> students = studentRepository.findByBuildingIn(buildings.stream().map(value -> value.getName()).toList());
+        if (students.isEmpty()) log.warn("No students matched building audience {}", ids);
+        return students;
     }
 
     private List<Student> resolveFloors(List<String> ids) {
@@ -111,6 +116,7 @@ public class NotificationAudienceResolver {
             Integer number = extractFloorNumber(floor);
             students.addAll(studentRepository.findByBuildingAndFloor(floor.getBuilding().getName(), number));
         }
+        if (students.isEmpty()) log.warn("No students matched floor audience {}", ids);
         return students;
     }
 
@@ -120,7 +126,9 @@ public class NotificationAudienceResolver {
         if (rooms.size() != ids.size()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách phòng không hợp lệ");
         }
-        return studentRepository.findByRoomNumberIn(rooms.stream().map(value -> value.getCode()).toList());
+        List<Student> students = studentRepository.findByRoomNumberIn(rooms.stream().map(value -> value.getCode()).toList());
+        if (students.isEmpty()) log.warn("No students matched room audience {}", ids);
+        return students;
     }
 
     private Integer extractFloorNumber(Floor floor) {

@@ -27,6 +27,7 @@ public class Announcement {
     private NotificationAudience audience;
     private List<String> resolvedRecipientIds = new ArrayList<>();
     private int recipientCount;
+    private int publishFailures;
     private boolean requiresAcknowledgement;
     private List<NotificationAttachment> attachments = new ArrayList<>();
     private String targetPath;

@@ -10,6 +10,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentSeverity;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifySourceType;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.IotIncident;
@@ -18,6 +19,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotIncidentRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.NotifyRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
@@ -38,6 +40,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.TransactionDefinition;
 
 @Slf4j
 @Service
@@ -45,6 +52,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class IotIncidentService {
 
     private final IotIncidentRepository iotIncidentRepository;
+    private final NotifyRepository notifyRepository;
+    private final CurrentUserService currentUserService;
+    private final PlatformTransactionManager transactionManager;
     private final IotDeviceRepository iotDeviceRepository;
     private final RoomRepository roomRepository;
     private final ResidencyRecordRepository residencyRecordRepository;
@@ -67,8 +77,8 @@ public class IotIncidentService {
                         request.getDeviceId(), dev.getRoomCode(), request.getRoomCode());
                 request.setRoomCode(dev.getRoomCode());
             }
-            request.setDataSource("ESP32_IOT_01".equalsIgnoreCase(request.getDeviceId())
-                    && "A101".equalsIgnoreCase(request.getRoomCode()) ? "REAL" : "SIMULATED");
+            request.setDataSource("SIMULATED".equalsIgnoreCase(request.getDataSource())
+                    ? "SIMULATED" : "REAL");
         } else if (!"SIMULATED".equalsIgnoreCase(request.getDataSource())) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Thiết bị IoT chưa đăng ký: " + request.getDeviceId());
@@ -133,16 +143,10 @@ public class IotIncidentService {
 
             incident = iotIncidentRepository.save(incident);
             if ("FAILED".equalsIgnoreCase(incident.getNotificationStatus())) {
-                dispatchAlertNotifications(incident, request.getReasons());
-                incident.setNotificationStatus("SENT");
-                incident = iotIncidentRepository.save(incident);
+                scheduleAlertNotifications(incident.getId(), request.getReasons());
             }
             IotIncidentResponse response = IotIncidentResponse.from(incident);
-            try {
-                messagingTemplate.convertAndSend("/topic/iot/incidents", response);
-            } catch (Exception e) {
-                log.error("Failed to broadcast updated incident to WebSocket", e);
-            }
+            broadcastAfterCommit(response);
             return response;
         }
 
@@ -197,27 +201,11 @@ public class IotIncidentService {
 
         incident = iotIncidentRepository.save(incident);
 
-        // Distribute alerts to Managers (ADMIN, EMPLOYEE) and active Room Students (if REAL)
-        try {
-            dispatchAlertNotifications(incident, request.getReasons());
-            incident.setNotificationStatus("SENT");
-            incident = iotIncidentRepository.save(incident);
-        } catch (Exception e) {
-            log.error("Failed to dispatch alert notifications for incident {}", incident.getId(), e);
-            incident.setNotificationStatus("FAILED");
-            iotIncidentRepository.save(incident);
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Chưa thể phát thông báo sự cố; IoT outbox sẽ thử lại");
-        }
+        scheduleAlertNotifications(incident.getId(), request.getReasons());
 
         IotIncidentResponse response = IotIncidentResponse.from(incident);
 
-        // Broadcast realtime incident update via STOMP WebSocket
-        try {
-            messagingTemplate.convertAndSend("/topic/iot/incidents", response);
-        } catch (Exception e) {
-            log.error("Failed to broadcast incident to WebSocket /topic/iot/incidents", e);
-        }
+        broadcastAfterCommit(response);
 
         return response;
     }
@@ -238,13 +226,47 @@ public class IotIncidentService {
                 incident.setResolvedAt(OffsetDateTime.now(ZoneOffset.UTC));
                 iotIncidentRepository.save(incident);
                 log.info("Auto-resolved incident {} for room {}", incident.getId(), roomCode);
-                try {
-                    messagingTemplate.convertAndSend("/topic/iot/incidents", IotIncidentResponse.from(incident));
-                } catch (Exception e) {
-                    log.error("Failed to broadcast auto-resolved incident", e);
-                }
+                broadcastAfterCommit(IotIncidentResponse.from(incident));
             }
         }
+    }
+
+    private void scheduleAlertNotifications(String incidentId, List<String> reasons) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+                transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                try {
+                    transaction.executeWithoutResult(status -> {
+                        IotIncident committed = iotIncidentRepository.findById(incidentId).orElseThrow();
+                        dispatchAlertNotifications(committed, reasons);
+                        committed.setNotificationStatus("SENT");
+                        iotIncidentRepository.save(committed);
+                    });
+                } catch (Exception exception) {
+                    log.error("Failed to dispatch alert notifications for incident {}", incidentId, exception);
+                    transaction.executeWithoutResult(status -> iotIncidentRepository.findById(incidentId)
+                            .ifPresent(committed -> {
+                                committed.setNotificationStatus("FAILED");
+                                iotIncidentRepository.save(committed);
+                            }));
+                }
+            }
+        });
+    }
+
+    private void broadcastAfterCommit(IotIncidentResponse response) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    messagingTemplate.convertAndSend("/topic/iot/incidents", response);
+                } catch (Exception exception) {
+                    log.error("Failed to broadcast incident {}", response.getId(), exception);
+                }
+            }
+        });
     }
 
     private void dispatchAlertNotifications(IotIncident incident, List<String> reasons) {
@@ -296,18 +318,33 @@ public class IotIncidentService {
                 ? NotifyKind.DANGER
                 : NotifyKind.WARNING;
 
-        String targetPath = "/management/iot-incidents/" + incident.getId();
-
-        notifyService.createSystemNotify(
+        List<User> staffRecipients = recipients.stream().filter(user -> user.getRole() != UserRole.STUDENT).toList();
+        List<User> studentRecipients = recipients.stream().filter(user -> user.getRole() == UserRole.STUDENT).toList();
+        if (!staffRecipients.isEmpty()) notifyService.createSystemNotify(
                 incident.getEventId(),
                 title,
                 contentBuilder.toString().trim(),
                 kind,
                 priority,
-                targetPath,
+                "/management/iot-incidents/" + incident.getId(),
                 true,
-                recipients
+                staffRecipients
         );
+        if (!studentRecipients.isEmpty()) notifyService.createSystemNotify(
+                incident.getEventId(), title, contentBuilder.toString().trim(), kind, priority,
+                "/student/iot-incidents/" + incident.getId(), true, studentRecipients);
+    }
+
+    @Transactional(readOnly = true)
+    public IotIncidentResponse getStudentIncidentById(String id) {
+        String studentId = currentUserService.getCurrentStudent().getId();
+        IotIncident incident = iotIncidentRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sự cố"));
+        if (!notifyRepository.existsBySourceTypeAndSourceIdAndRecipientId(
+                NotifySourceType.SYSTEM, incident.getEventId(), studentId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sự cố của bạn");
+        }
+        return IotIncidentResponse.from(incident);
     }
 
     @Transactional(readOnly = true)

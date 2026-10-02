@@ -23,7 +23,8 @@ class BillServiceOffsetTests {
     @BeforeEach
     void setUp() {
         billRepository = mock(BillRepository.class);
-        billService = new BillService(billRepository, mock(CurrentUserService.class), mock(AuditLogService.class));
+        billService = new BillService(billRepository, mock(CurrentUserService.class),
+                mock(AuditLogService.class), mock(BusinessNotifier.class));
     }
 
     private static Bill bill(String title, String amount, BillStatus status, int daysAgo) {

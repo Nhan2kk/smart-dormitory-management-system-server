@@ -9,6 +9,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.Suppor
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.StudentFeedbackHistoryItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.IssueLocation;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenancePriority;
@@ -45,6 +47,7 @@ public class SupportMaintenanceRequestService {
     private final AssetService assetService;
     private final BillService billService;
     private final SupportMaintenanceFeedbackRepository feedbackRepository;
+    private final BusinessNotifier notifier;
     private final long autoConfirmDays;
 
     public SupportMaintenanceRequestService(
@@ -55,6 +58,7 @@ public class SupportMaintenanceRequestService {
             AssetService assetService,
             BillService billService,
             SupportMaintenanceFeedbackRepository feedbackRepository,
+            BusinessNotifier notifier,
             @Value("${app.support-maintenance.auto-confirm-days:7}") long autoConfirmDays) {
         this.requestRepository = requestRepository;
         this.currentUserService = currentUserService;
@@ -63,6 +67,7 @@ public class SupportMaintenanceRequestService {
         this.assetService = assetService;
         this.billService = billService;
         this.feedbackRepository = feedbackRepository;
+        this.notifier = notifier;
         this.autoConfirmDays = autoConfirmDays;
     }
 
@@ -91,7 +96,9 @@ public class SupportMaintenanceRequestService {
             }
         });
 
-        return toResponse(requestRepository.save(request));
+        SupportMaintenanceRequest saved = requestRepository.save(request);
+        notifyStaff(saved, "SUBMITTED", "Yêu cầu sửa chữa mới", "Sinh viên đã gửi yêu cầu sửa chữa.");
+        return toResponse(saved);
     }
 
     public SupportMaintenanceRequest createFromCheckIn(
@@ -109,7 +116,9 @@ public class SupportMaintenanceRequestService {
             request.setBuilding(residency.getBuilding());
             request.setRoom(residency.getRoom());
         }
-        return requestRepository.save(request);
+        SupportMaintenanceRequest saved = requestRepository.save(request);
+        notifyStaff(saved, "SUBMITTED", "Yêu cầu sửa chữa mới", "Có sự cố được ghi nhận khi nhận phòng.");
+        return saved;
     }
 
     @Transactional
@@ -159,6 +168,7 @@ public class SupportMaintenanceRequestService {
         request.setStatus(SupportMaintenanceStatus.RECEIVED);
         request.setReceivedAt(OffsetDateTime.now(ZoneOffset.UTC));
         applyProcessing(request, processRequest);
+        notifyStudent(request, "RECEIVED", "Yêu cầu đã được tiếp nhận", "Nhân viên đã tiếp nhận yêu cầu sửa chữa của bạn.", NotifyKind.INFO);
         return toResponse(requestRepository.save(request));
     }
 
@@ -171,6 +181,7 @@ public class SupportMaintenanceRequestService {
         }
         request.setStatus(SupportMaintenanceStatus.REJECTED);
         applyProcessing(request, processRequest);
+        notifyStudent(request, "REJECTED", "Yêu cầu sửa chữa bị từ chối", "Lý do: " + request.getProcessedNote(), NotifyKind.WARNING);
         return toResponse(requestRepository.save(request));
     }
 
@@ -216,6 +227,10 @@ public class SupportMaintenanceRequestService {
                             costAmount,
                             request.getProcessedBy()));
         }
+        String repairContent = responsibility == CostResponsibility.STUDENT && costAmount != null && costAmount.signum() > 0
+                ? "Yêu cầu đã sửa xong. Bạn cần xác nhận kết quả và thanh toán phí sửa chữa " + costAmount + "."
+                : "Yêu cầu đã sửa xong. Vui lòng xác nhận kết quả sửa chữa.";
+        notifyStudent(request, "REPAIRED", "Yêu cầu đã sửa xong", repairContent, NotifyKind.SUCCESS);
         return toResponse(requestRepository.save(request));
     }
 
@@ -258,9 +273,19 @@ public class SupportMaintenanceRequestService {
             request.setStatus(SupportMaintenanceStatus.COMPLETED);
             request.setCompletedAt(now);
             request.setCompletedBy(currentUserService.getCurrentUser().getUsername());
+            notifyStaff(request, "COMPLETED", "Sinh viên đã xác nhận sửa chữa", "Sinh viên xác nhận sự cố đã được khắc phục.");
         } else {
             request.setStatus(SupportMaintenanceStatus.REOPENED);
             request.setReopenCount(request.getReopenCount() + 1);
+            if (request.getProcessedBy() != null) {
+                notifier.staffMember("MAINTENANCE", request.getId(), "REOPENED:" + request.getReopenCount(),
+                        request.getProcessedBy(), "Yêu cầu sửa chữa cần xử lý lại",
+                        "Sinh viên phản hồi sự cố chưa được khắc phục.",
+                        "/requests/support-maintenance?id=" + request.getId());
+            } else {
+                notifyStaff(request, "REOPENED:" + request.getReopenCount(),
+                        "Yêu cầu sửa chữa cần xử lý lại", "Sinh viên phản hồi sự cố chưa được khắc phục.");
+            }
         }
         return toResponse(requestRepository.save(request));
     }
@@ -276,9 +301,22 @@ public class SupportMaintenanceRequestService {
             request.setStatus(SupportMaintenanceStatus.COMPLETED);
             request.setCompletedAt(OffsetDateTime.now(ZoneOffset.UTC));
             request.setCompletedBy("system");
+            notifyStaff(request, "AUTO_COMPLETED", "Yêu cầu sửa chữa tự hoàn tất", "Yêu cầu đã được tự động xác nhận sau thời hạn phản hồi.");
             return requestRepository.save(request);
         }
         return request;
+    }
+
+    private void notifyStudent(SupportMaintenanceRequest request, String transition, String title,
+            String content, NotifyKind kind) {
+        notifier.student("MAINTENANCE", request.getId(), transition, request.getStudentId(), title, content,
+                kind, NotificationPriority.IMPORTANT, "/student/requests?kind=supportMaintenance&id=" + request.getId());
+    }
+
+    private void notifyStaff(SupportMaintenanceRequest request, String transition, String title, String content) {
+        notifier.staff("MAINTENANCE", request.getId(), transition, title, content,
+                NotifyKind.INFO, NotificationPriority.NORMAL,
+                "/requests/support-maintenance?id=" + request.getId());
     }
 
     private CostResponsibility parseCostResponsibility(String value) {

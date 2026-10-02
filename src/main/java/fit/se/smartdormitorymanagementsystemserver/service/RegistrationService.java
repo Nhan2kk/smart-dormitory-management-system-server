@@ -4,6 +4,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
@@ -38,6 +40,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -57,6 +60,7 @@ public class RegistrationService {
     private final ResidencyRecordService residencyRecordService;
     private final CheckInRecordFactory checkInRecordFactory;
     private final AuditLogService auditLogService;
+    private final BusinessNotifier notifier;
     private final long paymentDeadlineHours;
 
     public RegistrationService(
@@ -72,6 +76,7 @@ public class RegistrationService {
             ResidencyRecordService residencyRecordService,
             CheckInRecordFactory checkInRecordFactory,
             AuditLogService auditLogService,
+            BusinessNotifier notifier,
             @Value("${app.registration.payment-deadline-hours:24}") long paymentDeadlineHours) {
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
@@ -85,6 +90,7 @@ public class RegistrationService {
         this.residencyRecordService = residencyRecordService;
         this.checkInRecordFactory = checkInRecordFactory;
         this.auditLogService = auditLogService;
+        this.notifier = notifier;
         this.paymentDeadlineHours = paymentDeadlineHours;
     }
 
@@ -147,6 +153,8 @@ public class RegistrationService {
         registration.setStatus(RegistrationStatus.PENDING_PAYMENT);
         registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plusHours(paymentDeadlineHours));
         Registration saved = registrationRepository.save(registration);
+        notifyStudent(saved, "SUBMITTED", "Đăng ký KTX đã được ghi nhận",
+                "Vui lòng thanh toán trước " + saved.getPaymentDeadline() + ".", NotifyKind.INFO);
 
         bed.setStatus(BedStatus.RESERVED);
         bed.setStudentId(student.getId());
@@ -170,6 +178,7 @@ public class RegistrationService {
         Registration registration = registrationRepository
                 .findFirstByStudentIdOrderByCreatedAtDesc(student.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Chưa có đăng ký KTX nào"));
+        registration = registrationRepository.findLockedById(registration.getId()).orElseThrow();
         expireIfNeeded(registration);
         return RegistrationResponse.from(registration);
     }
@@ -177,7 +186,7 @@ public class RegistrationService {
     @Transactional
     public RegistrationResponse pay(String id) {
         Student student = currentUserService.getCurrentStudent();
-        Registration registration = findOrThrow(id);
+        Registration registration = findLockedOrThrow(id);
         if (!registration.getStudentId().equals(student.getId())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký");
         }
@@ -202,7 +211,7 @@ public class RegistrationService {
     @Transactional
     public RegistrationResponse cancel(String id) {
         Student student = currentUserService.getCurrentStudent();
-        Registration registration = findOrThrow(id);
+        Registration registration = findLockedOrThrow(id);
         if (!registration.getStudentId().equals(student.getId())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký");
         }
@@ -214,6 +223,7 @@ public class RegistrationService {
         releaseBed(registration);
         registration.setStatus(RegistrationStatus.CANCELLED);
         Registration saved = registrationRepository.save(registration);
+        notifyStudent(saved, "CANCELLED", "Đăng ký KTX đã được hủy", "Bạn đã hủy đăng ký KTX.", NotifyKind.INFO);
         auditRegistration(
                 "HUY_DANG_KY_KTX",
                 "Hủy đăng ký ký túc xá",
@@ -253,7 +263,7 @@ public class RegistrationService {
     public RegistrationResponse approve(String id, String note) {
         currentUserService.requireStaff();
         User actor = currentUserService.getCurrentUser();
-        Registration registration = findOrThrow(id);
+        Registration registration = findLockedOrThrow(id);
         if (registration.getStatus() != RegistrationStatus.PAID) {
             throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể duyệt đăng ký đã thanh toán");
         }
@@ -297,6 +307,8 @@ public class RegistrationService {
         registration.setProcessedBy(processedBy);
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
+        notifyStudent(saved, "APPROVED", "Đăng ký KTX đã được duyệt",
+                "Bạn có thể tiếp tục thủ tục nhận phòng.", NotifyKind.SUCCESS);
 
         checkInRecordFactory.createForApprovedRegistration(saved);
         return saved;
@@ -306,7 +318,7 @@ public class RegistrationService {
     public RegistrationResponse reject(String id, String note) {
         currentUserService.requireStaff();
         User actor = currentUserService.getCurrentUser();
-        Registration registration = findOrThrow(id);
+        Registration registration = findLockedOrThrow(id);
         if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
                 && registration.getStatus() != RegistrationStatus.PAID) {
             throw new ApiException(HttpStatus.CONFLICT, "Đăng ký đã được xử lý trước đó");
@@ -318,6 +330,8 @@ public class RegistrationService {
         registration.setProcessedBy(actor.getUsername());
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
+        notifyStudent(saved, "REJECTED", "Đăng ký KTX bị từ chối",
+                "Lý do: " + (note == null ? "Không được cung cấp" : note), NotifyKind.WARNING);
         auditRegistration(
                 "TU_CHOI_DANG_KY_KTX",
                 "Từ chối đăng ký ký túc xá",
@@ -363,6 +377,8 @@ public class RegistrationService {
             releaseBed(registration);
             registration.setStatus(RegistrationStatus.EXPIRED);
             Registration saved = registrationRepository.save(registration);
+            notifyStudent(saved, "EXPIRED", "Đăng ký KTX đã hết hạn",
+                    "Đăng ký hết hạn thanh toán và giường đã được trả lại.", NotifyKind.WARNING);
             auditRegistration(
                     "HET_HAN_DANG_KY_KTX",
                     "Đăng ký ký túc xá hết hạn thanh toán",
@@ -372,6 +388,30 @@ public class RegistrationService {
                     currentUserService.getCurrentUser(),
                     Map.of("paymentDeadline", saved.getPaymentDeadline().toString()));
         }
+    }
+
+    @Scheduled(fixedDelayString = "${app.registration.expiry-scan-ms:60000}")
+    @Transactional
+    public void expireDueRegistrations() {
+        var due = registrationRepository.findByStatusAndPaymentDeadlineBefore(
+                RegistrationStatus.PENDING_PAYMENT, OffsetDateTime.now(ZoneOffset.UTC), PageRequest.of(0, 100));
+        for (Registration registration : due) {
+            registration = registrationRepository.findLockedById(registration.getId()).orElseThrow();
+            if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
+                    || registration.getPaymentDeadline() == null
+                    || !registration.getPaymentDeadline().isBefore(OffsetDateTime.now(ZoneOffset.UTC))) continue;
+            releaseBed(registration);
+            registration.setStatus(RegistrationStatus.EXPIRED);
+            registrationRepository.save(registration);
+            notifyStudent(registration, "EXPIRED", "Đăng ký KTX đã hết hạn",
+                    "Đăng ký hết hạn thanh toán và giường đã được trả lại.", NotifyKind.WARNING);
+        }
+    }
+
+    private void notifyStudent(Registration registration, String transition, String title, String content,
+            NotifyKind kind) {
+        notifier.student("REGISTRATION", registration.getId(), transition, registration.getStudentId(),
+                title, content, kind, NotificationPriority.IMPORTANT, "/student/register-dorm");
     }
 
     private void auditRegistration(
@@ -425,6 +465,11 @@ public class RegistrationService {
     private Registration findOrThrow(String id) {
         return registrationRepository
                 .findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký"));
+    }
+
+    private Registration findLockedOrThrow(String id) {
+        return registrationRepository.findLockedById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký"));
     }
 

@@ -6,6 +6,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillType;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
@@ -32,14 +34,17 @@ public class BillService {
     private final BillRepository billRepository;
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
+    private final BusinessNotifier notifier;
 
     public BillService(
             BillRepository billRepository,
             CurrentUserService currentUserService,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            BusinessNotifier notifier) {
         this.billRepository = billRepository;
         this.currentUserService = currentUserService;
         this.auditLogService = auditLogService;
+        this.notifier = notifier;
     }
 
     @Transactional
@@ -168,6 +173,9 @@ public class BillService {
         bill.setPaymentMethod(payRequest != null ? payRequest.paymentMethod() : null);
         bill.setPaidAt(OffsetDateTime.now(ZoneOffset.UTC));
         Bill saved = billRepository.save(bill);
+        notifier.student("BILL", saved.getId(), "PAID", saved.getStudentId(),
+                "Thanh toán hóa đơn thành công", "Hóa đơn " + saved.getTitle() + " đã được thanh toán.",
+                NotifyKind.SUCCESS, NotificationPriority.NORMAL, "/student/debts");
         auditLogService.recordSuccessAfterCommit(
                 AuditLogService.PAYMENT_CATEGORY,
                 "THANH_TOAN_HOA_DON",

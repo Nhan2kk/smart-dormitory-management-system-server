@@ -14,6 +14,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransfer
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
@@ -66,6 +68,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -88,6 +91,7 @@ public class RoomTransferRequestService {
     private final AssetChecklistBuilder assetChecklistBuilder;
     private final RefundProofSupport refundProofSupport;
     private final RoomCheckoutRequestRepository roomCheckoutRequestRepository;
+    private final BusinessNotifier notifier;
     private final long settlementDeadlineDays;
 
     public RoomTransferRequestService(
@@ -109,6 +113,7 @@ public class RoomTransferRequestService {
             AssetChecklistBuilder assetChecklistBuilder,
             RefundProofSupport refundProofSupport,
             RoomCheckoutRequestRepository roomCheckoutRequestRepository,
+            BusinessNotifier notifier,
             @Value("${app.room-transfer.settlement-deadline-days:3}") long settlementDeadlineDays) {
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
@@ -128,6 +133,7 @@ public class RoomTransferRequestService {
         this.assetChecklistBuilder = assetChecklistBuilder;
         this.refundProofSupport = refundProofSupport;
         this.roomCheckoutRequestRepository = roomCheckoutRequestRepository;
+        this.notifier = notifier;
         this.settlementDeadlineDays = settlementDeadlineDays;
     }
 
@@ -153,7 +159,9 @@ public class RoomTransferRequestService {
                 requestDto.reason(),
                 requestDto.attachmentIds(),
                 null);
-        return toResponse(requestRepository.save(request));
+        RoomTransferRequest saved = requestRepository.save(request);
+        notifyStaff(saved, "SUBMITTED", "Yêu cầu chuyển phòng mới", "Sinh viên đã gửi yêu cầu chuyển phòng.");
+        return toResponse(saved);
     }
 
     @Transactional
@@ -172,7 +180,9 @@ public class RoomTransferRequestService {
                 requestDto.reason(),
                 null,
                 checkInId);
-        return toResponse(requestRepository.save(request));
+        RoomTransferRequest saved = requestRepository.save(request);
+        notifyStaff(saved, "SUBMITTED", "Yêu cầu chuyển phòng mới", "Sinh viên đã gửi yêu cầu chuyển phòng khi nhận phòng.");
+        return toResponse(saved);
     }
 
     private RoomTransferRequest buildRequest(
@@ -432,6 +442,11 @@ public class RoomTransferRequestService {
             desiredBed.setStatus(BedStatus.RESERVED);
             bedRepository.save(desiredBed);
         }
+        notifyStudent(request, request.getStatus().name(), "Yêu cầu chuyển phòng đã được xử lý",
+                request.getStatus() == RoomTransferStatus.APPROVED
+                        ? "Yêu cầu đã được duyệt. Vui lòng hoàn tất nhận phòng mới."
+                        : "Yêu cầu đang chờ tất toán. Vui lòng kiểm tra các khoản cần thanh toán hoặc hoàn trả.",
+                NotifyKind.INFO);
         return toResponse(requestRepository.save(request));
     }
 
@@ -478,6 +493,8 @@ public class RoomTransferRequestService {
         }
         request.setStatus(RoomTransferStatus.REJECTED);
         applyProcessing(request, processRequest != null ? processRequest.note() : null);
+        notifyStudent(request, "REJECTED", "Yêu cầu chuyển phòng bị từ chối",
+                "Lý do: " + request.getProcessedNote(), NotifyKind.WARNING);
         return toResponse(requestRepository.save(request));
     }
 
@@ -502,6 +519,7 @@ public class RoomTransferRequestService {
         request.setForcedCompletionNote(processRequest.reason().trim());
         request.setForcedCompletionBy(currentUserService.getCurrentUser().getUsername());
         request.setForcedCompletionAt(now);
+        notifyStudent(request, "APPROVED", "Chuyển phòng đã hoàn tất", "Yêu cầu chuyển phòng đã được hoàn tất.", NotifyKind.SUCCESS);
         return toResponse(requestRepository.save(request));
     }
 
@@ -510,6 +528,14 @@ public class RoomTransferRequestService {
     @Transactional
     public void syncSettlementAfterPayment(String roomTransferRequestId) {
         requestRepository.findById(roomTransferRequestId).ifPresent(this::syncSettlement);
+    }
+
+    @Scheduled(fixedDelayString = "${app.room-transfer.expiry-scan-ms:60000}")
+    @Transactional
+    public void expireDueTransfers() {
+        requestRepository.findByStatusAndSettlementDueAtBefore(
+                RoomTransferStatus.AWAITING_SETTLEMENT, OffsetDateTime.now(ZoneOffset.UTC), PageRequest.of(0, 100))
+                .forEach(this::syncSettlement);
     }
 
     private RoomTransferRequest syncSettlement(RoomTransferRequest request) {
@@ -521,6 +547,7 @@ public class RoomTransferRequestService {
             completeTransfer(request, now);
             request.setStatus(RoomTransferStatus.APPROVED);
             request.setSettledAt(now);
+            notifyStudent(request, "APPROVED", "Chuyển phòng đã hoàn tất", "Các khoản tất toán đã hoàn thành.", NotifyKind.SUCCESS);
             return requestRepository.save(request);
         }
         // Hạn tất toán chỉ áp dụng cho khoản SV phải nộp (có bill); khoản KTX phải hoàn trả không
@@ -535,6 +562,7 @@ public class RoomTransferRequestService {
             }
             request.setStatus(RoomTransferStatus.EXPIRED);
             request.setExpiredAt(now);
+            notifyStudent(request, "EXPIRED", "Yêu cầu chuyển phòng hết hạn", "Hạn tất toán đã qua và giường dự kiến được giải phóng.", NotifyKind.WARNING);
             return requestRepository.save(request);
         }
         return request;
@@ -543,6 +571,18 @@ public class RoomTransferRequestService {
     /** Đã hết mọi ràng buộc tài chính chưa: mọi hoá đơn tất toán (nếu có) đã PAID, và khoản hoàn
      * trả (nếu có) đã được BQL xác nhận. Danh sách bill rỗng nghĩa là không có bill nào cần chờ
      * (allMatch trên stream rỗng luôn true) — đúng cho trường hợp chỉ chờ hoàn trả, không có bill. */
+    private void notifyStudent(RoomTransferRequest request, String transition, String title,
+            String content, NotifyKind kind) {
+        notifier.student("ROOM_TRANSFER", request.getId(), transition, request.getStudentId(), title,
+                content, kind, NotificationPriority.IMPORTANT, "/student/requests?kind=roomTransfer&id=" + request.getId());
+    }
+
+    private void notifyStaff(RoomTransferRequest request, String transition, String title, String content) {
+        notifier.staff("ROOM_TRANSFER", request.getId(), transition, title, content,
+                NotifyKind.INFO, NotificationPriority.NORMAL,
+                "/requests/room-transfers?id=" + request.getId());
+    }
+
     private boolean isFinanciallyClear(RoomTransferRequest request) {
         List<Bill> bills = billService.findAllBySource(BillSourceType.ROOM_TRANSFER_REQUEST, request.getId());
         boolean billsClear = bills.stream().allMatch(bill -> bill.getStatus() == BillStatus.PAID);
