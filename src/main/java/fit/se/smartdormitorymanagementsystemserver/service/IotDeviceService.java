@@ -83,7 +83,7 @@ public class IotDeviceService {
             dev.setName("Bộ đo điện nước thông minh P." + roomCode);
             dev.setType("ENERGY_WATER_METER");
             dev.setRoomCode(roomCode);
-            dev.setPhysicalInstalled("REAL".equals(mode));
+            dev.setPhysicalInstalled("REAL".equals(mode) || dev.isPhysicalInstalled());
             dev.setBuildingCode(buildingCode);
             dev.setFloor(floor);
             dev.setFirmwareVersion("v1.2.0-pzem-flow");
@@ -259,6 +259,7 @@ public class IotDeviceService {
                 .type(device.getType())
                 .roomId(device.getRoomId())
                 .roomCode(device.getRoomCode())
+                .physicalInstalled(device.isPhysicalInstalled())
                 .buildingCode(device.getBuildingCode())
                 .floor(device.getFloor())
                 .ipAddress(device.getIpAddress())

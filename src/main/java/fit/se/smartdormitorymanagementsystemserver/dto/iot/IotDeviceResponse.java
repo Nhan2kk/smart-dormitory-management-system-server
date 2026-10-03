@@ -18,6 +18,7 @@ public class IotDeviceResponse {
     private String type;
     private String roomId;
     private String roomCode;
+    private boolean physicalInstalled;
     private String buildingCode;
     private Integer floor;
     private String ipAddress;
