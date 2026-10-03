@@ -104,13 +104,6 @@ public class UtilityManagementController {
         ));
     }
 
-    @PostMapping("/simulate/seed")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.quan_ly')")
-    public ResponseEntity<String> seedSimulatedTelemetry(
-            @RequestBody(required = false) Map<String, Object> body) {
-        return forwardPostRequest("simulate/seed", body != null ? body : Map.of());
-    }
-
     private Map<String, Object> buildFilterPayload(
             Map<String, Object> body, String building, Integer month, Integer year, String status, String keyword) {
         Map<String, Object> payload = new java.util.HashMap<>();
