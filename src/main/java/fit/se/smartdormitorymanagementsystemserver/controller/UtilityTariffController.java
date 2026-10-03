@@ -23,15 +23,8 @@ public class UtilityTariffController {
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('gia_dien_nuoc.quan_ly')")
     public TariffDtos.Tariff create(@RequestBody TariffDtos.Create request) { return service.create(request); }
 
-    @PostMapping("/update")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('gia_dien_nuoc.quan_ly')")
-    public TariffDtos.Tariff update(@RequestBody TariffDtos.Update request) { return service.update(request); }
-
     @PostMapping("/preview")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('gia_dien_nuoc.xem')")
     public TariffDtos.Calculation preview(@RequestBody TariffDtos.Preview request) { return service.preview(request); }
 
-    @PostMapping("/activate")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('gia_dien_nuoc.quan_ly')")
-    public TariffDtos.Tariff activate(@RequestBody TariffDtos.Activate request) { return service.activate(request); }
 }

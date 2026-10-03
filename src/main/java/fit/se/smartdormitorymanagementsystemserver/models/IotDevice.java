@@ -37,6 +37,9 @@ public class IotDevice {
     @Column(name = "room_code", length = 30)
     private String roomCode;
 
+    @Column(name = "physical_installed", nullable = false)
+    private boolean physicalInstalled;
+
     @Column(name = "building_code", length = 30)
     private String buildingCode;
 

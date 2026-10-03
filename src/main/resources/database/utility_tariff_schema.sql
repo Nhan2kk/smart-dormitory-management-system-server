@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS utility_tariff_version (
     activated_at TIMESTAMP WITH TIME ZONE,
     CONSTRAINT chk_utility_tariff_commodity CHECK (commodity IN ('ELECTRICITY', 'WATER')),
     CONSTRAINT chk_utility_tariff_mode CHECK (pricing_mode IN ('PROGRESSIVE', 'FLAT_PER_UNIT')),
-    CONSTRAINT chk_utility_tariff_status CHECK (status IN ('DRAFT', 'SCHEDULED', 'ACTIVE', 'SUPERSEDED')),
+    CONSTRAINT chk_utility_tariff_status CHECK (status IN ('SCHEDULED', 'ACTIVE', 'SUPERSEDED')),
     CONSTRAINT chk_utility_tariff_dates CHECK (effective_to IS NULL OR effective_to > effective_from)
 );
 

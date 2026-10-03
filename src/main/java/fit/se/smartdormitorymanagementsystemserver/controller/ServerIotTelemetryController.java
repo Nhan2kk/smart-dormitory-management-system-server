@@ -202,6 +202,7 @@ public class ServerIotTelemetryController {
                     IotDevice dev = devOpt.get();
                     dev.setLastPingAt(OffsetDateTime.now(ZoneOffset.UTC));
                     dev.setStatus(IotDeviceStatus.ONLINE);
+                    dev.setPhysicalInstalled(true);
                     iotDeviceRepository.save(dev);
                 }
             }

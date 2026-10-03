@@ -83,6 +83,7 @@ public class IotDeviceService {
             dev.setName("Bộ đo điện nước thông minh P." + roomCode);
             dev.setType("ENERGY_WATER_METER");
             dev.setRoomCode(roomCode);
+            dev.setPhysicalInstalled("REAL".equals(mode));
             dev.setBuildingCode(buildingCode);
             dev.setFloor(floor);
             dev.setFirmwareVersion("v1.2.0-pzem-flow");
@@ -166,6 +167,7 @@ public class IotDeviceService {
         device.setType(request.getType() != null ? request.getType() : "METER_HUB");
         device.setRoomId(request.getRoomId());
         device.setRoomCode(request.getRoomCode() != null ? request.getRoomCode().trim().toUpperCase() : null);
+        device.setPhysicalInstalled(Boolean.TRUE.equals(request.getPhysicalInstalled()));
         device.setBuildingCode(request.getBuildingCode() != null ? request.getBuildingCode().trim().toUpperCase() : null);
         device.setFloor(request.getFloor());
         device.setIpAddress(request.getIpAddress());
@@ -192,6 +194,9 @@ public class IotDeviceService {
         if (request.getType() != null) device.setType(request.getType());
         device.setRoomId(request.getRoomId());
         device.setRoomCode(request.getRoomCode() != null ? request.getRoomCode().trim().toUpperCase() : null);
+        if (request.getPhysicalInstalled() != null) {
+            device.setPhysicalInstalled(request.getPhysicalInstalled());
+        }
         device.setBuildingCode(request.getBuildingCode() != null ? request.getBuildingCode().trim().toUpperCase() : null);
         device.setFloor(request.getFloor());
         device.setIpAddress(request.getIpAddress());

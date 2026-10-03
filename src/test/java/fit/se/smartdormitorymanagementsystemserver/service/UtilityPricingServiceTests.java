@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffTier;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffVersion;
+import fit.se.smartdormitorymanagementsystemserver.dto.utilitytariff.TariffDtos;
 import java.math.BigDecimal;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class UtilityPricingServiceTests {
@@ -35,6 +37,17 @@ class UtilityPricingServiceTests {
         assertEquals(new BigDecimal("37500"), pricing.calculate(tariff, new BigDecimal("2.5")).estimatedCost());
         assertNull(pricing.calculate(null, BigDecimal.ONE).estimatedCost());
         assertNull(pricing.calculate(tariff, null).estimatedCost());
+    }
+
+    @Test
+    void previewsUnsavedTiersWithoutRepository() {
+        UtilityTariffService service = new UtilityTariffService(null, pricing, null, null, null);
+        var preview = service.preview(new TariffDtos.Preview(null, new BigDecimal("60"), null,
+                "PROGRESSIVE", List.of(
+                        new TariffDtos.Tier(BigDecimal.ZERO, new BigDecimal("50"), new BigDecimal("1728")),
+                        new TariffDtos.Tier(new BigDecimal("50"), null, new BigDecimal("1786")))));
+        assertEquals(new BigDecimal("104260"), preview.estimatedCost());
+        assertNull(preview.tariffVersionId());
     }
 
     private void add(UtilityTariffVersion tariff, int ordinal, String lower, String upper, String price) {

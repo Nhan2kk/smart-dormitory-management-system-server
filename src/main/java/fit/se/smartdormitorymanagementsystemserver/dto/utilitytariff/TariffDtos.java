@@ -10,9 +10,8 @@ public final class TariffDtos {
     public record Tier(BigDecimal lowerInclusive, BigDecimal upperExclusive, BigDecimal unitPrice) {}
     public record Search(String commodity, String status, LocalDate at, Integer page, Integer size) {}
     public record Create(String commodity, String pricingMode, LocalDate effectiveFrom, List<Tier> tiers) {}
-    public record Update(String tariffId, Long version, LocalDate effectiveFrom, String pricingMode, List<Tier> tiers) {}
-    public record Preview(String tariffId, BigDecimal consumption, LocalDate calculationDate) {}
-    public record Activate(String tariffId, Long version, LocalDate effectiveFrom) {}
+    public record Preview(String tariffId, BigDecimal consumption, LocalDate calculationDate,
+                          String pricingMode, List<Tier> tiers) {}
     public record Tariff(String id, String commodity, String pricingMode, LocalDate effectiveFrom,
                          LocalDate effectiveTo, String status, long version, List<Tier> tiers,
                          String createdBy, OffsetDateTime createdAt) {}

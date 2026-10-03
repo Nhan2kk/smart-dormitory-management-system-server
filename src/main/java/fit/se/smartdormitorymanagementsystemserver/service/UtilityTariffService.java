@@ -36,7 +36,8 @@ public class UtilityTariffService {
         List<UtilityTariffVersion> all = request != null && request.commodity() != null
                 ? repository.findByCommodityOrderByEffectiveFromDesc(validateCommodity(request.commodity()))
                 : repository.findAll();
-        return all.stream().filter(t -> request == null || request.status() == null || effectiveStatus(t).equals(request.status()))
+        return all.stream().filter(t -> !"DRAFT".equals(t.getStatus()))
+                .filter(t -> request == null || request.status() == null || effectiveStatus(t).equals(request.status()))
                 .filter(t -> request == null || request.at() == null || (!t.getEffectiveFrom().isAfter(request.at())
                         && (t.getEffectiveTo() == null || request.at().isBefore(t.getEffectiveTo()))))
                 .sorted(Comparator.comparing(UtilityTariffVersion::getCreatedAt).reversed())
@@ -55,50 +56,10 @@ public class UtilityTariffService {
         tariff.setCommodity(commodity); tariff.setPricingMode(mode); tariff.setEffectiveFrom(request.effectiveFrom());
         tariff.setCreatedBy(users.getCurrentUser().getUsername());
         setTiers(tariff, request.tiers());
-        UtilityTariffVersion saved = repository.saveAndFlush(tariff);
-        log("CREATE", saved);
-        return response(saved);
-    }
-
-    @Transactional
-    public TariffDtos.Tariff update(TariffDtos.Update request) {
-        if (request == null) bad("Thiếu request");
-        UtilityTariffVersion tariff = find(request.tariffId());
-        requireDraft(tariff); requireVersion(tariff, request.version());
-        if (request.effectiveFrom() != null) tariff.setEffectiveFrom(request.effectiveFrom());
-        String mode = request.pricingMode() == null ? tariff.getPricingMode() : validateMode(request.pricingMode());
-        List<TariffDtos.Tier> tiers = request.tiers() == null ? tariff.getTiers().stream()
-                .map(t -> new TariffDtos.Tier(t.getLowerInclusive(), t.getUpperExclusive(), t.getUnitPrice())).toList() : request.tiers();
-        validateTiers(tiers, mode);
-        tariff.setPricingMode(mode);
-        if (request.tiers() != null) setTiers(tariff, tiers);
-        tariff.setUpdatedAt(OffsetDateTime.now());
-        UtilityTariffVersion saved = repository.saveAndFlush(tariff);
-        log("UPDATE", saved);
-        return response(saved);
-    }
-
-    @Transactional(readOnly = true)
-    public TariffDtos.Calculation preview(TariffDtos.Preview request) {
-        if (request == null || request.consumption() == null) bad("Thiếu sản lượng");
-        return pricing.calculate(find(request.tariffId()), request.consumption());
-    }
-
-    @Transactional
-    public TariffDtos.Tariff activate(TariffDtos.Activate request) {
-        if (request == null) bad("Thiếu request");
-        UtilityTariffVersion tariff = find(request.tariffId());
-        requireDraft(tariff); requireVersion(tariff, request.version());
-        if (request.effectiveFrom() != null) tariff.setEffectiveFrom(request.effectiveFrom());
-        validateTiers(tariff.getTiers().stream().map(t -> new TariffDtos.Tier(t.getLowerInclusive(), t.getUpperExclusive(), t.getUnitPrice())).toList(), tariff.getPricingMode());
-        // Serialize activation for one commodity even when there is no existing active row to lock.
-        entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(hashtext(:commodity))")
-                .setParameter("commodity", tariff.getCommodity()).getSingleResult();
-        List<UtilityTariffVersion> others = repository.findByCommodityOrderByEffectiveFromDesc(tariff.getCommodity()).stream()
-                .filter(t -> !t.getId().equals(tariff.getId()))
-                .filter(t -> "ACTIVE".equals(t.getStatus()) || "SCHEDULED".equals(t.getStatus()))
-                .toList();
-        if (others.stream().anyMatch(t -> t.getEffectiveFrom().equals(tariff.getEffectiveFrom()))) bad("Đã có giá bắt đầu cùng ngày");
+        lockCommodity(commodity);
+        List<UtilityTariffVersion> others = publishedTariffs(commodity);
+        if (others.stream().anyMatch(t -> t.getEffectiveFrom().equals(tariff.getEffectiveFrom())))
+            bad("Đã có giá bắt đầu cùng ngày");
         UtilityTariffVersion previous = others.stream().filter(t -> t.getEffectiveFrom().isBefore(tariff.getEffectiveFrom()))
                 .max(Comparator.comparing(UtilityTariffVersion::getEffectiveFrom)).orElse(null);
         UtilityTariffVersion next = others.stream().filter(t -> t.getEffectiveFrom().isAfter(tariff.getEffectiveFrom()))
@@ -106,10 +67,37 @@ public class UtilityTariffService {
         if (previous != null) { previous.setEffectiveTo(tariff.getEffectiveFrom()); repository.save(previous); }
         tariff.setEffectiveTo(next == null ? null : next.getEffectiveFrom());
         tariff.setStatus(tariff.getEffectiveFrom().isAfter(LocalDate.now(VN)) ? "SCHEDULED" : "ACTIVE");
-        tariff.setActivatedBy(users.getCurrentUser().getUsername()); tariff.setActivatedAt(OffsetDateTime.now());
+        tariff.setActivatedBy(users.getCurrentUser().getUsername());
+        tariff.setActivatedAt(OffsetDateTime.now());
         UtilityTariffVersion saved = repository.saveAndFlush(tariff);
-        log("ACTIVATE", saved);
+        log("CREATE", saved);
         return response(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public TariffDtos.Calculation preview(TariffDtos.Preview request) {
+        if (request == null || request.consumption() == null || request.consumption().signum() < 0)
+            bad("Sản lượng không hợp lệ");
+        if (request.pricingMode() != null || request.tiers() != null) {
+            String mode = validateMode(request.pricingMode());
+            validateTiers(request.tiers(), mode);
+            UtilityTariffVersion unsavedTariff = new UtilityTariffVersion();
+            unsavedTariff.setPricingMode(mode);
+            setTiers(unsavedTariff, request.tiers());
+            return pricing.calculate(unsavedTariff, request.consumption());
+        }
+        return pricing.calculate(find(request.tariffId()), request.consumption());
+    }
+
+    private void lockCommodity(String commodity) {
+        // Serialize publication even when no previous tariff row exists to lock.
+        entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(hashtext(:commodity))")
+                .setParameter("commodity", commodity).getSingleResult();
+    }
+    private List<UtilityTariffVersion> publishedTariffs(String commodity) {
+        return repository.findByCommodityOrderByEffectiveFromDesc(commodity).stream()
+                .filter(t -> !"DRAFT".equals(t.getStatus()))
+                .toList();
     }
 
     private void setTiers(UtilityTariffVersion tariff, List<TariffDtos.Tier> input) {
@@ -152,10 +140,6 @@ public class UtilityTariffService {
     private UtilityTariffVersion find(String id) {
         if (id == null) bad("Thiếu mã giá");
         return repository.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy cấu hình giá"));
-    }
-    private void requireDraft(UtilityTariffVersion tariff) { if (!"DRAFT".equals(tariff.getStatus())) bad("Chỉ sửa được bản nháp"); }
-    private void requireVersion(UtilityTariffVersion tariff, Long version) {
-        if (version == null || tariff.getVersion() != version) throw new ApiException(HttpStatus.CONFLICT, "Cấu hình đã được người khác cập nhật");
     }
     private void bad(String message) { throw new ApiException(HttpStatus.BAD_REQUEST, message); }
     private TariffDtos.Tariff response(UtilityTariffVersion t) {

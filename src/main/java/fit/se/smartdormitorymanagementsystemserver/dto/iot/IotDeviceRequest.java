@@ -21,6 +21,7 @@ public class IotDeviceRequest {
     private String type;
     private String roomId;
     private String roomCode;
+    private Boolean physicalInstalled;
     private String buildingCode;
     private Integer floor;
     private String ipAddress;

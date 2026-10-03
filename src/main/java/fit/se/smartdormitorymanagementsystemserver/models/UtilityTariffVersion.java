@@ -18,7 +18,7 @@ public class UtilityTariffVersion {
     @Column(name = "pricing_mode", nullable = false, length = 30) private String pricingMode;
     @Column(name = "effective_from", nullable = false) private LocalDate effectiveFrom;
     @Column(name = "effective_to") private LocalDate effectiveTo;
-    @Column(nullable = false, length = 20) private String status = "DRAFT";
+    @Column(nullable = false, length = 20) private String status;
     @Version private long version;
     @Column(name = "created_by", length = 100) private String createdBy;
     @Column(name = "activated_by", length = 100) private String activatedBy;
@@ -30,6 +30,8 @@ public class UtilityTariffVersion {
     private List<UtilityTariffTier> tiers = new ArrayList<>();
 
     @PrePersist void initialize() {
+        if (!"ACTIVE".equals(status) && !"SCHEDULED".equals(status))
+            throw new IllegalStateException("Cấu hình giá phải được công bố khi lưu");
         if (id == null) id = UUID.randomUUID().toString();
         if (createdAt == null) createdAt = OffsetDateTime.now();
         updatedAt = createdAt;

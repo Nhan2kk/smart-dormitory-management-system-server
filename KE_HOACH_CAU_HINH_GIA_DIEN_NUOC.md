@@ -5,39 +5,39 @@
 ## TRẠNG THÁI TRIỂN KHAI
 
 - Đã thêm hai entity/bảng `utility_tariff_version`, `utility_tariff_tier` và script PostgreSQL `src/main/resources/database/utility_tariff_schema.sql`. Môi trường phát triển dùng `ddl-auto=update`; khi triển khai môi trường dùng `validate`, chạy script SQL trước.
-- Đã thêm đủ năm API cấu hình bằng `POST` và body JSON, quyền xem/quản lý riêng, audit thao tác, phiên bản giá và kiểm tra bậc thêm/xóa. DTO được gộp trong `TariffDtos.java`; tier dùng quan hệ JPA, không cần repository riêng hay enum file riêng.
+- Đã thêm **ba API cấu hình** bằng `POST` và body JSON: `search`, `preview`, `create`. `create` lưu và công bố trong cùng giao dịch; trạng thái là `ACTIVE` hoặc `SCHEDULED` tùy ngày hiệu lực. **Không lưu bản nháp** và không còn API `update`/`activate`. Có quyền xem/quản lý riêng, audit và kiểm tra bậc thêm/xóa. DTO được gộp trong `TariffDtos.java`; tier dùng quan hệ JPA.
 - Đã nối giá toàn KTX vào ba API điện nước hiện có của BQL/SV. Giá có hiệu lực giữa tháng hoặc thiếu số đo thì chi phí tham khảo để `null`; giá lịch sử nêu trong tài liệu không được tự kích hoạt. Không nối API lập hóa đơn.
 - Đã thêm trang cấu hình BQL, điều hướng, type, i18n Việt/Anh và bỏ phép tính tiền hardcode ở FE/IoT. FE hiển thị chi phí tham khảo theo phòng/tháng, không gọi đó là khoản phải thu.
+- Màn hình chính là bảng phiên bản giá có bộ lọc và nút **Thêm cấu hình**. Nút mở modal để nhập giá và tính thử từ `pricingMode`, `tiers`, `consumption` qua `POST /management/utility-tariffs/preview`; lưu cấu hình trực tiếp từ modal. Chọn một dòng bảng để xem chi tiết trong modal chỉ đọc.
+
+**Quyết định mới này thay thế mọi mô tả về bản nháp, sửa bản nháp và nút kích hoạt còn sót trong đặc tả ban đầu bên dưới.**
 
 ## 0. CHỐT PHẠM VI TRIỂN KHAI
 
 | Hạng mục | Chốt thực hiện trong lần này |
 |---|---|
-| Bảng PostgreSQL mới | **2 bảng**: `utility_tariff_version` (phiên bản giá điện/nước toàn KTX) và `utility_tariff_tier` (danh sách bậc linh hoạt, có thể thêm/xóa trong bản nháp). Không thêm bảng hóa đơn. |
-| API | **8 API POST cần tạo/sửa**: 5 API cấu hình giá mới và 3 API điện nước hiện có được sửa response/cách tính. `POST /management/utilities/analytics` vẫn chạy như hiện tại, không cần sửa vì chỉ thống kê sản lượng. Từng request body ở D.2. Không thêm API lập hóa đơn. |
-| Màn hình mới | **1 trang BQL** `Cấu hình giá điện nước`, gồm form Điện/Nước, thêm/xóa bậc, xem trước, kích hoạt và lịch sử phiên bản. |
+| Bảng PostgreSQL mới | **2 bảng**: `utility_tariff_version` (phiên bản giá điện/nước toàn KTX) và `utility_tariff_tier` (danh sách bậc linh hoạt, thêm/xóa trong modal trước khi lưu). Không thêm bảng hóa đơn hoặc bảng nháp. |
+| API | **6 API POST tạo/sửa**: 3 API cấu hình giá mới và 3 API điện nước hiện có được sửa response/cách tính. `POST /management/utilities/analytics` giữ nguyên. Không thêm API lập hóa đơn. |
+| Màn hình mới | **1 trang BQL** `Cấu hình giá điện nước`, gồm tab Điện/Nước, bảng phiên bản, bộ lọc và nút **Thêm cấu hình** mở modal nhập giá/xem trước/lưu. |
 | Màn hình hiện có cần cập nhật | Trang điện nước BQL và trang điện nước SV dùng chi phí ước tính do server tính theo giá toàn KTX; bỏ số tiền tính từ giá hardcode. |
 
-**8 API POST cần tạo/sửa:**
+**6 API POST tạo/sửa:**
 
-| Tạo mới (5) | Sửa API hiện có (3) |
+| Tạo mới (3) | Sửa API hiện có (3) |
 |---|---|
 | `POST /management/utility-tariffs/search` | `POST /management/utilities/rooms` |
 | `POST /management/utility-tariffs/create` | `POST /management/utilities/summary` |
-| `POST /management/utility-tariffs/update` | `POST /student/utilities` |
-| `POST /management/utility-tariffs/preview` | — |
-| `POST /management/utility-tariffs/activate` | — |
+| `POST /management/utility-tariffs/preview` | `POST /student/utilities` |
 
 **Tạo mới — server** (đường dẫn gốc `src/main/java/fit/se/smartdormitorymanagementsystemserver/`):
 
-- `models/UtilityTariffVersion.java`, `models/UtilityTariffTier.java`; `repository/UtilityTariffVersionRepository.java`, `repository/UtilityTariffTierRepository.java`.
-- `enums/UtilityCommodity.java`, `enums/UtilityPricingMode.java`, `enums/UtilityTariffStatus.java`.
+- `models/UtilityTariffVersion.java`, `models/UtilityTariffTier.java`; `repository/UtilityTariffVersionRepository.java`.
 - `service/UtilityTariffService.java` (quản lý phiên bản) và `service/UtilityPricingService.java` (một hàm tính giá dùng chung); `controller/UtilityTariffController.java`.
-- `dto/utilitytariff/` gồm `TariffSearchRequest.java`, `TariffCreateRequest.java`, `TariffUpdateRequest.java`, `TariffPreviewRequest.java`, `TariffActivateRequest.java`, `TariffResponse.java`, `TariffTierResponse.java`, `TariffPreviewResponse.java`. Tạo migration SQL cho đúng **2 bảng** và ràng buộc hiệu lực; tên file migration theo cơ chế được chọn khi triển khai (repo hiện dùng `ddl-auto=update`).
+- `dto/utilitytariff/TariffDtos.java`; migration `src/main/resources/database/utility_tariff_schema.sql` cho đúng **2 bảng** và ràng buộc hiệu lực.
 
 **Tạo mới — web** (đường dẫn gốc `src/`):
 
-- `features/utility-tariff/pages/UtilityTariffConfigPage.tsx`, `features/utility-tariff/components/TariffTierEditor.tsx`, `features/utility-tariff/api/utility-tariff.api.ts`, `features/utility-tariff/validation/utility-tariff.validation.ts`, `features/utility-tariff/index.ts`.
+- `features/utility-tariff/pages/UtilityTariffConfigPage.tsx`, `features/utility-tariff/components/TariffListTable.tsx`, `TariffConfigModal.tsx`, `TariffTierEditor.tsx`, `features/utility-tariff/api/utility-tariff.api.ts`, `features/utility-tariff/validation/utility-tariff.validation.ts`, `features/utility-tariff/index.ts`.
 - `common/types/utility-tariff.type.ts`. Các thành phần form/preview riêng khác tách vào `features/utility-tariff/components/` theo `PROJECT_RULES.md` khi triển khai.
 
 **Sửa file hiện có:**
@@ -67,7 +67,7 @@
 **Nước:** Chưa có địa phương, nhà cung cấp hay giá nước cụ thể. BQL nhập một đơn giá đ/m³ phù hợp; không lấy hằng 15.000 đ/m³ trong IoT làm mặc định chính thức. Chỉ thêm chế độ nước nhiều bậc khi hợp đồng thực tế yêu cầu. Nguồn khung giá: [Thông tư 44/2021/TT-BTC](https://vbpl.vn/nganhangnhanuoc/Pages/ivbpq-thuoctinh.aspx?ItemID=151033&Keyword=).
 
 ```text
-BQL tạo/sửa bản nháp → xem trước → kích hoạt bộ giá toàn KTX (PostgreSQL)
+BQL mở modal Thêm cấu hình → nhập giá, xem trước → lưu và công bố giá toàn KTX (PostgreSQL)
                                                 ↓
 IoT cung cấp sản lượng kWh, m³ → server chọn giá hiệu lực → tính chi phí ước tính
                                                 ↓
@@ -99,9 +99,9 @@ IoT cung cấp sản lượng kWh, m³ → server chọn giá hiệu lực → t
 
 ### C.1. Phiên bản giá toàn KTX
 
-Một phiên bản gồm `id`, `commodity` (`ELECTRICITY`/`WATER`), `pricingMode` (`PROGRESSIVE`/`FLAT_PER_UNIT`), các bậc hoặc đơn giá, `effectiveFrom`, `effectiveTo` (exclusive), `status` (`DRAFT`, `SCHEDULED`, `ACTIVE`, `SUPERSEDED`), `createdBy`, `createdAt`, `activatedBy`, `activatedAt`, `version`. Không có `scope`, `buildingId`, `roomId`, `meterId` trong cấu hình giá hay request tạo/sửa giá.
+Một phiên bản gồm `id`, `commodity` (`ELECTRICITY`/`WATER`), `pricingMode` (`PROGRESSIVE`/`FLAT_PER_UNIT`), các bậc hoặc đơn giá, `effectiveFrom`, `effectiveTo` (exclusive), trạng thái hiển thị (`SCHEDULED`, `ACTIVE`, `SUPERSEDED`), `createdBy`, `createdAt`, `activatedBy`, `activatedAt`, `version`. Không có `scope`, `buildingId`, `roomId`, `meterId` trong cấu hình giá hay request tạo giá.
 
-Ràng buộc: mỗi loại chỉ có **một giá hiệu lực tại một thời điểm trên toàn KTX**; các khoảng hiệu lực của cùng loại không chồng nhau; không sửa phiên bản đã kích hoạt mà tạo phiên bản mới. **Số bậc do BQL quyết định, không cố định sáu bậc**: có thể thêm hoặc xóa bậc khi bộ giá còn là bản nháp, nhưng phải còn ít nhất một bậc. Sau mỗi lần chỉnh, các ngưỡng phải bắt đầu từ 0, tăng liên tục, không chồng/gãy khoảng; chỉ bậc cuối được có `upperExclusive: null`; đơn giá không âm. Giá lưu `BigDecimal`; tiền hiển thị làm tròn VND nhất quán ở backend. Khi đổi giá giữa tháng, tiền tham khảo chia sản lượng theo ngày/interval có giá tương ứng; nếu dữ liệu không đủ để chia chính xác, trả trạng thái `INSUFFICIENT_DATA` thay vì áp tùy tiện một giá cho cả tháng.
+Ràng buộc: mỗi loại chỉ có **một giá hiệu lực tại một thời điểm trên toàn KTX**; các khoảng hiệu lực của cùng loại không chồng nhau; không sửa phiên bản đã lưu mà tạo phiên bản mới. **Số bậc do BQL quyết định, không cố định sáu bậc**: có thể thêm hoặc xóa bậc trong modal trước khi lưu, nhưng phải còn ít nhất một bậc. Sau mỗi lần chỉnh, các ngưỡng phải bắt đầu từ 0, tăng liên tục, không chồng/gãy khoảng; chỉ bậc cuối được có `upperExclusive: null`; đơn giá không âm. Giá lưu `BigDecimal`; tiền hiển thị làm tròn VND nhất quán ở backend. Khi đổi giá giữa tháng, tiền tham khảo chia sản lượng theo ngày/interval có giá tương ứng; nếu dữ liệu không đủ để chia chính xác, trả trạng thái `INSUFFICIENT_DATA` thay vì áp tùy tiện một giá cho cả tháng.
 
 **Sáu bậc điện do người dùng cung cấp — ví dụ kiểm thử, không phải số bậc bắt buộc:**
 
@@ -135,7 +135,7 @@ Hàm tính lũy tiến với `Q` kWh: `Σ max(0, min(Q, upper_i) - lower_i) × u
 | `utility_tariff_version` | Loại, mode, hiệu lực, trạng thái, người tạo/kích hoạt, timestamps, version | Không chồng khoảng hiệu lực theo **loại**, không có phạm vi tòa/phòng |
 | `utility_tariff_tier` | `tariff_id`, `ordinal`, `lower_inclusive`, `upper_exclusive`, `unit_price` | Unique `(tariff_id, ordinal)`; số dòng linh hoạt, tối thiểu 1; liên tục, bậc cuối mở |
 
-Giá nước một mức có thể lưu như **một bậc từ 0 đến vô hạn**, dùng cùng bảng tier để đơn giản hóa hàm tính. Nếu BQL cần thêm bậc cho nước, đổi `pricingMode` sang `PROGRESSIVE` trong bản nháp rồi thêm các khoảng; chế độ `FLAT_PER_UNIT` chỉ nhận một bậc. Không thêm schema Bill, công tơ, kỳ chốt hay bảng phân bổ trong phạm vi này. Audit thao tác BQL dùng `AuditLogService` hiện có.
+Giá nước một mức có thể lưu như **một bậc từ 0 đến vô hạn**, dùng cùng bảng tier để đơn giản hóa hàm tính. Nếu BQL cần thêm bậc cho nước, đổi `pricingMode` sang `PROGRESSIVE` trong modal trước khi lưu rồi thêm các khoảng; chế độ `FLAT_PER_UNIT` chỉ nhận một bậc. Không thêm schema Bill, công tơ, kỳ chốt hay bảng phân bổ trong phạm vi này. Audit thao tác BQL dùng `AuditLogService` hiện có.
 
 ### D.2. API đề xuất
 
@@ -144,15 +144,13 @@ Giá nước một mức có thể lưu như **một bậc từ 0 đến vô h�
 | Method + API | Request body mẫu | Mục đích |
 |---|---|---|
 | `POST /management/utility-tariffs/search` | `{"commodity":"ELECTRICITY","status":"ACTIVE","at":"2026-10-01","page":0,"size":20}`; không lọc gửi `{}` | Lịch sử và giá đang áp dụng |
-| `POST /management/utility-tariffs/create` | `{"commodity":"WATER","pricingMode":"FLAT_PER_UNIT","effectiveFrom":"2026-11-01","tiers":[{"lowerInclusive":0,"upperExclusive":null,"unitPrice":15000}]}` | Tạo nháp; **15.000 chỉ minh họa JSON, FE không điền sẵn** |
-| `POST /management/utility-tariffs/update` | `{"tariffId":"T-1","version":1,"tiers":[{"lowerInclusive":0,"upperExclusive":100,"unitPrice":2000},{"lowerInclusive":100,"upperExclusive":null,"unitPrice":2500}]}` | Sửa bản nháp; nếu gửi `tiers`, thay **toàn bộ** danh sách bậc bằng mảng mới để hỗ trợ thêm/xóa, validate lại và chống ghi đè đồng thời |
-| `POST /management/utility-tariffs/preview` | `{"tariffId":"T-1","consumption":250,"calculationDate":"2023-05-04"}` | Xem chi tiết bậc và số tiền ước tính, không ghi dữ liệu tiêu thụ |
-| `POST /management/utility-tariffs/activate` | `{"tariffId":"T-2","version":1,"effectiveFrom":"2026-11-01"}` | Kích hoạt toàn KTX, chặn chồng hiệu lực, ghi audit |
+| `POST /management/utility-tariffs/create` | `{"commodity":"WATER","pricingMode":"FLAT_PER_UNIT","effectiveFrom":"2026-11-01","tiers":[{"lowerInclusive":0,"upperExclusive":null,"unitPrice":15000}]}` | Lưu và công bố ngay cho toàn KTX: `ACTIVE` nếu ngày bắt đầu đã đến, `SCHEDULED` nếu ở tương lai; **15.000 chỉ minh họa JSON, FE không điền sẵn** |
+| `POST /management/utility-tariffs/preview` | `{"pricingMode":"PROGRESSIVE","tiers":[{"lowerInclusive":0,"upperExclusive":null,"unitPrice":1728}],"consumption":250}` | Tính thử trực tiếp từ giá đang nhập trong modal, không lưu cấu hình hay dữ liệu tiêu thụ |
 | `POST /management/utilities/rooms` (hiện có, sửa response) | `{"building":"A","month":10,"year":2026}` | Trả sản lượng IoT và chi phí ước tính backend cho từng phòng |
 | `POST /management/utilities/summary` (hiện có, sửa response) | `{"building":"all","month":10,"year":2026}` | Tổng sản lượng/chi phí ước tính từ cùng hàm tính phòng |
 | `POST /student/utilities` (hiện có, sửa response) | `{"month":"2026-10"}` | Số đo và chi phí ước tính **của phòng**, kèm nhãn trạng thái/phiên bản giá |
 
-`POST /management/utilities/analytics` với body `{"building":"all","month":10,"year":2026}` tiếp tục thống kê **sản lượng**, không sửa contract và không đưa vào 8 API cần tạo/sửa.
+`POST /management/utilities/analytics` với body `{"building":"all","month":10,"year":2026}` tiếp tục thống kê **sản lượng**, không sửa contract và không đưa vào 6 API cần tạo/sửa.
 
 Request tạo điện sáu bậc dùng cùng `POST /management/utility-tariffs/create`:
 
@@ -160,7 +158,7 @@ Request tạo điện sáu bậc dùng cùng `POST /management/utility-tariffs/c
 {
   "commodity": "ELECTRICITY",
   "pricingMode": "PROGRESSIVE",
-  "effectiveFrom": "2023-05-04",
+  "effectiveFrom": "2026-11-01",
   "tiers": [
     { "lowerInclusive": 0, "upperExclusive": 50, "unitPrice": 1728 },
     { "lowerInclusive": 50, "upperExclusive": 100, "unitPrice": 1786 },
@@ -172,11 +170,11 @@ Request tạo điện sáu bậc dùng cùng `POST /management/utility-tariffs/c
 }
 ```
 
-Đây là **dữ liệu lịch sử để kiểm thử**, không tự kích hoạt; BQL phải nhập bộ giá có hiệu lực thực tế trước khi áp dụng. **Không** thêm API `periods/lock`, `periods/publish`, `bills/generate` hoặc API thanh toán vào lần này. Endpoint `POST /management/utilities/bills/generate` đang trả 501 giữ nguyên và không hiển thị nút gọi trong màn cấu hình giá.
+Các đơn giá trong ví dụ là **dữ liệu lịch sử để kiểm thử**, FE không tự điền các giá này. BQL nhập giá thực tế và ngày hiệu lực trước khi lưu; thao tác lưu sẽ công bố cấu hình ngay theo ngày đó. **Không** thêm API `periods/lock`, `periods/publish`, `bills/generate` hoặc API thanh toán vào lần này. Endpoint `POST /management/utilities/bills/generate` đang trả 501 giữ nguyên và không hiển thị nút gọi trong màn cấu hình giá.
 
 ### D.3. Màn hình web
 
-- Trong nhóm **Quản lý điện nước**, thêm trang **Cấu hình giá điện nước** với nhãn “Áp dụng cho toàn bộ KTX”. Có tab Điện/Nước, danh sách phiên bản, form bậc giá/đơn giá, ngày hiệu lực, xem trước và nút kích hoạt. Form bậc có nút **Thêm bậc** và **Xóa** ở từng dòng; khi thêm, dòng mới đứng trước bậc cuối hoặc trở thành bậc cuối, rồi BQL nhập ngưỡng và đơn giá. Không cho xóa bậc duy nhất; hiển thị lỗi ngay khi ngưỡng bị trùng/gãy hoặc thiếu đơn giá. Chỉ cho chỉnh danh sách bậc của bản nháp; bản đã kích hoạt được xem và tạo phiên bản mới để sửa. Không có bộ chọn phạm vi tòa/phòng/công tơ. Phần giao diện tuân theo `PROJECT_RULES.md`: form tách component trong feature, route constant tập trung, nhãn Việt/Anh, responsive và màu semantic.
+- Trong nhóm **Quản lý điện nước**, trang **Cấu hình giá điện nước** có nhãn “Áp dụng cho toàn bộ KTX”, tab Điện/Nước, bộ lọc và bảng danh sách toàn chiều rộng. Nút **Thêm cấu hình** mở modal nhập kiểu giá, ngày hiệu lực, các bậc và tính thử. Form bậc có nút **Thêm bậc** và **Xóa** ở từng dòng; khi thêm, dòng mới đứng trước bậc cuối hoặc trở thành bậc cuối, rồi BQL nhập ngưỡng và đơn giá. Không cho xóa bậc duy nhất; hiển thị lỗi khi ngưỡng bị trùng/gãy hoặc thiếu đơn giá. Nút **Lưu cấu hình** tạo một phiên bản đã công bố; chọn dòng trong bảng để xem lại ở modal chỉ đọc. Không có bảng hoặc trạng thái bản nháp, nút kích hoạt riêng hay bộ chọn phạm vi tòa/phòng/công tơ. Phần giao diện tuân theo `PROJECT_RULES.md`: form tách component trong feature, route constant tập trung, nhãn Việt/Anh, responsive và màu semantic.
 - Trang quản lý điện nước hiện có dùng `estimatedCost` từ server và hiện nhãn **Ước tính**; khi thiếu giá/IoT lỗi thì hiển thị trạng thái thay vì `0 đ`. Nhãn dữ liệu mô phỏng hiện cạnh kết quả nếu có.
 - Trang SV hiển thị điện/nước tiêu thụ theo ngày và tổng chi phí tham khảo của phòng theo tháng. Bỏ giá/tiền ngày hardcode ở FE; ghi rõ số này **chưa phải hóa đơn hoặc phần tiền mỗi SV phải trả**.
 - Không triển khai trang báo cáo hóa đơn điện nước, nút phát hành hoặc luồng thanh toán ở giai đoạn này.
@@ -187,7 +185,7 @@ Request tạo điện sáu bậc dùng cùng `POST /management/utility-tariffs/c
 
 | Bước | Công việc | Kết quả |
 |---|---|---|
-| 1 | Migration 2 bảng giá, repository/service tính giá, validate bậc, quyền xem/sửa, audit | BQL có thể tạo nháp, xem trước, kích hoạt một giá điện và một giá nước toàn KTX |
+| 1 | Migration 2 bảng giá, repository/service tính giá, validate bậc, quyền xem/tạo, audit | BQL có thể tính thử và lưu một giá điện, một giá nước toàn KTX với ngày hiệu lực rõ ràng |
 | 2 | Màn hình BQL cấu hình giá, FE API POST + body; hiển thị lịch sử và trạng thái | Cấu hình sử dụng được, không có lựa chọn giá theo tòa/phòng |
 | 3 | Server đọc số đo IoT, tính chi phí tham khảo bằng cấu hình; sửa response POST BQL/SV; bỏ dùng giá hardcode IoT trong các response hiển thị | Cùng một sản lượng + ngày + biểu giá cho cùng kết quả ở các màn hình |
 | 4 | Cập nhật nhãn/empty state ở BQL/SV và kiểm tra regression | Không có tiền hardcode/tiền ngày lũy tiến sai; không phát sinh hóa đơn |
@@ -196,9 +194,9 @@ Request tạo điện sáu bậc dùng cùng `POST /management/utility-tariffs/c
 
 ## F. KIỂM THỬ VÀ TIÊU CHÍ NGHIỆM THU
 
-- **Công thức và chỉnh bậc:** kiểm thử 0/50/51/100/101/200/250/400/401 kWh; 250 kWh theo bộ giá mẫu = **513.700 đ** trước thuế/phí; nước một mức; tiền `BigDecimal` và cách làm tròn VND. BQL thêm bậc giữa/cuối, xóa bậc giữa/cuối, lưu lại và xem trước đúng theo danh sách mới; mảng rỗng, ngưỡng trùng/gãy, bậc cuối không mở hoặc có nhiều bậc cuối phải bị từ chối. Bản giá đã kích hoạt không thể thêm/xóa bậc trực tiếp.
-- **Phiên bản:** hai giá cùng loại không chồng hiệu lực; sửa giá đang áp dụng bằng phiên bản mới; kích hoạt đồng thời không tạo hai giá active; tòa A và B có cùng sản lượng/ngày nhận cùng đơn giá và cách tính.
-- **API/quyền:** toàn bộ API trong D.2 là POST với JSON body; BQL có quyền xem nhưng không quản lý không thể kích hoạt; SV không xem dữ liệu phòng người khác; body không cho truyền scope tòa/phòng để đổi giá.
+- **Công thức và chỉnh bậc:** kiểm thử 0/50/51/100/101/200/250/400/401 kWh; 250 kWh theo bộ giá mẫu = **513.700 đ** trước thuế/phí; nước một mức; tiền `BigDecimal` và cách làm tròn VND. BQL thêm bậc giữa/cuối, xóa bậc giữa/cuối trong modal, xem trước và lưu đúng theo danh sách mới; mảng rỗng, ngưỡng trùng/gãy, bậc cuối không mở hoặc có nhiều bậc cuối phải bị từ chối. Bản giá đã lưu không thể thêm/xóa bậc trực tiếp.
+- **Phiên bản:** hai giá cùng loại không chồng hiệu lực; sửa giá đang áp dụng bằng phiên bản mới; tạo đồng thời không tạo hai giá active; tòa A và B có cùng sản lượng/ngày nhận cùng đơn giá và cách tính.
+- **API/quyền:** toàn bộ API trong D.2 là POST với JSON body; BQL có quyền xem nhưng không quản lý không thể tạo giá; SV không xem dữ liệu phòng người khác; body không cho truyền scope tòa/phòng để đổi giá.
 - **Hiển thị:** BQL `rooms` và `summary` cùng tổng chi phí; SV thấy tổng phòng có nhãn “Ước tính”; không có giá active thì chi phí là `null`/“Chưa cấu hình”, không phải 0; dữ liệu mô phỏng có nhãn; đổi giá hiệu lực làm các lần xem sau dùng đúng phiên bản theo ngày.
 - **Ranh giới:** không gọi endpoint lập Bill, không có bản ghi `Bill` mới, không đổi luồng thanh toán/cấn trừ hiện tại. Không cần kiểm thử nghiệp vụ hóa đơn trong plan này.
 
