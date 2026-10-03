@@ -87,67 +87,8 @@ public class IotIncidentService {
         // Retries of the same event and reading must not inflate occurrenceCount.
         Optional<IotIncident> existing = iotIncidentRepository.findByEventId(request.getEventId());
         if (existing.isPresent()) {
-            IotIncident incident = existing.get();
             log.info("Event {} already exists. Merging only new evidence.", request.getEventId());
-            if (request.getRiskScore() != null && (incident.getRiskScore() == null || request.getRiskScore() > incident.getRiskScore())) {
-                incident.setRiskScore(request.getRiskScore());
-            }
-            if (request.getSeverity() != null && "DANGER".equalsIgnoreCase(request.getSeverity().name())) {
-                incident.setSeverity(request.getSeverity());
-            }
-
-            boolean hasNewReading = false;
-            // Merge readingIds
-            if (request.getReadingIds() != null && !request.getReadingIds().isEmpty()) {
-                try {
-                    List<String> currentIds = incident.getReadingIdsJson() != null
-                            ? objectMapper.readValue(incident.getReadingIdsJson(), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {})
-                            : new ArrayList<>();
-                    for (String rId : request.getReadingIds()) {
-                        if (!currentIds.contains(rId)) {
-                            currentIds.add(rId);
-                            hasNewReading = true;
-                        }
-                    }
-                    incident.setReadingIdsJson(objectMapper.writeValueAsString(currentIds));
-                } catch (Exception e) {
-                    log.error("Failed to merge readingIds for existing incident", e);
-                }
-            }
-
-            if (hasNewReading) {
-                incident.setOccurrenceCount(incident.getOccurrenceCount() + 1);
-                OffsetDateTime detectedAt = request.getDetectedAt() != null
-                        ? request.getDetectedAt() : OffsetDateTime.now(ZoneOffset.UTC);
-                if (incident.getLastDetectedAt() == null || detectedAt.isAfter(incident.getLastDetectedAt())) {
-                    incident.setLastDetectedAt(detectedAt);
-                }
-            }
-
-            // Merge reasons
-            if (request.getReasons() != null && !request.getReasons().isEmpty()) {
-                try {
-                    List<String> currentReasons = incident.getReasonsJson() != null
-                            ? objectMapper.readValue(incident.getReasonsJson(), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {})
-                            : new ArrayList<>();
-                    for (String r : request.getReasons()) {
-                        if (!currentReasons.contains(r)) {
-                            currentReasons.add(r);
-                        }
-                    }
-                    incident.setReasonsJson(objectMapper.writeValueAsString(currentReasons));
-                } catch (Exception e) {
-                    log.error("Failed to merge reasons for existing incident", e);
-                }
-            }
-
-            incident = iotIncidentRepository.save(incident);
-            if ("FAILED".equalsIgnoreCase(incident.getNotificationStatus())) {
-                scheduleAlertNotifications(incident.getId(), request.getReasons());
-            }
-            IotIncidentResponse response = IotIncidentResponse.from(incident);
-            broadcastAfterCommit(response);
-            return response;
+            return mergeIntoIncident(existing.get(), request);
         }
 
         // Resolve room and roomId
@@ -157,6 +98,21 @@ public class IotIncidentService {
         if (roomOpt.isPresent()) {
             roomId = roomOpt.get().getId();
             roomCode = roomOpt.get().getCode();
+        }
+
+        // Bất thường kéo dài (vd. bồn cầu rò nhiều giờ) gửi lên mỗi giờ với eventId mới: gộp vào sự cố
+        // cùng loại còn mở của phòng để BQL/sinh viên không bị thông báo lặp lại mỗi giờ.
+        String resolvedRoomCode = roomCode;
+        Optional<IotIncident> ongoing = iotIncidentRepository
+                .findByRoomCodeAndStatusIn(resolvedRoomCode,
+                        List.of(IotIncidentStatus.OPEN, IotIncidentStatus.ACKNOWLEDGED))
+                .stream()
+                .filter(incident -> incident.getType() == request.getType())
+                .findFirst();
+        if (ongoing.isPresent()) {
+            log.info("Event {} merged into ongoing incident {} of room {}",
+                    request.getEventId(), ongoing.get().getId(), resolvedRoomCode);
+            return mergeIntoIncident(ongoing.get(), request);
         }
 
         // Serialize readingIds and reasons to JSON
@@ -207,6 +163,71 @@ public class IotIncidentService {
 
         broadcastAfterCommit(response);
 
+        return response;
+    }
+
+    private IotIncidentResponse mergeIntoIncident(IotIncident incident, IotIncidentIngestRequest request) {
+        boolean wasDanger = incident.getSeverity() == IotIncidentSeverity.DANGER;
+        if (request.getRiskScore() != null
+                && (incident.getRiskScore() == null || request.getRiskScore() > incident.getRiskScore())) {
+            incident.setRiskScore(request.getRiskScore());
+        }
+        if (request.getSeverity() != null && "DANGER".equalsIgnoreCase(request.getSeverity().name())) {
+            incident.setSeverity(request.getSeverity());
+        }
+
+        boolean hasNewReading = false;
+        if (request.getReadingIds() != null && !request.getReadingIds().isEmpty()) {
+            try {
+                List<String> currentIds = incident.getReadingIdsJson() != null
+                        ? objectMapper.readValue(incident.getReadingIdsJson(),
+                                new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {})
+                        : new ArrayList<>();
+                for (String readingId : request.getReadingIds()) {
+                    if (!currentIds.contains(readingId)) {
+                        currentIds.add(readingId);
+                        hasNewReading = true;
+                    }
+                }
+                incident.setReadingIdsJson(objectMapper.writeValueAsString(currentIds));
+            } catch (Exception e) {
+                log.error("Failed to merge readingIds for existing incident", e);
+            }
+        }
+
+        if (hasNewReading) {
+            incident.setOccurrenceCount(incident.getOccurrenceCount() + 1);
+            OffsetDateTime detectedAt = request.getDetectedAt() != null
+                    ? request.getDetectedAt() : OffsetDateTime.now(ZoneOffset.UTC);
+            if (incident.getLastDetectedAt() == null || detectedAt.isAfter(incident.getLastDetectedAt())) {
+                incident.setLastDetectedAt(detectedAt);
+            }
+        }
+
+        if (request.getReasons() != null && !request.getReasons().isEmpty()) {
+            try {
+                List<String> currentReasons = incident.getReasonsJson() != null
+                        ? objectMapper.readValue(incident.getReasonsJson(),
+                                new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {})
+                        : new ArrayList<>();
+                for (String reason : request.getReasons()) {
+                    if (!currentReasons.contains(reason)) {
+                        currentReasons.add(reason);
+                    }
+                }
+                incident.setReasonsJson(objectMapper.writeValueAsString(currentReasons));
+            } catch (Exception e) {
+                log.error("Failed to merge reasons for existing incident", e);
+            }
+        }
+
+        incident = iotIncidentRepository.save(incident);
+        boolean escalatedToDanger = !wasDanger && incident.getSeverity() == IotIncidentSeverity.DANGER;
+        if ("FAILED".equalsIgnoreCase(incident.getNotificationStatus()) || escalatedToDanger) {
+            scheduleAlertNotifications(incident.getId(), request.getReasons());
+        }
+        IotIncidentResponse response = IotIncidentResponse.from(incident);
+        broadcastAfterCommit(response);
         return response;
     }
 
@@ -278,17 +299,12 @@ public class IotIncidentService {
             recipientMap.put(manager.getId(), manager);
         }
 
-        // 2. Active students residing in the incident room ONLY IF REAL DATA
-        if (!"SIMULATED".equalsIgnoreCase(incident.getDataSource())) {
-            List<String> studentIds = residencyRecordRepository.findActiveStudentIdsByRoomCode(incident.getRoomCode());
-            if (!studentIds.isEmpty()) {
-                List<User> students = userRepository.findByIdInAndActiveTrue(studentIds);
-                for (User student : students) {
-                    recipientMap.put(student.getId(), student);
-                }
+        // 2. Sinh viên đang cư trú trong phòng xảy ra sự cố.
+        List<String> studentIds = residencyRecordRepository.findActiveStudentIdsByRoomCode(incident.getRoomCode());
+        if (!studentIds.isEmpty()) {
+            for (User student : userRepository.findByIdInAndActiveTrue(studentIds)) {
+                recipientMap.put(student.getId(), student);
             }
-        } else {
-            log.info("Incident {} is from SIMULATED data: suppressed student notification.", incident.getId());
         }
 
         List<User> recipients = new ArrayList<>(recipientMap.values());
