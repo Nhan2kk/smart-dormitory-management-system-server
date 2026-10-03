@@ -1,7 +1,15 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.service.UtilityTelemetryClient;
+import fit.se.smartdormitorymanagementsystemserver.service.UtilityPricingService;
+import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffVersion;
+import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.util.Map;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,9 +26,13 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.xem')")
 public class UtilityManagementController {
     private final UtilityTelemetryClient telemetryClient;
+    private final UtilityPricingService pricing;
+    private final ObjectMapper mapper;
 
-    public UtilityManagementController(UtilityTelemetryClient telemetryClient) {
+    public UtilityManagementController(UtilityTelemetryClient telemetryClient, UtilityPricingService pricing, ObjectMapper mapper) {
         this.telemetryClient = telemetryClient;
+        this.pricing = pricing;
+        this.mapper = mapper;
     }
 
     @PostMapping({"/summary", ""})
@@ -30,7 +42,19 @@ public class UtilityManagementController {
             @RequestParam(required = false) Integer month,
             @RequestParam(required = false) Integer year) {
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, null, null);
-        return forwardPostRequest("summary", payload);
+        ObjectNode summary = readObject(telemetryClient.post("summary", payload));
+        ArrayNode rooms = pricedRooms(payload);
+        BigDecimal total = BigDecimal.ZERO;
+        boolean complete = !rooms.isEmpty() || hasBothTariffs(payload);
+        for (JsonNode room : rooms) {
+            JsonNode cost = room.get("totalCost");
+            if (cost == null || cost.isNull()) complete = false;
+            else total = total.add(cost.decimalValue());
+        }
+        if (complete) summary.put("totalCost", total);
+        else summary.putNull("totalCost");
+        summary.put("priceStatus", complete ? "CONFIGURED" : "MISSING");
+        return json(summary);
     }
 
     @PostMapping("/analytics")
@@ -52,7 +76,7 @@ public class UtilityManagementController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword) {
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, status, keyword);
-        return forwardPostRequest("rooms", payload);
+        return json(pricedRooms(payload));
     }
 
     @PostMapping({"/rooms/{roomCode}/details", "/rooms/details"})
@@ -105,6 +129,52 @@ public class UtilityManagementController {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(telemetryClient.post(endpoint, payload));
+    }
+
+    private ArrayNode pricedRooms(Map<String, Object> payload) {
+        JsonNode parsed = read(telemetryClient.post("rooms", payload));
+        if (!(parsed instanceof ArrayNode rooms)) throw new IllegalStateException("IoT rooms response is not an array");
+        int month = number(payload.get("month"), java.time.LocalDate.now().getMonthValue());
+        int year = number(payload.get("year"), java.time.LocalDate.now().getYear());
+        YearMonth period = YearMonth.of(year, month);
+        UtilityTariffVersion electricity = pricing.tariffForMonth("ELECTRICITY", period);
+        UtilityTariffVersion water = pricing.tariffForMonth("WATER", period);
+        for (JsonNode node : rooms) {
+            if (!(node instanceof ObjectNode room)) continue;
+            var electricCost = pricing.calculate(electricity, room.path("hasElectricityData").asBoolean(false) ? decimal(room.get("electricityKwh")) : null);
+            var waterCost = pricing.calculate(water, room.path("hasWaterData").asBoolean(false) ? decimal(room.get("waterM3")) : null);
+            if (electricCost.estimatedCost() == null) room.putNull("electricityCost");
+            else room.put("electricityCost", electricCost.estimatedCost());
+            if (waterCost.estimatedCost() == null) room.putNull("waterCost");
+            else room.put("waterCost", waterCost.estimatedCost());
+            if (electricCost.estimatedCost() == null || waterCost.estimatedCost() == null) room.putNull("totalCost");
+            else room.put("totalCost", electricCost.estimatedCost().add(waterCost.estimatedCost()));
+            room.put("priceStatus", electricCost.estimatedCost() != null && waterCost.estimatedCost() != null ? "CONFIGURED" : "MISSING");
+            if (electricity != null) room.put("electricityTariffVersionId", electricity.getId());
+            if (water != null) room.put("waterTariffVersionId", water.getId());
+        }
+        return rooms;
+    }
+    private boolean hasBothTariffs(Map<String, Object> payload) {
+        int month = number(payload.get("month"), java.time.LocalDate.now().getMonthValue());
+        int year = number(payload.get("year"), java.time.LocalDate.now().getYear());
+        YearMonth period = YearMonth.of(year, month);
+        return pricing.tariffForMonth("ELECTRICITY", period) != null
+                && pricing.tariffForMonth("WATER", period) != null;
+    }
+    private int number(Object value, int fallback) {
+        if (value == null) return fallback;
+        try { return Integer.parseInt(value.toString()); } catch (NumberFormatException exception) { return fallback; }
+    }
+    private BigDecimal decimal(JsonNode node) { return node == null || node.isNull() ? null : node.decimalValue(); }
+    private JsonNode read(String raw) { return mapper.readTree(raw); }
+    private ObjectNode readObject(String raw) {
+        JsonNode parsed = read(raw);
+        if (!(parsed instanceof ObjectNode object)) throw new IllegalStateException("IoT summary response is not an object");
+        return object;
+    }
+    private ResponseEntity<String> json(JsonNode node) {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(mapper.writeValueAsString(node));
     }
 
 }

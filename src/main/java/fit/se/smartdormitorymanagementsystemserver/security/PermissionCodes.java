@@ -35,6 +35,8 @@ public final class PermissionCodes {
     public static final String REPORT_EXPORT = "bao_cao.xuat_du_lieu";
     public static final String IOT_READ = "iot.xem";
     public static final String IOT_MANAGE = "iot.quan_ly";
+    public static final String UTILITY_TARIFF_READ = "gia_dien_nuoc.xem";
+    public static final String UTILITY_TARIFF_MANAGE = "gia_dien_nuoc.quan_ly";
     public static final String AI_READ = "ai.xem";
     public static final String AI_CONFIGURE = "ai.cau_hinh";
     public static final String ACCESS_CONTROL_MANAGE = "phan_quyen.quan_ly";

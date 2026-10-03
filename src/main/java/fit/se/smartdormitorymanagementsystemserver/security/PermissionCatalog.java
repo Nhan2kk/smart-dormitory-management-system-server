@@ -42,6 +42,8 @@ public final class PermissionCatalog {
             permission(PermissionCodes.REPORT_EXPORT, "Báo cáo", "Xuất báo cáo"),
             permission(PermissionCodes.IOT_READ, "IoT", "Xem thiết bị và dữ liệu IoT"),
             permission(PermissionCodes.IOT_MANAGE, "IoT", "Quản lý thiết bị IoT"),
+            permission(PermissionCodes.UTILITY_TARIFF_READ, "Điện nước", "Xem cấu hình giá điện nước"),
+            permission(PermissionCodes.UTILITY_TARIFF_MANAGE, "Điện nước", "Quản lý cấu hình giá điện nước"),
             permission(PermissionCodes.AI_READ, "AI", "Xem cảnh báo AI"),
             permission(PermissionCodes.AI_CONFIGURE, "AI", "Cấu hình hệ thống AI"),
             permission(PermissionCodes.ACCESS_CONTROL_MANAGE, "Hệ thống", "Quản lý người dùng và phân quyền"),
