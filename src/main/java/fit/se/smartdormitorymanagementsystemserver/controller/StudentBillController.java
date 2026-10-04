@@ -55,7 +55,7 @@ public class StudentBillController {
             roomTransferRequestService.syncSettlementAfterPayment(response.sourceId());
         }
         // Mọi loại hoá đơn đều có thể là điều kiện cuối cùng để hoàn tất yêu cầu trả phòng đang chờ tất toán.
-        roomCheckoutRequestService.syncSettlementAfterPayment();
+        roomCheckoutRequestService.syncSettlementAfterPayment(response);
         return ResponseEntity.ok(response);
     }
 }

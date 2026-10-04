@@ -74,6 +74,23 @@ public class RoomCheckoutRequest {
     @Column(name = "expected_checkout_date", nullable = false)
     private LocalDate expectedCheckoutDate;
 
+    /** Ngày sinh viên đề xuất BQL lên kiểm tra phòng (null với yêu cầu tạo trước khi có bước kiểm tra). */
+    @Column(name = "preferred_inspection_date")
+    private LocalDate preferredInspectionDate;
+
+    /** Ngày BQL chốt kiểm tra phòng. */
+    @Column(name = "inspection_date")
+    private LocalDate inspectionDate;
+
+    @Column(name = "inspection_scheduled_by", length = 100)
+    private String inspectionScheduledBy;
+
+    @Column(name = "inspection_scheduled_at")
+    private OffsetDateTime inspectionScheduledAt;
+
+    @Column(name = "inspection_completed_by", length = 100)
+    private String inspectionCompletedBy;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private RoomCheckoutStatus status = RoomCheckoutStatus.PENDING;

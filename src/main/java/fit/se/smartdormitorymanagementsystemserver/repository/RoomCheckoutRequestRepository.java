@@ -20,9 +20,13 @@ public interface RoomCheckoutRequestRepository
 
     List<RoomCheckoutRequest> findByStatusAndVacatedAtIsNull(RoomCheckoutStatus status);
 
-    /** Yêu cầu trả phòng chưa kết thúc: đang chờ duyệt, chờ tất toán, hoặc đã duyệt nhưng sinh viên chưa dọn đi. */
+    List<RoomCheckoutRequest> findByStatusIn(java.util.Collection<RoomCheckoutStatus> statuses);
+
+    /** Yêu cầu trả phòng chưa kết thúc: đang xử lý (chờ tiếp nhận / kiểm tra / tất toán) hoặc đã duyệt nhưng sinh viên chưa dọn đi. */
     @Query("select count(r) > 0 from RoomCheckoutRequest r where r.studentId = :studentId and ("
             + "r.status in (fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.PENDING, "
+            + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.INSPECTION_SCHEDULED, "
+            + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.INSPECTED, "
             + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.AWAITING_SETTLEMENT) or "
             + "(r.status = fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.APPROVED "
             + "and r.vacatedAt is null))")

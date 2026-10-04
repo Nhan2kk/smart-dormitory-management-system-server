@@ -6,11 +6,15 @@ import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentStatistics
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.models.StudentEmergencyContact;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentEmergencyContactRepository;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -68,17 +72,18 @@ public class StudentService {
         String normalizedRoomNumber = normalizeKeyword(roomNumber);
         StudentStatus status = resolveStatusFilter(statusValue, residencyStatus);
         var pageable = PageRequest.of(page, size, resolveSort(sortBy, sortDirection));
-        return PageResponse.from(
-                studentRepository
-                        .findAll(
-                                buildSpecification(
-                                        normalizedKeyword,
-                                        normalizedFaculty,
-                                        normalizedCourse,
-                                        status,
-                                        normalizedRoomNumber),
-                                pageable)
-                        .map(StudentResponse::from));
+        Page<Student> students = studentRepository.findAll(
+                buildSpecification(
+                        normalizedKeyword, normalizedFaculty, normalizedCourse, status, normalizedRoomNumber),
+                pageable);
+        // Danh sách trả đủ thông tin (kể cả người liên hệ khẩn cấp) — nạp 1 lần cho cả trang để tránh N+1.
+        Map<String, List<StudentEmergencyContact>> contactsByStudent = emergencyContactRepository
+                .findAllByStudentIdInOrderByCreatedAtAsc(
+                        students.getContent().stream().map(Student::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(contact -> contact.getStudent().getId()));
+        return PageResponse.from(students.map(
+                student -> StudentResponse.from(student, contactsByStudent.getOrDefault(student.getId(), List.of()))));
     }
 
     @Transactional(readOnly = true)

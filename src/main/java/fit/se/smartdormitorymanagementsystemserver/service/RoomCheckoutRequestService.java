@@ -4,10 +4,12 @@ import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRec
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutAcceptRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutAssetEvaluationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutExtraChargeItem;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutForceCompleteRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutInspectionRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRefundPreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRequestCreateRequest;
@@ -37,6 +39,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutAssetEvaluation;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
@@ -54,6 +57,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -65,9 +69,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Luồng trả phòng: PENDING → (BQL duyệt, kiểm tra tài sản, tính tiền thuê hoàn lại) → AWAITING_SETTLEMENT (còn hoá
- * đơn sinh viên phải nộp) → APPROVED. Giường được giữ đến HẾT ngày trả phòng dự kiến; sau đó hệ thống mới giải
- * phóng giường, đặt sinh viên INACTIVE và ghi hồ sơ lưu trú (vacatedAt). Không dùng tiền cọc. */
+/** Luồng trả phòng: PENDING → (BQL tiếp nhận, chốt ngày kiểm tra) INSPECTION_SCHEDULED → (kiểm tra tài sản, tính tiền thuê
+ * hoàn lại, cấn trừ nợ) INSPECTED hoặc AWAITING_SETTLEMENT (sinh viên còn hoá đơn phải nộp, chặn duyệt) → APPROVED (hoàn
+ * tiền + duyệt). Giường được giữ đến HẾT ngày trả phòng dự kiến; sau đó hệ thống mới giải phóng giường, đặt sinh viên
+ * INACTIVE và ghi hồ sơ lưu trú (vacatedAt) — kể cả khi còn chờ tất toán (khi đó đánh dấu chưa hoàn tất công nợ).
+ * Mọi hành động đều ghi audit log (category ROOM_CHECKOUT) và gửi thông báo. Không dùng tiền cọc. */
 @Service
 public class RoomCheckoutRequestService {
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -90,6 +96,7 @@ public class RoomCheckoutRequestService {
     private final RegistrationRepository registrationRepository;
     private final DormSettlementService dormSettlementService;
     private final RefundRecordingSupport refundRecordingSupport;
+    private final AuditLogService auditLogService;
 
     public RoomCheckoutRequestService(
             RoomCheckoutRequestRepository requestRepository,
@@ -109,7 +116,8 @@ public class RoomCheckoutRequestService {
             BusinessNotifier notifier,
             RegistrationRepository registrationRepository,
             DormSettlementService dormSettlementService,
-            RefundRecordingSupport refundRecordingSupport) {
+            RefundRecordingSupport refundRecordingSupport,
+            AuditLogService auditLogService) {
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
         this.roomTransferRequestRepository = roomTransferRequestRepository;
@@ -128,6 +136,7 @@ public class RoomCheckoutRequestService {
         this.registrationRepository = registrationRepository;
         this.dormSettlementService = dormSettlementService;
         this.refundRecordingSupport = refundRecordingSupport;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional
@@ -137,6 +146,7 @@ public class RoomCheckoutRequestService {
         if (requestDto.expectedCheckoutDate().isBefore(today())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "expectedCheckoutDate không được ở quá khứ");
         }
+        validateInspectionDate(requestDto.preferredInspectionDate(), requestDto.expectedCheckoutDate());
         if (requestRepository.existsByStudentIdAndStatus(student.getId(), RoomCheckoutStatus.PENDING)) {
             throw new ApiException(HttpStatus.CONFLICT, "Bạn đã có 1 yêu cầu trả phòng đang chờ duyệt");
         }
@@ -162,13 +172,24 @@ public class RoomCheckoutRequestService {
         request.setRoom(current.getRoom());
         request.setBed(current.getBed());
         request.setExpectedCheckoutDate(requestDto.expectedCheckoutDate());
+        request.setPreferredInspectionDate(requestDto.preferredInspectionDate());
         request.setReason(requestDto.reason().trim());
         request.setStudentNote(requestDto.studentNote());
         if (requestDto.attachmentIds() != null) {
             request.getAttachmentIds().addAll(requestDto.attachmentIds());
         }
         RoomCheckoutRequest saved = requestRepository.save(request);
-        notifyStaff(saved, "SUBMITTED", "Yêu cầu trả phòng mới", "Sinh viên đã gửi yêu cầu trả phòng.");
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("expectedCheckoutDate", saved.getExpectedCheckoutDate().toString());
+        metadata.put("preferredInspectionDate", saved.getPreferredInspectionDate().toString());
+        metadata.put("reason", saved.getReason());
+        audit(currentUserService.getCurrentUser(), saved, "TAO_YEU_CAU_TRA_PHONG", "Sinh viên gửi yêu cầu trả phòng",
+                null, Map.of("status", "pending"), metadata);
+        notifyStaffKind(saved, "SUBMITTED", "Yêu cầu trả phòng mới",
+                "Sinh viên " + saved.getStudentCode() + " gửi yêu cầu trả phòng, dự kiến trả ngày "
+                        + saved.getExpectedCheckoutDate() + ", đề xuất kiểm tra ngày "
+                        + saved.getPreferredInspectionDate() + ".",
+                NotifyKind.INFO);
         return toResponse(saved);
     }
 
@@ -205,7 +226,7 @@ public class RoomCheckoutRequestService {
                 .map(this::toResponse));
     }
 
-    /** Danh sách tài sản phòng đang ở để BQL kiểm tra trước khi duyệt, kèm tình trạng sinh viên đã ghi nhận lúc nhận phòng. */
+    /** Danh sách tài sản phòng đang ở để BQL kiểm tra tài sản, kèm tình trạng sinh viên đã ghi nhận lúc nhận phòng. */
     @Transactional(readOnly = true)
     public List<AssetChecklistItemResponse> getAssetChecklist(String id) {
         currentUserService.requireStaff();
@@ -213,12 +234,12 @@ public class RoomCheckoutRequestService {
         return assetChecklistBuilder.build(request.getStudentId(), request.getRoom().getId());
     }
 
-    /** Xem trước tiền thuê KTX phải hoàn khi duyệt (cùng công thức lúc duyệt) — để BQL biết có cần chứng từ hoàn trả. */
+    /** Xem trước tiền thuê KTX phải hoàn khi kiểm tra tài sản (cùng công thức lúc kiểm tra) — để BQL biết có cần chứng từ hoàn trả. */
     @Transactional(readOnly = true)
     public RoomCheckoutRefundPreviewResponse previewRefund(String id) {
         currentUserService.requireStaff();
         RoomCheckoutRequest request = findOrThrow(id);
-        if (request.getStatus() != RoomCheckoutStatus.PENDING) {
+        if (request.getStatus() != RoomCheckoutStatus.INSPECTION_SCHEDULED) {
             throw new ApiException(
                     HttpStatus.CONFLICT, "Yêu cầu đã được xử lý — xem số liệu chính thức qua chi tiết yêu cầu");
         }
@@ -248,24 +269,59 @@ public class RoomCheckoutRequestService {
         return value.signum() > 0 ? value : null;
     }
 
-    /** BQL duyệt: kiểm tra tài sản phòng, tính tiền thuê hoàn lại rồi CẤN TRỪ vào nợ của sinh viên (mọi hoá đơn pending/failed,
-     * gồm cả hoá đơn đền bù vừa sinh). Phần tiền hoàn còn dư sau cấn trừ KTX phải chi trả sinh viên — bắt buộc chứng từ.
-     * Còn nợ sau cấn trừ → AWAITING_SETTLEMENT; hết nợ → APPROVED. Giường chỉ được giải phóng sau hết ngày trả phòng dự
-     * kiến (xem syncSettlement). Cấn trừ chỉ áp dụng cho trả phòng, không áp dụng cho các yêu cầu khác. */
+    /** BQL tiếp nhận yêu cầu và chốt ngày kiểm tra phòng (có thể giữ nguyên ngày sinh viên đề xuất). */
     @Transactional
-    public RoomCheckoutRequestResponse approve(String id, RoomCheckoutApproveRequest processRequest) {
+    public RoomCheckoutRequestResponse accept(String id, RoomCheckoutAcceptRequest acceptRequest) {
         currentUserService.requireStaff();
         RoomCheckoutRequest request = findOrThrow(id);
-        if (request.getStatus() != RoomCheckoutStatus.PENDING) {
-            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
-        }
-        String staffUsername = currentUserService.getCurrentUser().getUsername();
+        requireStatus(request, RoomCheckoutStatus.PENDING, "Yêu cầu đã được xử lý trước đó");
+        validateInspectionDate(acceptRequest.inspectionDate(), request.getExpectedCheckoutDate());
+        User actor = currentUserService.getCurrentUser();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+
+        request.setInspectionDate(acceptRequest.inspectionDate());
+        request.setInspectionScheduledBy(actor.getUsername());
+        request.setInspectionScheduledAt(now);
+        request.setStatus(RoomCheckoutStatus.INSPECTION_SCHEDULED);
+        RoomCheckoutRequest saved = requestRepository.save(request);
+
+        boolean changedDate = request.getPreferredInspectionDate() != null
+                && !request.getPreferredInspectionDate().equals(acceptRequest.inspectionDate());
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("inspectionDate", acceptRequest.inspectionDate().toString());
+        metadata.put("preferredInspectionDate",
+                request.getPreferredInspectionDate() != null ? request.getPreferredInspectionDate().toString() : "");
+        metadata.put("changedFromPreferred", changedDate);
+        metadata.put("note", acceptRequest.note() == null ? "" : acceptRequest.note());
+        audit(actor, request, "TIEP_NHAN_YEU_CAU_TRA_PHONG", "BQL tiếp nhận yêu cầu trả phòng và hẹn ngày kiểm tra",
+                Map.of("status", "pending"),
+                Map.of("status", "inspection_scheduled", "inspectionDate", acceptRequest.inspectionDate().toString()),
+                metadata);
+        notifyStudent(saved, "INSPECTION_SCHEDULED", "BQL đã hẹn ngày kiểm tra phòng",
+                "BQL sẽ kiểm tra phòng của bạn vào ngày " + acceptRequest.inspectionDate()
+                        + ". Vui lòng có mặt để bàn giao phòng.",
+                NotifyKind.INFO);
+        return toResponse(saved);
+    }
+
+    /** BQL kiểm tra tài sản phòng, tính tiền thuê hoàn lại rồi CẤN TRỪ vào nợ của sinh viên (mọi hoá đơn pending/failed,
+     * gồm cả hoá đơn đền bù vừa sinh). Còn nợ sau cấn trừ → AWAITING_SETTLEMENT (chặn duyệt đến khi sinh viên trả hết);
+     * hết nợ → INSPECTED (chờ hoàn tiền &amp; duyệt). Cấn trừ chỉ áp dụng cho trả phòng, không áp dụng cho các yêu cầu khác.
+     * Việc hoàn tiền thực tế nằm ở approve. */
+    @Transactional
+    public RoomCheckoutRequestResponse inspect(String id, RoomCheckoutInspectionRequest inspectionRequest) {
+        currentUserService.requireStaff();
+        RoomCheckoutRequest request = findOrThrow(id);
+        requireStatus(request, RoomCheckoutStatus.INSPECTION_SCHEDULED,
+                "Chỉ kiểm tra tài sản cho yêu cầu đã được tiếp nhận và chưa kiểm tra");
+        User actor = currentUserService.getCurrentUser();
+        String staffUsername = actor.getUsername();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
 
         // Mọi kiểm tra đầu vào (kể cả tính đền bù) chạy TRƯỚC khi ghi DB để lỗi không để lại dữ liệu rác.
         List<RoomCheckoutExtraChargeItem> extraCharges =
-                processRequest != null && processRequest.extraCharges() != null
-                        ? processRequest.extraCharges()
+                inspectionRequest != null && inspectionRequest.extraCharges() != null
+                        ? inspectionRequest.extraCharges()
                         : List.of();
         BigDecimal extraChargesTotal = BigDecimal.ZERO;
         for (RoomCheckoutExtraChargeItem item : extraCharges) {
@@ -274,7 +330,7 @@ public class RoomCheckoutRequestService {
             }
             extraChargesTotal = extraChargesTotal.add(item.amount());
         }
-        Inspection inspection = buildInspection(request, processRequest);
+        Inspection inspection = buildInspection(request, inspectionRequest);
 
         RentRefund refund = calculateRentRefund(request);
         BigDecimal existingDebt = billService.sumByStatuses(
@@ -283,20 +339,6 @@ public class RoomCheckoutRequestService {
         BigDecimal totalDebt = existingDebt.add(inspection.compensationTotal()).add(extraChargesTotal);
         BigDecimal debtOffset = refund.amount().min(totalDebt);
         BigDecimal refundPayout = refund.amount().subtract(totalDebt).max(BigDecimal.ZERO);
-
-        List<String> refundProofIds = List.of();
-        if (refundPayout.signum() > 0) {
-            boolean refunded = processRequest != null && Boolean.TRUE.equals(processRequest.refunded());
-            refundProofIds = processRequest != null ? processRequest.refundProofAttachmentIds() : null;
-            if (!refunded || refundProofIds == null || refundProofIds.isEmpty()) {
-                throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
-                        "Sau khi cấn trừ nợ, KTX còn phải hoàn trả " + refundPayout.toPlainString()
-                                + "đ — cần đính kèm chứng từ đã hoàn trả để phê duyệt");
-            }
-            refundProofSupport.validateProofs(refundProofIds);
-            refundProofSupport.validateNote(processRequest.refundNote());
-        }
 
         // ---- từ đây mới ghi DB
         for (RoomCheckoutAssetEvaluation evaluation : inspection.evaluations()) {
@@ -309,14 +351,16 @@ public class RoomCheckoutRequestService {
             }
         }
         request.setAssetInspectionCompletedAt(now);
+        request.setInspectionCompletedBy(staffUsername);
         request.setCompensationAmount(positiveOrNull(inspection.compensationTotal()));
+        List<Bill> createdBills = new ArrayList<>();
         if (inspection.compensationTotal().signum() > 0) {
-            billService.createFromCheckoutSettlement(
-                    request, "Đền bù tài sản hư hao khi trả phòng", null, inspection.compensationTotal(), staffUsername);
+            createdBills.add(billService.createFromCheckoutSettlement(
+                    request, "Đền bù tài sản hư hao khi trả phòng", null, inspection.compensationTotal(), staffUsername));
         }
         for (RoomCheckoutExtraChargeItem item : extraCharges) {
-            billService.createFromCheckoutSettlement(
-                    request, item.title().trim(), item.relatedAsset(), item.amount(), staffUsername);
+            createdBills.add(billService.createFromCheckoutSettlement(
+                    request, item.title().trim(), item.relatedAsset(), item.amount(), staffUsername));
         }
 
         request.setRentRefundAmount(positiveOrNull(refund.amount()));
@@ -328,59 +372,136 @@ public class RoomCheckoutRequestService {
         billService.offsetDebtWithCredit(request.getStudentId(), refund.amount());
         request.setDebtOffsetAmount(positiveOrNull(debtOffset));
         request.setRefundPayoutAmount(positiveOrNull(refundPayout));
+
+        applyProcessing(request, inspectionRequest != null ? inspectionRequest.note() : null);
+        refreshTotals(request);
+
+        boolean hasOutstanding = hasOutstandingBills(request);
+        request.setSettlementRequired(hasOutstanding);
+        request.setStatus(hasOutstanding ? RoomCheckoutStatus.AWAITING_SETTLEMENT : RoomCheckoutStatus.INSPECTED);
+        RoomCheckoutRequest saved = requestRepository.save(request);
+
+        auditInspection(actor, saved, inspection, extraChargesTotal, debtOffset, hasOutstanding);
+        if (hasOutstanding && !createdBills.isEmpty()) {
+            Map<String, Object> billMeta = new HashMap<>();
+            billMeta.put("billIds", createdBills.stream().map(Bill::getId).toList());
+            billMeta.put("totalAmount",
+                    createdBills.stream().map(Bill::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
+            audit(actor, saved, "TAO_HOA_DON_TRA_PHONG", "Tạo hoá đơn phát sinh khi trả phòng cho sinh viên",
+                    null, Map.of("outstandingDebt", nullToZero(saved.getOutstandingDebt())), billMeta);
+        }
+
+        if (hasOutstanding) {
+            String owed = nullToZero(saved.getOutstandingDebt()).toPlainString();
+            notifier.student("ROOM_CHECKOUT", saved.getId(), "AWAITING_SETTLEMENT", saved.getStudentId(),
+                    "Cần thanh toán khoản phát sinh khi trả phòng",
+                    "Sau khi kiểm tra phòng, bạn còn phải thanh toán " + owed
+                            + "đ. Vui lòng thanh toán để BQL duyệt yêu cầu trả phòng.",
+                    NotifyKind.WARNING, NotificationPriority.IMPORTANT, DormSettlementService.DEBT_PAGE_PATH);
+            notifyStaffKind(saved, "AWAITING_SETTLEMENT", "Đã gửi khoản thanh toán cho sinh viên",
+                    "Sinh viên " + saved.getStudentCode() + " còn phải thanh toán " + owed + "đ sau kiểm tra phòng.",
+                    NotifyKind.INFO);
+        } else {
+            notifyStudent(saved, "INSPECTED", "Đã kiểm tra phòng xong",
+                    "BQL đã kiểm tra phòng xong, yêu cầu của bạn đang chờ hoàn tiền & duyệt.", NotifyKind.INFO);
+            notifyStaffKind(saved, "INSPECTED", "Yêu cầu trả phòng sẵn sàng hoàn tiền & duyệt",
+                    "Sinh viên " + saved.getStudentCode() + " không còn khoản phải nộp, có thể hoàn tiền & duyệt.",
+                    NotifyKind.INFO);
+        }
+        return toResponse(saved);
+    }
+
+    /** BQL hoàn tiền (nếu có) và duyệt yêu cầu đã kiểm tra xong. Chỉ khi INSPECTED — yêu cầu còn chờ tất toán bị chặn.
+     * Nếu KTX còn phải chi trả sinh viên thì bắt buộc chứng từ hoàn trả. Giường chỉ được giải phóng sau hết ngày trả phòng
+     * dự kiến (xem syncSettlement). */
+    @Transactional
+    public RoomCheckoutRequestResponse approve(String id, RoomCheckoutApproveRequest processRequest) {
+        currentUserService.requireStaff();
+        RoomCheckoutRequest request = findOrThrow(id);
+        User actor = currentUserService.getCurrentUser();
+        if (request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Sinh viên chưa thanh toán xong, chưa thể duyệt",
+                    "SETTLEMENT_NOT_COMPLETED",
+                    null);
+        }
+        requireStatus(request, RoomCheckoutStatus.INSPECTED, "Chỉ duyệt được yêu cầu đã kiểm tra tài sản");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+
+        BigDecimal refundPayout = nullToZero(request.getRefundPayoutAmount());
+        List<String> refundProofIds = List.of();
         if (refundPayout.signum() > 0) {
-            // Duyệt đồng thời là xác nhận đã hoàn trả phần còn lại (đã có chứng từ ở trên).
+            boolean refunded = processRequest != null && Boolean.TRUE.equals(processRequest.refunded());
+            refundProofIds = processRequest != null ? processRequest.refundProofAttachmentIds() : null;
+            if (!refunded || refundProofIds == null || refundProofIds.isEmpty()) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "KTX còn phải hoàn trả " + refundPayout.toPlainString()
+                                + "đ — cần đính kèm chứng từ đã hoàn trả để phê duyệt");
+            }
+            refundProofSupport.validateProofs(refundProofIds);
+            refundProofSupport.validateNote(processRequest.refundNote());
+        }
+
+        String approveNote = processRequest != null ? processRequest.note() : null;
+        if (approveNote != null && !approveNote.isBlank()) {
+            request.setProcessedNote(approveNote);
+        }
+        request.setProcessedBy(actor.getUsername());
+        request.setProcessedAt(now);
+        if (refundPayout.signum() > 0) {
             request.getRefundProofAttachmentIds().addAll(refundProofIds);
             request.setRefundConfirmed(true);
-            request.setRefundConfirmedBy(staffUsername);
+            request.setRefundConfirmedBy(actor.getUsername());
             request.setRefundConfirmedAt(now);
+            request.setProcessedNote(
+                    refundProofSupport.appendNote(request.getProcessedNote(), processRequest.refundNote()));
+            // Ghi log HOAN_TIEN_TRA_PHONG (category REFUND) + thông báo "Hoàn tiền thành công".
             refundRecordingSupport.record(
                     RefundRecordingSupport.CHECKOUT_SOURCE,
                     request.getId(),
                     request.getStudentId(),
                     refundPayout,
                     refundProofIds.size(),
-                    currentUserService.getCurrentUser(),
+                    actor,
                     now);
         }
-
-        applyProcessing(request, processRequest != null ? processRequest.note() : null);
-        if (refundPayout.signum() > 0) {
-            request.setProcessedNote(
-                    refundProofSupport.appendNote(request.getProcessedNote(), processRequest.refundNote()));
-        }
         refreshTotals(request);
-
-        boolean hasOutstanding = hasOutstandingBills(request);
-        request.setSettlementRequired(hasOutstanding);
-        if (hasOutstanding) {
-            request.setStatus(RoomCheckoutStatus.AWAITING_SETTLEMENT);
-        } else {
-            request.setStatus(RoomCheckoutStatus.APPROVED);
-            request.setSettledAt(now);
+        request.setSettlementRequired(false);
+        request.setStatus(RoomCheckoutStatus.APPROVED);
+        request.setSettledAt(now);
+        if (request.getVacatedAt() == null) {
             vacateIfDue(request, now);
         }
-        if (hasOutstanding) {
-            notifier.student("ROOM_CHECKOUT", request.getId(), request.getStatus().name(),
-                    request.getStudentId(), DormSettlementService.UNSETTLED_MESSAGE,
-                    "Yêu cầu trả phòng đang chờ tất toán. Vui lòng thanh toán các khoản công nợ để hoàn tất trả phòng.",
-                    NotifyKind.WARNING, NotificationPriority.IMPORTANT, DormSettlementService.DEBT_PAGE_PATH);
-        } else {
-            notifyStudent(request, request.getStatus().name(), "Yêu cầu trả phòng đã được xử lý",
-                    "Yêu cầu đã được duyệt. Giường sẽ được giải phóng sau ngày trả phòng.", NotifyKind.INFO);
+        RoomCheckoutRequest saved = requestRepository.save(request);
+
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("refundPayoutAmount", refundPayout);
+        metadata.put("refunded", refundPayout.signum() > 0);
+        audit(actor, saved, "DUYET_YEU_CAU_TRA_PHONG", "BQL duyệt yêu cầu trả phòng",
+                Map.of("status", "inspected"), Map.of("status", "approved"), metadata);
+        if (refundPayout.signum() <= 0) {
+            notifyStudent(saved, "APPROVED", "Yêu cầu trả phòng đã được duyệt",
+                    "Yêu cầu đã được duyệt. Giường sẽ được giải phóng sau ngày trả phòng.", NotifyKind.SUCCESS);
+            notifyStaffKind(saved, "APPROVED", "Yêu cầu trả phòng đã được duyệt",
+                    "Yêu cầu trả phòng của sinh viên " + saved.getStudentCode() + " đã được duyệt.",
+                    NotifyKind.SUCCESS);
         }
-        return toResponse(requestRepository.save(request));
+        return toResponse(saved);
     }
 
     @Transactional
     public RoomCheckoutRequestResponse reject(String id, RoomCheckoutProcessRequest processRequest) {
         currentUserService.requireStaff();
         RoomCheckoutRequest request = findOrThrow(id);
-        if (request.getStatus() != RoomCheckoutStatus.PENDING) {
-            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
-        }
+        requireStatus(request, RoomCheckoutStatus.PENDING, "Yêu cầu đã được xử lý trước đó");
+        User actor = currentUserService.getCurrentUser();
         request.setStatus(RoomCheckoutStatus.REJECTED);
         applyProcessing(request, processRequest != null ? processRequest.note() : null);
+        audit(actor, request, "TU_CHOI_YEU_CAU_TRA_PHONG", "BQL từ chối yêu cầu trả phòng",
+                Map.of("status", "pending"), Map.of("status", "rejected"),
+                Map.of("reason", request.getProcessedNote() == null ? "" : request.getProcessedNote()));
         notifyStudent(request, "REJECTED", "Yêu cầu trả phòng bị từ chối",
                 "Lý do: " + request.getProcessedNote(), NotifyKind.WARNING);
         return toResponse(requestRepository.save(request));
@@ -402,40 +523,66 @@ public class RoomCheckoutRequestService {
         if (processRequest == null || processRequest.reason() == null || processRequest.reason().isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng nhập lý do xác nhận hoàn tất ngoài quy trình");
         }
+        User actor = currentUserService.getCurrentUser();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        String beforeStatus = request.getStatus().name().toLowerCase();
         request.setStatus(RoomCheckoutStatus.APPROVED);
         if (request.getSettledAt() == null) {
             request.setSettledAt(now);
         }
         request.setForcedCompletionNote(processRequest.reason().trim());
-        request.setForcedCompletionBy(currentUserService.getCurrentUser().getUsername());
+        request.setForcedCompletionBy(actor.getUsername());
         request.setForcedCompletionAt(now);
         refreshTotals(request);
-        vacate(request, now);
+        // Yêu cầu chờ tất toán có thể đã được hệ thống thả giường khi đến hạn — không thả lần nữa.
+        if (request.getVacatedAt() == null) {
+            vacate(request, now, actor);
+        }
+        audit(actor, request, "HOAN_TAT_NGOAI_QUY_TRINH", "BQL xác nhận hoàn tất trả phòng ngoài quy trình",
+                Map.of("status", beforeStatus), Map.of("status", "approved"),
+                Map.of("reason", request.getForcedCompletionNote()));
         notifyStudent(request, "APPROVED", "Yêu cầu trả phòng đã hoàn tất", "Bạn đã hoàn tất trả phòng.", NotifyKind.SUCCESS);
         return toResponse(requestRepository.save(request));
     }
 
     /** Được gọi sau khi sinh viên thanh toán 1 hoá đơn — nếu sinh viên có yêu cầu trả phòng đang chờ tất toán và đã hết
-     * hoá đơn nợ thì chuyển sang APPROVED. */
+     * hoá đơn nợ thì chuyển sang INSPECTED (chờ BQL hoàn tiền và duyệt). */
     @Transactional
-    public void syncSettlementAfterPayment() {
+    public void syncSettlementAfterPayment(BillResponse paidBill) {
         String studentId = currentUserService.getCurrentStudent().getId();
-        requestRepository
-                .findByStudentIdAndStatus(studentId, RoomCheckoutStatus.AWAITING_SETTLEMENT)
-                .forEach(this::syncSettlement);
+        for (RoomCheckoutRequest request :
+                requestRepository.findByStudentIdAndStatus(studentId, RoomCheckoutStatus.AWAITING_SETTLEMENT)) {
+            if (paidBill != null
+                    && "roomCheckoutRequest".equals(paidBill.sourceType())
+                    && request.getId().equals(paidBill.sourceId())) {
+                Map<String, Object> metadata = new HashMap<>();
+                metadata.put("billId", paidBill.id());
+                metadata.put("amount", paidBill.amount());
+                metadata.put("stillOwing", hasOutstandingBills(request));
+                audit(currentUserService.getCurrentUser(), request, "THANH_TOAN_HOA_DON_TRA_PHONG",
+                        "Sinh viên thanh toán hoá đơn thuộc yêu cầu trả phòng", null, null, metadata);
+            }
+            syncSettlement(request);
+        }
         // Sinh viên đã rời KTX còn nợ: thanh toán hết thì gỡ trạng thái chưa hoàn tất và cho đăng ký lại.
         dormSettlementService.refreshAfterPayment(studentId);
     }
 
-    /** Job định kỳ: giải phóng giường của các yêu cầu đã duyệt mà sinh viên đã qua ngày trả phòng dự kiến. */
+    /** Job định kỳ: giải phóng giường của các yêu cầu đã qua ngày trả phòng dự kiến (kể cả còn chờ tất toán — khi đó
+     * sinh viên bị đánh dấu chưa hoàn tất công nợ) và đóng các yêu cầu quá hạn chưa được xử lý. */
     @Transactional
     public int finalizeDueCheckouts() {
         int finalized = 0;
-        for (RoomCheckoutRequest request :
-                requestRepository.findByStatusAndVacatedAtIsNull(RoomCheckoutStatus.APPROVED)) {
+        for (RoomCheckoutRequest request : requestRepository.findByStatusIn(List.of(
+                RoomCheckoutStatus.PENDING,
+                RoomCheckoutStatus.INSPECTION_SCHEDULED,
+                RoomCheckoutStatus.INSPECTED,
+                RoomCheckoutStatus.AWAITING_SETTLEMENT,
+                RoomCheckoutStatus.APPROVED))) {
+            boolean wasVacated = request.getVacatedAt() != null;
+            RoomCheckoutStatus before = request.getStatus();
             syncSettlement(request);
-            if (request.getVacatedAt() != null) {
+            if ((!wasVacated && request.getVacatedAt() != null) || request.getStatus() != before) {
                 finalized++;
             }
         }
@@ -445,25 +592,56 @@ public class RoomCheckoutRequestService {
     private RoomCheckoutRequest syncSettlement(RoomCheckoutRequest request) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         boolean changed = false;
+        boolean notProcessedYet = request.getStatus() == RoomCheckoutStatus.PENDING
+                || request.getStatus() == RoomCheckoutStatus.INSPECTION_SCHEDULED;
+        if (notProcessedYet) {
+            if (!isCheckoutDatePassed(request)) {
+                return request;
+            }
+            expire(request);
+            return requestRepository.save(request);
+        }
         if (request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT && !hasOutstandingBills(request)) {
             refreshTotals(request);
-            request.setStatus(RoomCheckoutStatus.APPROVED);
-            request.setSettledAt(now);
-            notifyStudent(request, "APPROVED", "Yêu cầu trả phòng đã được duyệt", "Các khoản tất toán đã hoàn thành.", NotifyKind.SUCCESS);
+            request.setSettlementRequired(false);
+            request.setStatus(RoomCheckoutStatus.INSPECTED);
+            notifyStudent(request, "SETTLED_PAID", "Đã ghi nhận thanh toán",
+                    "Các khoản phát sinh khi trả phòng đã được thanh toán. Yêu cầu đang chờ BQL hoàn tiền và duyệt.",
+                    NotifyKind.SUCCESS);
+            notifyStaffKind(request, "SETTLED_PAID", "Sinh viên đã thanh toán, có thể hoàn tiền & duyệt",
+                    "Sinh viên " + request.getStudentCode() + " đã thanh toán hết khoản phát sinh khi trả phòng.",
+                    NotifyKind.SUCCESS);
             changed = true;
         }
-        if (request.getStatus() == RoomCheckoutStatus.APPROVED
-                && request.getVacatedAt() == null
-                && isCheckoutDatePassed(request)) {
-            vacate(request, now);
+        boolean inspectedOrApproved = request.getStatus() == RoomCheckoutStatus.APPROVED
+                || request.getStatus() == RoomCheckoutStatus.INSPECTED
+                || request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT;
+        if (inspectedOrApproved && request.getVacatedAt() == null && isCheckoutDatePassed(request)) {
+            vacate(request, now, null);
             changed = true;
         }
         return changed ? requestRepository.save(request) : request;
     }
 
+    /** Yêu cầu chưa được tiếp nhận / kiểm tra mà đã quá ngày trả phòng dự kiến: đóng lại để sinh viên không bị kẹt. */
+    private void expire(RoomCheckoutRequest request) {
+        String beforeStatus = request.getStatus().name().toLowerCase();
+        request.setStatus(RoomCheckoutStatus.EXPIRED);
+        auditActorOrSystem(null, request, "HET_HAN_YEU_CAU_TRA_PHONG",
+                "Yêu cầu trả phòng quá hạn ngày dự kiến mà chưa được xử lý",
+                Map.of("status", beforeStatus), Map.of("status", "expired"),
+                Map.of("expectedCheckoutDate", request.getExpectedCheckoutDate().toString()));
+        notifyStudent(request, "EXPIRED", "Yêu cầu trả phòng đã hết hạn",
+                "Yêu cầu trả phòng của bạn đã quá ngày dự kiến mà chưa được xử lý. Vui lòng tạo yêu cầu mới nếu vẫn muốn trả phòng.",
+                NotifyKind.WARNING);
+        notifyStaffKind(request, "EXPIRED", "Yêu cầu trả phòng đã hết hạn",
+                "Yêu cầu trả phòng của sinh viên " + request.getStudentCode() + " đã quá ngày dự kiến mà chưa được xử lý.",
+                NotifyKind.WARNING);
+    }
+
     private void vacateIfDue(RoomCheckoutRequest request, OffsetDateTime now) {
         if (isCheckoutDatePassed(request)) {
-            vacate(request, now);
+            vacate(request, now, null);
         }
     }
 
@@ -472,8 +650,9 @@ public class RoomCheckoutRequestService {
         return today().isAfter(request.getExpectedCheckoutDate());
     }
 
-    /** Sinh viên thật sự rời phòng: giải phóng giường, INACTIVE, ghi hồ sơ lưu trú, đóng biên bản nhận phòng còn treo. */
-    private void vacate(RoomCheckoutRequest request, OffsetDateTime now) {
+    /** Sinh viên thật sự rời phòng: giải phóng giường, INACTIVE, ghi hồ sơ lưu trú, đóng biên bản nhận phòng còn treo.
+     * `actor` null nghĩa là hệ thống tự thả giường (đến hạn). */
+    private void vacate(RoomCheckoutRequest request, OffsetDateTime now, User actor) {
         Bed bed = request.getBed();
         if (request.getStudentId().equals(bed.getStudentId())) {
             bed.setStatus(BedStatus.AVAILABLE);
@@ -487,13 +666,14 @@ public class RoomCheckoutRequestService {
         approvedRegistrations.forEach(registration -> registration.setStatus(RegistrationStatus.COMPLETED));
         registrationRepository.saveAll(approvedRegistrations);
 
+        boolean[] unsettled = {false};
         studentRepository.findById(request.getStudentId()).ifPresent(student -> {
             student.setRoomNumber(null);
             student.setStatus(StudentStatus.INACTIVE);
             student.setEndDate(request.getExpectedCheckoutDate());
             studentRepository.save(student);
             // Còn công nợ khi rời KTX → ghi "chưa hoàn tất thủ tục tiền" vào hồ sơ; hết nợ thì được đăng ký lại.
-            dormSettlementService.markUnsettledIfIndebted(student);
+            unsettled[0] = dormSettlementService.markUnsettledIfIndebted(student);
         });
 
         residencyRecordService.recordCheckout(
@@ -512,6 +692,17 @@ public class RoomCheckoutRequestService {
         checkInRecordRepository.saveAll(pendingCheckIns);
 
         request.setVacatedAt(now);
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("vacatedAt", now.toString());
+        metadata.put("dormFinancialStatus", unsettled[0] ? "unsettled" : "cleared");
+        auditActorOrSystem(actor, request, "THA_GIUONG_TRA_PHONG", "Giải phóng giường khi sinh viên trả phòng",
+                null, Map.of("vacatedAt", now.toString()), metadata);
+        if (unsettled[0]) {
+            auditActorOrSystem(actor, request, "DANH_DAU_CHUA_HOAN_TAT_CONG_NO",
+                    "Đánh dấu sinh viên chưa hoàn tất công nợ khi rời KTX",
+                    Map.of("dormFinancialStatus", "cleared"), Map.of("dormFinancialStatus", "unsettled"),
+                    Map.of("outstandingDebt", dormSettlementService.outstandingDebt(request.getStudentId())));
+        }
         notifyStudent(request, "VACATED", "Đã hoàn tất trả phòng", "Giường đã được giải phóng và hồ sơ lưu trú đã cập nhật.", NotifyKind.SUCCESS);
     }
 
@@ -524,10 +715,91 @@ public class RoomCheckoutRequestService {
                 content, kind, NotificationPriority.IMPORTANT, "/student/requests?kind=roomCheckout&id=" + request.getId());
     }
 
-    private void notifyStaff(RoomCheckoutRequest request, String transition, String title, String content) {
+    private void notifyStaffKind(RoomCheckoutRequest request, String transition, String title, String content,
+            NotifyKind kind) {
         notifier.staff("ROOM_CHECKOUT", request.getId(), transition, title, content,
-                NotifyKind.INFO, NotificationPriority.NORMAL,
+                kind, NotificationPriority.NORMAL,
                 "/requests/room-checkouts?id=" + request.getId());
+    }
+
+    private static BigDecimal nullToZero(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
+    }
+
+    private void requireStatus(RoomCheckoutRequest request, RoomCheckoutStatus expected, String message) {
+        if (request.getStatus() != expected) {
+            throw new ApiException(HttpStatus.CONFLICT, message);
+        }
+    }
+
+    /** today <= date < expectedCheckoutDate (nghiêm ngặt) — áp dụng cho ngày sinh viên đề xuất và ngày BQL chốt. */
+    private void validateInspectionDate(LocalDate inspectionDate, LocalDate expectedCheckoutDate) {
+        if (inspectionDate == null || inspectionDate.isBefore(today()) || !inspectionDate.isBefore(expectedCheckoutDate)) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Ngày kiểm tra phòng phải từ hôm nay và trước ngày trả phòng dự kiến",
+                    "INSPECTION_DATE_INVALID",
+                    null);
+        }
+    }
+
+    private void audit(User actor, RoomCheckoutRequest request, String action, String description,
+            Object before, Object after, Map<String, Object> metadata) {
+        auditLogService.recordSuccessAfterCommit(
+                AuditLogService.ROOM_CHECKOUT_CATEGORY, action, description, "ROOM_CHECKOUT_REQUEST",
+                request.getId(), targetLabel(request), before, after, actor, withStudent(request, metadata));
+    }
+
+    /** `actor` null → ghi nhận hành động của hệ thống (scheduler / đồng bộ tự động). */
+    private void auditActorOrSystem(User actor, RoomCheckoutRequest request, String action, String description,
+            Object before, Object after, Map<String, Object> metadata) {
+        if (actor != null) {
+            audit(actor, request, action, description, before, after, metadata);
+            return;
+        }
+        auditLogService.recordSystemSuccess(
+                AuditLogService.ROOM_CHECKOUT_CATEGORY, action, description, "ROOM_CHECKOUT_REQUEST",
+                request.getId(), targetLabel(request), before, after, withStudent(request, metadata));
+    }
+
+    private String targetLabel(RoomCheckoutRequest request) {
+        return request.getStudentName() + " (" + request.getStudentCode() + ")";
+    }
+
+    private Map<String, Object> withStudent(RoomCheckoutRequest request, Map<String, Object> metadata) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("studentId", request.getStudentId());
+        result.put("studentCode", request.getStudentCode());
+        if (metadata != null) {
+            result.putAll(metadata);
+        }
+        return result;
+    }
+
+    private void auditInspection(User actor, RoomCheckoutRequest request, Inspection inspection,
+            BigDecimal extraChargesTotal, BigDecimal debtOffset, boolean awaitingSettlement) {
+        List<Map<String, Object>> assets = new ArrayList<>();
+        for (RoomCheckoutAssetEvaluation evaluation : inspection.evaluations()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("assetId", evaluation.getAsset().getId());
+            item.put("status", evaluation.getStatus().name().toLowerCase());
+            item.put("evidenceCount", evaluation.getEvidenceAttachmentIds().size());
+            if (evaluation.getStatus() == HandoverAssetStatus.ISSUE) {
+                item.put("costAmount", evaluation.getCostAmount());
+                item.put("costResponsibility", evaluation.getCostResponsibility().name().toLowerCase());
+            }
+            assets.add(item);
+        }
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("assets", assets);
+        metadata.put("compensationTotal", inspection.compensationTotal());
+        metadata.put("extraChargesTotal", extraChargesTotal);
+        metadata.put("debtOffsetAmount", debtOffset);
+        metadata.put("note", request.getProcessedNote() == null ? "" : request.getProcessedNote());
+        metadata.put("result", awaitingSettlement ? "awaiting_settlement" : "inspected");
+        audit(actor, request, "KIEM_TRA_TAI_SAN_TRA_PHONG", "BQL kiểm tra tài sản phòng khi trả phòng",
+                Map.of("status", "inspection_scheduled"),
+                Map.of("status", awaitingSettlement ? "awaiting_settlement" : "inspected"), metadata);
     }
 
     private boolean hasOutstandingBills(RoomCheckoutRequest request) {
@@ -583,7 +855,7 @@ public class RoomCheckoutRequestService {
 
     /** Kiểm tra từng tài sản của phòng (chỉ xác thực và tính toán, KHÔNG ghi DB) — tài sản không được nhắc tới mặc định
      * "ok". Tổng đền bù = tổng chi phí của các tài sản có costResponsibility = STUDENT. */
-    private Inspection buildInspection(RoomCheckoutRequest request, RoomCheckoutApproveRequest processRequest) {
+    private Inspection buildInspection(RoomCheckoutRequest request, RoomCheckoutInspectionRequest processRequest) {
         List<Asset> assets = assetRepository.findByRoomId(request.getRoom().getId());
         Map<String, RoomTransferApproveRequest.AssetInspectionItem> itemsByAssetId = new HashMap<>();
         if (processRequest != null && processRequest.assetEvaluations() != null) {

@@ -1,8 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutAcceptRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutForceCompleteRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutInspectionRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRefundPreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRequestResponse;
@@ -57,6 +59,20 @@ public class RoomCheckoutRequestController {
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
     public ResponseEntity<RoomCheckoutRefundPreviewResponse> previewRefund(@PathVariable String id) {
         return ResponseEntity.ok(service.previewRefund(id));
+    }
+
+    @PutMapping("/{id}/accept")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xu_ly')")
+    public ResponseEntity<RoomCheckoutRequestResponse> accept(
+            @PathVariable String id, @Valid @RequestBody RoomCheckoutAcceptRequest request) {
+        return ResponseEntity.ok(service.accept(id, request));
+    }
+
+    @PutMapping("/{id}/inspection")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xu_ly')")
+    public ResponseEntity<RoomCheckoutRequestResponse> inspect(
+            @PathVariable String id, @RequestBody(required = false) RoomCheckoutInspectionRequest request) {
+        return ResponseEntity.ok(service.inspect(id, request));
     }
 
     @PutMapping("/{id}/approve")

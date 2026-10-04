@@ -1,10 +1,17 @@
 package fit.se.smartdormitorymanagementsystemserver.enums;
 
 public enum RoomCheckoutStatus {
+    /** Sinh viên mới gửi, chờ BQL tiếp nhận. */
     PENDING,
-    /** Đã duyệt nhưng còn hoá đơn (đền bù, nợ cũ) sinh viên chưa thanh toán — chưa được coi là hoàn tất. */
+    /** BQL đã tiếp nhận và chốt ngày kiểm tra phòng (inspectionDate). */
+    INSPECTION_SCHEDULED,
+    /** Đã kiểm tra tài sản, sinh viên không còn khoản phải nộp — chờ hoàn tiền & duyệt. */
+    INSPECTED,
+    /** Đã kiểm tra, sinh viên còn hoá đơn (đền bù, nợ cũ) chưa thanh toán — chặn duyệt. */
     AWAITING_SETTLEMENT,
-    /** Đã duyệt và hết ràng buộc tài chính. Giường vẫn giữ đến hết ngày trả phòng dự kiến (xem vacatedAt). */
+    /** Đã duyệt. Giường vẫn giữ đến hết ngày trả phòng dự kiến (xem vacatedAt). */
     APPROVED,
-    REJECTED
+    REJECTED,
+    /** Quá hạn ngày trả phòng dự kiến mà BQL chưa tiếp nhận / kiểm tra. */
+    EXPIRED
 }

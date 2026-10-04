@@ -27,6 +27,12 @@ public record RoomCheckoutRequestResponse(
         String bed,
         OffsetDateTime submittedAt,
         LocalDate expectedCheckoutDate,
+        /** Ngày sinh viên đề xuất BQL kiểm tra phòng. null với yêu cầu cũ. */
+        LocalDate preferredInspectionDate,
+        /** Ngày BQL chốt kiểm tra phòng. null khi chưa tiếp nhận. */
+        LocalDate inspectionDate,
+        String inspectionScheduledBy,
+        String inspectionCompletedBy,
         String status,
         String reason,
         String studentNote,
@@ -101,6 +107,10 @@ public record RoomCheckoutRequestResponse(
                 request.getBed().getCode(),
                 request.getSubmittedAt(),
                 request.getExpectedCheckoutDate(),
+                request.getPreferredInspectionDate(),
+                request.getInspectionDate(),
+                request.getInspectionScheduledBy(),
+                request.getInspectionCompletedBy(),
                 request.getStatus().name().toLowerCase(),
                 request.getReason(),
                 request.getStudentNote(),
@@ -144,10 +154,18 @@ public record RoomCheckoutRequestResponse(
     private static List<RequestTimelineItem> buildHistory(RoomCheckoutRequest request) {
         List<RequestTimelineItem> history = new ArrayList<>();
         history.add(new RequestTimelineItem("submitted", request.getSubmittedAt(), null));
+        if (request.getInspectionScheduledAt() != null) {
+            history.add(new RequestTimelineItem(
+                    "inspection_scheduled", request.getInspectionScheduledAt(), request.getInspectionScheduledBy()));
+        }
+        if (request.getAssetInspectionCompletedAt() != null) {
+            history.add(new RequestTimelineItem(
+                    "inspected", request.getAssetInspectionCompletedAt(), request.getInspectionCompletedBy()));
+        }
         switch (request.getStatus()) {
-            case PENDING -> history.add(new RequestTimelineItem("awaiting_approval", request.getSubmittedAt(), null));
+            case PENDING, INSPECTION_SCHEDULED, INSPECTED -> {}
             case AWAITING_SETTLEMENT -> history.add(new RequestTimelineItem(
-                    "awaiting_settlement", request.getAssetInspectionCompletedAt(), request.getProcessedBy()));
+                    "awaiting_settlement", request.getAssetInspectionCompletedAt(), request.getInspectionCompletedBy()));
             case APPROVED -> {
                 history.add(new RequestTimelineItem(
                         "approved",
@@ -159,6 +177,7 @@ public record RoomCheckoutRequestResponse(
             }
             case REJECTED -> history.add(
                     new RequestTimelineItem("rejected", request.getProcessedAt(), request.getProcessedBy()));
+            case EXPIRED -> history.add(new RequestTimelineItem("expired", request.getUpdatedAt(), "system"));
         }
         return history;
     }

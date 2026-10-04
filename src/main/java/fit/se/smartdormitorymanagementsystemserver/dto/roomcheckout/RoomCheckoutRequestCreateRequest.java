@@ -8,6 +8,7 @@ import java.util.List;
 
 public record RoomCheckoutRequestCreateRequest(
         @NotNull(message = "expectedCheckoutDate không được để trống") LocalDate expectedCheckoutDate,
+        @NotNull(message = "preferredInspectionDate không được để trống") LocalDate preferredInspectionDate,
         @NotBlank(message = "reason không được để trống")
                 @Size(max = 500, message = "reason tối đa 500 ký tự")
                 String reason,

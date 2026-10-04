@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface StudentEmergencyContactRepository
         extends JpaRepository<StudentEmergencyContact, String> {
     List<StudentEmergencyContact> findAllByStudentIdOrderByCreatedAtAsc(String studentId);
+
+    List<StudentEmergencyContact> findAllByStudentIdInOrderByCreatedAtAsc(java.util.Collection<String> studentIds);
 }
