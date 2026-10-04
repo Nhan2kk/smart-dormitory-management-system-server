@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
@@ -71,14 +72,17 @@ public record RoomCheckoutRequestResponse(
         /** "Chưa hoàn tất công nợ" khi yêu cầu còn chờ tất toán; null khi không còn nợ chặn. */
         String settlementMessage,
         /** Trang công nợ để frontend gắn nút dẫn sinh viên đi thanh toán; chỉ có khi settlementMessage != null. */
-        String settlementActionPath) {
+        String settlementActionPath,
+        /** Sinh viên nhận hoàn tiền + tài khoản ngân hàng (modal hoàn tiền, nút copy số tài khoản). */
+        RefundRecipientResponse refundRecipient) {
 
     public static RoomCheckoutRequestResponse from(
             RoomCheckoutRequest request,
             List<AttachmentSummaryResponse> attachments,
             List<AttachmentSummaryResponse> refundProofs,
             List<RoomCheckoutAssetEvaluationResponse> assetEvaluations,
-            List<BillResponse> bills) {
+            List<BillResponse> bills,
+            RefundRecipientResponse refundRecipient) {
         boolean awaitingDebt = request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT
                 && request.getOutstandingDebt() != null
                 && request.getOutstandingDebt().signum() > 0;
@@ -133,7 +137,8 @@ public record RoomCheckoutRequestResponse(
                 request.getForcedCompletionAt(),
                 request.getVacatedAt(),
                 awaitingDebt ? "Chưa hoàn tất công nợ" : null,
-                awaitingDebt ? "/student/debts" : null);
+                awaitingDebt ? "/student/debts" : null,
+                refundRecipient);
     }
 
     private static List<RequestTimelineItem> buildHistory(RoomCheckoutRequest request) {

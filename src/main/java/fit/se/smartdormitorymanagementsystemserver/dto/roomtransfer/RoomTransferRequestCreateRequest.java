@@ -12,4 +12,6 @@ public record RoomTransferRequestCreateRequest(
         @NotBlank(message = "reason không được để trống")
                 @Size(max = 500, message = "reason tối đa 500 ký tự")
                 String reason,
-        List<String> attachmentIds) {}
+        List<String> attachmentIds,
+        /** Sinh viên tick xác nhận sẽ thanh toán/nhận khoản chênh lệch tiền phòng — bắt buộc true khi chênh lệch khác 0. */
+        Boolean priceDifferenceAcknowledged) {}

@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
@@ -48,7 +49,13 @@ public record RoomTransferRequestResponse(
         OffsetDateTime forcedCompletionAt,
         List<RequestTimelineItem> history,
         String postTransferCheckInId,
-        String postTransferCheckInStatus) {
+        String postTransferCheckInStatus,
+        boolean priceDifferenceAcknowledged,
+        OffsetDateTime priceDifferenceAcknowledgedAt,
+        /** Số tiền chênh lệch sinh viên đã xác nhận (dương = nộp thêm, âm = nhận hoàn). null nếu không có chênh lệch. */
+        BigDecimal acknowledgedPriceDifference,
+        /** Sinh viên nhận hoàn tiền + tài khoản ngân hàng (modal hoàn tiền, nút copy số tài khoản). */
+        RefundRecipientResponse refundRecipient) {
 
     public static RoomTransferRequestResponse from(
             RoomTransferRequest request,
@@ -56,7 +63,8 @@ public record RoomTransferRequestResponse(
             List<AttachmentSummaryResponse> refundProofs,
             List<RoomTransferAssetEvaluationResponse> assetEvaluations,
             List<BillResponse> settlementBills,
-            CheckInRecord postTransferCheckIn) {
+            CheckInRecord postTransferCheckIn,
+            RefundRecipientResponse refundRecipient) {
         return new RoomTransferRequestResponse(
                 request.getId(),
                 request.getStudentId(),
@@ -103,7 +111,11 @@ public record RoomTransferRequestResponse(
                 request.getForcedCompletionAt(),
                 buildHistory(request),
                 postTransferCheckIn != null ? postTransferCheckIn.getId() : null,
-                postTransferCheckIn != null ? postTransferCheckIn.getStatus().name().toLowerCase() : null);
+                postTransferCheckIn != null ? postTransferCheckIn.getStatus().name().toLowerCase() : null,
+                request.isPriceDifferenceAcknowledged(),
+                request.getPriceDifferenceAcknowledgedAt(),
+                request.getAcknowledgedPriceDifference(),
+                refundRecipient);
     }
 
     private static List<RequestTimelineItem> buildHistory(RoomTransferRequest request) {

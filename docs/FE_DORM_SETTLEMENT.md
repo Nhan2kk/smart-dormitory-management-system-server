@@ -78,11 +78,95 @@ Các thông báo do BE tự gửi. FE dùng `path` trong thông báo để đi�
 - [ ] Trang đăng ký KTX: xử lý lỗi 409 `DORM_DEBT_UNSETTLED` và nút tới `actionPath`.
 - [ ] Hồ sơ sinh viên: hiện nhãn theo `dormFinancialStatus`.
 - [ ] Nhãn và bộ lọc cho trạng thái đăng ký `COMPLETED`.
+- [ ] Modal hoàn tiền: thông tin sinh viên, tài khoản ngân hàng, nút copy số tài khoản (mục 5).
+- [ ] Modal tạo yêu cầu chuyển phòng: checkbox xác nhận chênh lệch, gửi `priceDifferenceAcknowledged` (mục 6).
 - [ ] Kiểm tra route `/student/debts` và `/student/register-dorm` khớp với route thực tế.
 
-## 5. Ghi chú cho BE / DevOps
+## 5. Modal hoàn tiền (trả phòng và chuyển phòng)
+
+### 5.1 Thông tin hiển thị
+
+Mọi response liên quan hoàn tiền có thêm object người nhận `RefundRecipientResponse`:
+
+```json
+{
+  "studentId": "...", "studentCode": "22715701", "fullName": "Hồ Quang Nhân",
+  "faculty": "Kỹ thuật điện", "className": "2019-2020",
+  "phone": "0900000012", "email": "qnh19072004@gmail.com",
+  "accountHolder": "...", "accountNumber": "...", "bankName": "...", "bankBranch": "..."
+}
+```
+
+| API | Trường chứa object |
+|---|---|
+| `GET /management/room-checkout-requests/{id}/refund-preview` | `recipient` |
+| Chi tiết yêu cầu trả phòng (`RoomCheckoutRequestResponse`) | `refundRecipient` |
+| `GET /management/room-transfer-requests/{id}/price-preview`, `GET /student/room-transfer-requests/{id}/price-preview` và `GET /student/room-transfer-requests/price-preview?desiredRoomId=` | `recipient` |
+| Chi tiết yêu cầu chuyển phòng (`RoomTransferRequestResponse`) | `refundRecipient` |
+
+Các trường tài khoản có thể là `null` nếu sinh viên chưa cập nhật. FE nên hiện cảnh báo "Sinh viên chưa cập nhật tài khoản ngân hàng".
+
+FE làm trong modal:
+- Khối **Thông tin sinh viên**: họ tên, mã SV, khoa, lớp, số điện thoại, email. Dùng `recipient` / `refundRecipient`.
+- Khối **Tài khoản nhận tiền**: chủ tài khoản, số tài khoản, ngân hàng, chi nhánh. Số tài khoản có **nút Copy** (`navigator.clipboard.writeText`).
+- Khối **Thông tin phòng hiện tại** và **Thông tin yêu cầu**: vẫn dùng các trường sẵn có của request.
+  - Trả phòng: `building`, `floor`, `room`, `bed`, `expectedCheckoutDate`, `reason`.
+  - Chuyển phòng: `currentLocation`, `desiredLocation`, `reason`.
+- Khi xem lại sau khi hoàn tiền, vẫn hiện đủ các khối trên.
+
+### 5.2 Ghi log và thông báo khi hoàn tiền
+
+BE tự làm khi BQL xác nhận hoàn tiền, nên FE không cần gọi API riêng:
+- **Log hệ thống** (`audit_logs`, category `REFUND`, action `HOAN_TIEN_TRA_PHONG` / `HOAN_TIEN_CHUYEN_PHONG`).
+  Log lưu người thực hiện (tên, username, vai trò), thời điểm (`occurredAt`), số tiền, số chứng từ, ngân hàng và số tài khoản nhận.
+- Trong request vẫn có `refundConfirmed`, `refundConfirmedBy`, `refundConfirmedAt`. Hiển thị "Hoàn tiền bởi X lúc Y".
+- **Thông báo** gửi cho cả **sinh viên** ("Hoàn tiền thành công") và **Admin**.
+  Path sinh viên: `/student/requests?kind=roomCheckout|roomTransfer&id=...`. Path admin: `/requests/room-checkouts?id=...` hoặc `/requests/room-transfers?id=...`.
+
+Thời điểm xác nhận hoàn tiền:
+- Trả phòng: lúc BQL duyệt, khi còn `refundPayoutAmount > 0` sau cấn trừ nợ.
+- Chuyển phòng: lúc duyệt (phòng mới rẻ hơn), hoặc qua `PUT .../{id}/mark-refunded` (yêu cầu cũ).
+
+## 6. Chuyển phòng: sinh viên xác nhận khoản chênh lệch
+
+Khi tạo yêu cầu, nếu giá phòng mới khác giá phòng cũ (`priceDifferenceAmount` hoặc `refundAmount` trong price-preview khác `null`),
+modal hiển thị chênh lệch kèm **checkbox xác nhận**:
+- Chênh lệch dương: "Tôi xác nhận sẽ thanh toán thêm X đ".
+- Chênh lệch âm: "Tôi xác nhận sẽ nhận hoàn X đ".
+
+Chưa tick thì **không cho bấm Gửi yêu cầu**.
+
+Request tạo yêu cầu có thêm trường (cả hai API):
+- `POST /student/room-transfer-requests`
+- API tạo yêu cầu chuyển phòng từ biên bản nhận phòng: `POST /student/check-in/{id}/room-transfer-request`
+
+```json
+{ "...": "...", "priceDifferenceAcknowledged": true }
+```
+
+Nếu có chênh lệch mà gửi `false` hoặc thiếu, API trả 400:
+
+```json
+{ "status": 400, "message": "Vui lòng xác nhận sẽ thanh toán thêm 1200000đ tiền chênh lệch phòng trước khi gửi yêu cầu",
+  "code": "PRICE_DIFFERENCE_NOT_ACKNOWLEDGED" }
+```
+
+Không có chênh lệch thì checkbox không cần hiển thị và có thể bỏ trường này.
+
+BQL chỉ duyệt được khi sinh viên đã xác nhận. Nếu chưa, API duyệt trả 409 với cùng `code`. Nó chỉ xảy ra với dữ liệu bất thường.
+
+Response chi tiết yêu cầu có thêm 3 trường để hiển thị "Sinh viên đã xác nhận":
+`priceDifferenceAcknowledged`, `priceDifferenceAcknowledgedAt`, `acknowledgedPriceDifference` (dương = nộp thêm, âm = nhận hoàn).
+
+Thông báo:
+- BQL nhận "Yêu cầu chuyển phòng mới", nội dung kèm số tiền sinh viên đã xác nhận.
+- Sinh viên nhận "Đã ghi nhận xác nhận chênh lệch tiền phòng" (chỉ khi có chênh lệch).
+
+## 7. Ghi chú cho BE / DevOps
 
 - Chạy migration `src/main/resources/database/dorm_settlement_schema.sql` trước khi deploy.
   Script này thêm cột `students.dorm_financial_status`, mở rộng ràng buộc `registrations.status` và chuyển dữ liệu cũ.
+- Chạy migration `src/main/resources/database/room_transfer_price_ack_schema.sql`. Script này thêm 3 cột xác nhận chênh lệch
+  vào `room_transfer_requests` và đánh dấu các yêu cầu đang `PENDING` cũ là đã xác nhận.
 - Hai điều kiện (nợ còn lại; đã rời KTX) được kiểm tra lại mỗi khi sinh viên thanh toán hóa đơn
   (`POST /student/bills/{id}/payment`), nên FE không cần gọi thêm API để "làm mới" trạng thái.

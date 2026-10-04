@@ -39,6 +39,13 @@ public class BusinessNotifier {
                         .stream().filter(user -> user.getDeletedAt() == null).toList());
     }
 
+    public void admins(String source, String requestId, String transition,
+            String title, String content, NotifyKind kind, NotificationPriority priority, String path) {
+        afterCommit(source + ":" + requestId + ":" + transition, title, content, kind, priority, path,
+                () -> userRepository.findByRoleInAndActiveTrue(List.of(UserRole.ADMIN))
+                        .stream().filter(user -> user.getDeletedAt() == null).toList());
+    }
+
     public void users(String eventId, Collection<String> recipientIds, String title, String content,
             NotifyKind kind, NotificationPriority priority, String path) {
         List<String> ids = List.copyOf(recipientIds);

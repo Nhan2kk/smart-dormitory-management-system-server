@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutAssetEvaluationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutExtraChargeItem;
@@ -88,6 +89,7 @@ public class RoomCheckoutRequestService {
     private final BusinessNotifier notifier;
     private final RegistrationRepository registrationRepository;
     private final DormSettlementService dormSettlementService;
+    private final RefundRecordingSupport refundRecordingSupport;
 
     public RoomCheckoutRequestService(
             RoomCheckoutRequestRepository requestRepository,
@@ -106,7 +108,8 @@ public class RoomCheckoutRequestService {
             RefundProofSupport refundProofSupport,
             BusinessNotifier notifier,
             RegistrationRepository registrationRepository,
-            DormSettlementService dormSettlementService) {
+            DormSettlementService dormSettlementService,
+            RefundRecordingSupport refundRecordingSupport) {
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
         this.roomTransferRequestRepository = roomTransferRequestRepository;
@@ -124,6 +127,7 @@ public class RoomCheckoutRequestService {
         this.notifier = notifier;
         this.registrationRepository = registrationRepository;
         this.dormSettlementService = dormSettlementService;
+        this.refundRecordingSupport = refundRecordingSupport;
     }
 
     @Transactional
@@ -232,7 +236,12 @@ public class RoomCheckoutRequestService {
                 outstandingDebt,
                 positiveOrNull(refund.amount().min(outstandingDebt)),
                 positiveOrNull(refund.amount().subtract(outstandingDebt)),
-                positiveOrNull(outstandingDebt.subtract(refund.amount())));
+                positiveOrNull(outstandingDebt.subtract(refund.amount())),
+                recipientOf(request.getStudentId()));
+    }
+
+    private RefundRecipientResponse recipientOf(String studentId) {
+        return studentRepository.findById(studentId).map(RefundRecipientResponse::from).orElse(null);
     }
 
     private static BigDecimal positiveOrNull(BigDecimal value) {
@@ -325,6 +334,14 @@ public class RoomCheckoutRequestService {
             request.setRefundConfirmed(true);
             request.setRefundConfirmedBy(staffUsername);
             request.setRefundConfirmedAt(now);
+            refundRecordingSupport.record(
+                    RefundRecordingSupport.CHECKOUT_SOURCE,
+                    request.getId(),
+                    request.getStudentId(),
+                    refundPayout,
+                    refundProofIds.size(),
+                    currentUserService.getCurrentUser(),
+                    now);
         }
 
         applyProcessing(request, processRequest != null ? processRequest.note() : null);
@@ -661,7 +678,8 @@ public class RoomCheckoutRequestService {
                 attachmentService.resolveSummaries(request.getAttachmentIds()),
                 attachmentService.resolveSummaries(request.getRefundProofAttachmentIds()),
                 assetEvaluations,
-                bills);
+                bills,
+                recipientOf(request.getStudentId()));
     }
 
     private RoomCheckoutRequest findOrThrow(String id) {

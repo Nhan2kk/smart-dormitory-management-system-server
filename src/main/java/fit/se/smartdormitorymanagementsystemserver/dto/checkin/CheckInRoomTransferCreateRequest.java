@@ -10,4 +10,6 @@ public record CheckInRoomTransferCreateRequest(
         @NotBlank(message = "desiredBedId không được để trống") String desiredBedId,
         @NotBlank(message = "reason không được để trống")
                 @Size(max = 500, message = "reason tối đa 500 ký tự")
-                String reason) {}
+                String reason,
+        /** Sinh viên tick xác nhận sẽ thanh toán/nhận khoản chênh lệch tiền phòng — bắt buộc true khi chênh lệch khác 0. */
+        Boolean priceDifferenceAcknowledged) {}

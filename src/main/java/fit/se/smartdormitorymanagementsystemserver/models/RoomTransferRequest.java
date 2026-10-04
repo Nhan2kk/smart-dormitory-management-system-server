@@ -133,6 +133,21 @@ public class RoomTransferRequest {
     @Column(name = "price_difference_amount", precision = 14, scale = 2)
     private BigDecimal priceDifferenceAmount;
 
+    /** Sinh viên đã tick xác nhận sẽ thanh toán/nhận khoản chênh lệch tiền phòng lúc tạo yêu cầu — bắt buộc khi
+     * chênh lệch khác 0, BQL chỉ được duyệt khi đã xác nhận. */
+    @Column(
+            name = "price_difference_acknowledged",
+            nullable = false,
+            columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean priceDifferenceAcknowledged;
+
+    @Column(name = "price_difference_acknowledged_at")
+    private OffsetDateTime priceDifferenceAcknowledgedAt;
+
+    /** Số tiền chênh lệch (có dấu: dương = sinh viên nộp thêm, âm = KTX hoàn lại) hiển thị cho sinh viên lúc xác nhận. */
+    @Column(name = "acknowledged_price_difference", precision = 14, scale = 2)
+    private BigDecimal acknowledgedPriceDifference;
+
     /** Tổng tiền đền bù tài sản hư hao mà sinh viên phải chịu (costResponsibility = STUDENT). */
     @Column(name = "compensation_amount", precision = 14, scale = 2)
     private BigDecimal compensationAmount;

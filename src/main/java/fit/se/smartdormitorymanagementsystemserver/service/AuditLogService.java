@@ -22,6 +22,7 @@ public class AuditLogService {
     public static final String REGISTRATION_CATEGORY = "REGISTRATION";
     public static final String NOTIFICATION_CATEGORY = "NOTIFICATION";
     public static final String PAYMENT_CATEGORY = "PAYMENT";
+    public static final String REFUND_CATEGORY = "REFUND";
     public static final String AI_MODEL_CATEGORY = "AI_MODEL";
 
     private final AuditLogRepository repository;

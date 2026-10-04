@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRec
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRoomTransferCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetChecklistItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferAssetEvaluationResponse;
@@ -38,6 +39,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferAssetEvaluation;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
@@ -92,6 +94,7 @@ public class RoomTransferRequestService {
     private final RefundProofSupport refundProofSupport;
     private final RoomCheckoutRequestRepository roomCheckoutRequestRepository;
     private final BusinessNotifier notifier;
+    private final RefundRecordingSupport refundRecordingSupport;
     private final long settlementDeadlineDays;
 
     public RoomTransferRequestService(
@@ -114,6 +117,7 @@ public class RoomTransferRequestService {
             RefundProofSupport refundProofSupport,
             RoomCheckoutRequestRepository roomCheckoutRequestRepository,
             BusinessNotifier notifier,
+            RefundRecordingSupport refundRecordingSupport,
             @Value("${app.room-transfer.settlement-deadline-days:3}") long settlementDeadlineDays) {
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
@@ -134,6 +138,7 @@ public class RoomTransferRequestService {
         this.refundProofSupport = refundProofSupport;
         this.roomCheckoutRequestRepository = roomCheckoutRequestRepository;
         this.notifier = notifier;
+        this.refundRecordingSupport = refundRecordingSupport;
         this.settlementDeadlineDays = settlementDeadlineDays;
     }
 
@@ -158,9 +163,10 @@ public class RoomTransferRequestService {
                 requestDto.desiredBedId(),
                 requestDto.reason(),
                 requestDto.attachmentIds(),
-                null);
+                null,
+                requestDto.priceDifferenceAcknowledged());
         RoomTransferRequest saved = requestRepository.save(request);
-        notifyStaff(saved, "SUBMITTED", "Yêu cầu chuyển phòng mới", "Sinh viên đã gửi yêu cầu chuyển phòng.");
+        notifySubmitted(saved, "Sinh viên đã gửi yêu cầu chuyển phòng.");
         return toResponse(saved);
     }
 
@@ -179,10 +185,31 @@ public class RoomTransferRequestService {
                 requestDto.desiredBedId(),
                 requestDto.reason(),
                 null,
-                checkInId);
+                checkInId,
+                requestDto.priceDifferenceAcknowledged());
         RoomTransferRequest saved = requestRepository.save(request);
-        notifyStaff(saved, "SUBMITTED", "Yêu cầu chuyển phòng mới", "Sinh viên đã gửi yêu cầu chuyển phòng khi nhận phòng.");
+        notifySubmitted(saved, "Sinh viên đã gửi yêu cầu chuyển phòng khi nhận phòng.");
         return toResponse(saved);
+    }
+
+    /** Thông báo gửi yêu cầu: BQL biết sinh viên đã xác nhận khoản chênh lệch (nếu có); sinh viên nhận lại xác nhận đã ghi nhận. */
+    private void notifySubmitted(RoomTransferRequest saved, String staffContent) {
+        BigDecimal difference = saved.getAcknowledgedPriceDifference();
+        String differenceText = "";
+        if (difference != null && difference.signum() > 0) {
+            differenceText = " Sinh viên đã xác nhận sẽ thanh toán thêm " + difference.toPlainString() + "đ tiền chênh lệch phòng.";
+        } else if (difference != null && difference.signum() < 0) {
+            differenceText = " Sinh viên đã xác nhận sẽ nhận hoàn " + difference.negate().toPlainString() + "đ tiền chênh lệch phòng.";
+        }
+        notifyStaff(saved, "SUBMITTED", "Yêu cầu chuyển phòng mới", staffContent + differenceText);
+        if (!differenceText.isEmpty()) {
+            notifyStudent(saved, "PRICE_DIFFERENCE_ACKNOWLEDGED", "Đã ghi nhận xác nhận chênh lệch tiền phòng",
+                    "Bạn đã xác nhận " + (difference.signum() > 0
+                            ? "thanh toán thêm " + difference.toPlainString()
+                            : "nhận hoàn " + difference.negate().toPlainString())
+                            + "đ tiền chênh lệch phòng. Yêu cầu đang chờ BQL xử lý.",
+                    NotifyKind.INFO);
+        }
     }
 
     private RoomTransferRequest buildRequest(
@@ -193,7 +220,8 @@ public class RoomTransferRequestService {
             String desiredBedId,
             String reason,
             List<String> attachmentIds,
-            String originCheckInId) {
+            String originCheckInId,
+            Boolean priceDifferenceAcknowledged) {
         if (roomCheckoutRequestRepository.existsActiveByStudentId(student.getId())) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -237,7 +265,27 @@ public class RoomTransferRequestService {
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.BAD_REQUEST, "Sinh viên chưa có nơi ở hiện tại để yêu cầu chuyển phòng"));
 
+        // Khoản chênh lệch tiền phòng khác 0 → sinh viên phải xác nhận sẽ thanh toán/nhận trước khi gửi yêu cầu.
+        BigDecimal priceDifference =
+                calculatePriceDifference(student.getId(), current.getRoom(), desiredRoom);
+        boolean acknowledged = Boolean.TRUE.equals(priceDifferenceAcknowledged);
+        if (priceDifference.signum() != 0 && !acknowledged) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    (priceDifference.signum() > 0
+                            ? "Vui lòng xác nhận sẽ thanh toán thêm " + priceDifference.toPlainString()
+                            : "Vui lòng xác nhận sẽ nhận hoàn " + priceDifference.negate().toPlainString())
+                            + "đ tiền chênh lệch phòng trước khi gửi yêu cầu",
+                    "PRICE_DIFFERENCE_NOT_ACKNOWLEDGED",
+                    null);
+        }
+
         RoomTransferRequest request = new RoomTransferRequest();
+        if (priceDifference.signum() != 0) {
+            request.setPriceDifferenceAcknowledged(true);
+            request.setPriceDifferenceAcknowledgedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            request.setAcknowledgedPriceDifference(priceDifference);
+        }
         request.setOriginCheckInId(originCheckInId);
         applyStudentSnapshot(request, student);
         request.setCurrentBuilding(current.getBuilding());
@@ -289,7 +337,12 @@ public class RoomTransferRequestService {
                     "Yêu cầu đã được xử lý — xem chênh lệch chính thức qua chi tiết yêu cầu");
         }
         return toPricePreviewResponse(
-                calculatePriceBreakdown(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom()));
+                calculatePriceBreakdown(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom()),
+                recipientOf(request.getStudentId()));
+    }
+
+    private RefundRecipientResponse recipientOf(String studentId) {
+        return studentRepository.findById(studentId).map(RefundRecipientResponse::from).orElse(null);
     }
 
     /** Xem trước chênh lệch tiền phòng TRƯỚC KHI tạo yêu cầu chuyển phòng — chỉ cần chọn phòng
@@ -305,10 +358,13 @@ public class RoomTransferRequestService {
         Room desiredRoom = roomRepository
                 .findById(desiredRoomId)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy phòng mong muốn"));
-        return toPricePreviewResponse(calculatePriceBreakdown(student.getId(), current.getRoom(), desiredRoom));
+        return toPricePreviewResponse(
+                calculatePriceBreakdown(student.getId(), current.getRoom(), desiredRoom),
+                RefundRecipientResponse.from(student));
     }
 
-    private RoomTransferPricePreviewResponse toPricePreviewResponse(PriceBreakdown breakdown) {
+    private RoomTransferPricePreviewResponse toPricePreviewResponse(
+            PriceBreakdown breakdown, RefundRecipientResponse recipient) {
         BigDecimal amount = breakdown.amount();
         return new RoomTransferPricePreviewResponse(
                 amount.signum() > 0 ? amount : null,
@@ -317,7 +373,8 @@ public class RoomTransferRequestService {
                 breakdown.newMonthlyPrice(),
                 breakdown.monthlyDifference(),
                 breakdown.remainingMonths(),
-                breakdown.totalMonths());
+                breakdown.totalMonths(),
+                recipient);
     }
 
     @Transactional
@@ -375,6 +432,15 @@ public class RoomTransferRequestService {
         BigDecimal priceDifference =
                 calculatePriceDifference(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom());
 
+        // Có chênh lệch giá thì sinh viên phải đã xác nhận sẽ thanh toán/nhận mới được duyệt (các bước tiếp theo).
+        if (priceDifference.signum() != 0 && !request.isPriceDifferenceAcknowledged()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Sinh viên chưa xác nhận khoản chênh lệch tiền phòng nên chưa thể duyệt yêu cầu",
+                    "PRICE_DIFFERENCE_NOT_ACKNOWLEDGED",
+                    null);
+        }
+
         // Có khoản hoàn trả thì BẮT BUỘC chứng từ đã hoàn trả mới được duyệt. Kiểm tra TRƯỚC mọi thao tác
         // ghi (kiểm tra tài sản, tạo hoá đơn) để lỗi không để lại dữ liệu rác.
         List<String> refundProofIds = List.of();
@@ -414,6 +480,14 @@ public class RoomTransferRequestService {
             request.setRefundConfirmed(true);
             request.setRefundConfirmedBy(staffUsername);
             request.setRefundConfirmedAt(now);
+            refundRecordingSupport.record(
+                    RefundRecordingSupport.TRANSFER_SOURCE,
+                    request.getId(),
+                    request.getStudentId(),
+                    priceDifference.negate(),
+                    refundProofIds.size(),
+                    currentUserService.getCurrentUser(),
+                    now);
         }
         if (compensationTotal.signum() > 0) {
             billService.createFromRoomTransferSettlement(
@@ -473,9 +547,19 @@ public class RoomTransferRequestService {
         refundProofSupport.validateProofs(proofIds);
         request.getRefundProofAttachmentIds().addAll(proofIds);
         request.setRefundConfirmed(true);
-        request.setRefundConfirmedBy(currentUserService.getCurrentUser().getUsername());
-        request.setRefundConfirmedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        User actor = currentUserService.getCurrentUser();
+        OffsetDateTime refundedAt = OffsetDateTime.now(ZoneOffset.UTC);
+        request.setRefundConfirmedBy(actor.getUsername());
+        request.setRefundConfirmedAt(refundedAt);
         appendRefundNote(request, processRequest.note());
+        refundRecordingSupport.record(
+                RefundRecordingSupport.TRANSFER_SOURCE,
+                request.getId(),
+                request.getStudentId(),
+                request.getRefundAmount(),
+                proofIds.size(),
+                actor,
+                refundedAt);
         RoomTransferRequest saved = requestRepository.save(request);
         return toResponse(syncSettlement(saved));
     }
@@ -795,7 +879,8 @@ public class RoomTransferRequestService {
                 attachmentService.resolveSummaries(request.getRefundProofAttachmentIds()),
                 assetEvaluations,
                 settlementBills,
-                postTransferCheckIn);
+                postTransferCheckIn,
+                recipientOf(request.getStudentId()));
     }
 
     private RoomTransferRequest findOrThrow(String id) {

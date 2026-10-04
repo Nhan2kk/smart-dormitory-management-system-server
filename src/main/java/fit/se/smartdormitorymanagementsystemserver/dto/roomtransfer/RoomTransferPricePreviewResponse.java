@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
 import java.math.BigDecimal;
 
 /** Xem trước chênh lệch tiền phòng khi chuyển phòng — tính tạm bằng đúng công thức dùng lúc duyệt
@@ -22,4 +23,6 @@ public record RoomTransferPricePreviewResponse(
          * (không có hồ sơ đăng ký) — khi đó số tiền là 0. 0 nghĩa là đã hết kỳ. */
         BigDecimal remainingMonths,
         /** Tổng số tháng của kỳ đăng ký (6 hoặc 12). null nếu không có dữ liệu để prorate. */
-        Integer totalMonths) {}
+        Integer totalMonths,
+        /** Sinh viên nhận hoàn tiền + tài khoản ngân hàng (modal hoàn tiền khi phòng mới rẻ hơn). */
+        RefundRecipientResponse recipient) {}

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -27,4 +28,6 @@ public record RoomCheckoutRefundPreviewResponse(
          * null nếu 0. */
         BigDecimal refundPayoutAmount,
         /** Nợ sinh viên còn phải nộp sau cấn trừ = max(0, outstandingDebt - refundAmount). null nếu 0. */
-        BigDecimal remainingDebtAfterOffset) {}
+        BigDecimal remainingDebtAfterOffset,
+        /** Sinh viên nhận hoàn tiền + tài khoản ngân hàng để hiển thị trong modal hoàn tiền (có nút copy số tài khoản). */
+        RefundRecipientResponse recipient) {}
