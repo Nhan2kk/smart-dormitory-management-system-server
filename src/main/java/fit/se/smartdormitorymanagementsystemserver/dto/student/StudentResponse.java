@@ -54,6 +54,8 @@ public record StudentResponse(
         LocalDate endDate,
         String notes,
         String status,
+        /** "cleared" | "unsettled" — unsettled = đã rời KTX nhưng chưa hoàn tất thủ tục tiền (còn công nợ). */
+        String dormFinancialStatus,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
         List<StudentEmergencyContactResponse> emergencyContacts) {
@@ -111,6 +113,7 @@ public record StudentResponse(
                 student.getEndDate(),
                 student.getNotes(),
                 student.getStatus().name().toLowerCase(),
+                student.getDormFinancialStatus().name().toLowerCase(),
                 student.getCreatedAt(),
                 student.getUpdatedAt(),
                 emergencyContacts.stream()

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.DormFinancialStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import jakarta.persistence.Column;
@@ -28,6 +29,14 @@ public class Student extends User {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private StudentStatus status = StudentStatus.ACTIVE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(
+            name = "dorm_financial_status",
+            nullable = false,
+            length = 30,
+            columnDefinition = "VARCHAR(30) NOT NULL DEFAULT 'CLEARED'")
+    private DormFinancialStatus dormFinancialStatus = DormFinancialStatus.CLEARED;
 
     @Column(length = 150)
     private String faculty;

@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RequestTimelineItem;
+import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -66,7 +67,11 @@ public record RoomCheckoutRequestResponse(
         String forcedCompletionBy,
         OffsetDateTime forcedCompletionAt,
         /** Thời điểm sinh viên thật sự rời phòng. null khi chưa — giường giữ đến hết ngày trả phòng dự kiến. */
-        OffsetDateTime vacatedAt) {
+        OffsetDateTime vacatedAt,
+        /** "Chưa hoàn tất công nợ" khi yêu cầu còn chờ tất toán; null khi không còn nợ chặn. */
+        String settlementMessage,
+        /** Trang công nợ để frontend gắn nút dẫn sinh viên đi thanh toán; chỉ có khi settlementMessage != null. */
+        String settlementActionPath) {
 
     public static RoomCheckoutRequestResponse from(
             RoomCheckoutRequest request,
@@ -74,6 +79,9 @@ public record RoomCheckoutRequestResponse(
             List<AttachmentSummaryResponse> refundProofs,
             List<RoomCheckoutAssetEvaluationResponse> assetEvaluations,
             List<BillResponse> bills) {
+        boolean awaitingDebt = request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT
+                && request.getOutstandingDebt() != null
+                && request.getOutstandingDebt().signum() > 0;
         return new RoomCheckoutRequestResponse(
                 request.getId(),
                 request.getStudentId(),
@@ -123,7 +131,9 @@ public record RoomCheckoutRequestResponse(
                 request.getForcedCompletionNote(),
                 request.getForcedCompletionBy(),
                 request.getForcedCompletionAt(),
-                request.getVacatedAt());
+                request.getVacatedAt(),
+                awaitingDebt ? "Chưa hoàn tất công nợ" : null,
+                awaitingDebt ? "/student/debts" : null);
     }
 
     private static List<RequestTimelineItem> buildHistory(RoomCheckoutRequest request) {

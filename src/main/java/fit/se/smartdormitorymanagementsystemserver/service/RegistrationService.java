@@ -61,6 +61,7 @@ public class RegistrationService {
     private final CheckInRecordFactory checkInRecordFactory;
     private final AuditLogService auditLogService;
     private final BusinessNotifier notifier;
+    private final DormSettlementService dormSettlementService;
     private final long paymentDeadlineHours;
 
     public RegistrationService(
@@ -77,6 +78,7 @@ public class RegistrationService {
             CheckInRecordFactory checkInRecordFactory,
             AuditLogService auditLogService,
             BusinessNotifier notifier,
+            DormSettlementService dormSettlementService,
             @Value("${app.registration.payment-deadline-hours:24}") long paymentDeadlineHours) {
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
@@ -91,12 +93,15 @@ public class RegistrationService {
         this.checkInRecordFactory = checkInRecordFactory;
         this.auditLogService = auditLogService;
         this.notifier = notifier;
+        this.dormSettlementService = dormSettlementService;
         this.paymentDeadlineHours = paymentDeadlineHours;
     }
 
     @Transactional
     public RegistrationResponse create(RegistrationRequest requestDto) {
         Student student = currentUserService.getCurrentStudent();
+        // Sinh viên đã trả phòng nhưng còn công nợ chưa được đăng ký lại cho đến khi thanh toán hết.
+        dormSettlementService.requireClearedForRegistration(student);
         if (!registrationRepository.findByStudentIdAndStatusIn(student.getId(), ACTIVE_STATUSES).isEmpty()) {
             throw new ApiException(HttpStatus.CONFLICT, "Bạn đã có 1 đăng ký KTX đang hoạt động");
         }

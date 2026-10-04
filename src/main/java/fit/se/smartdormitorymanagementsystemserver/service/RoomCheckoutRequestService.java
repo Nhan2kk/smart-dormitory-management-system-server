@@ -22,6 +22,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
+import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
@@ -38,6 +39,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomCheckoutAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomCheckoutRequestRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferRequestRepository;
@@ -84,6 +86,8 @@ public class RoomCheckoutRequestService {
     private final AssetChecklistBuilder assetChecklistBuilder;
     private final RefundProofSupport refundProofSupport;
     private final BusinessNotifier notifier;
+    private final RegistrationRepository registrationRepository;
+    private final DormSettlementService dormSettlementService;
 
     public RoomCheckoutRequestService(
             RoomCheckoutRequestRepository requestRepository,
@@ -100,7 +104,9 @@ public class RoomCheckoutRequestService {
             BillService billService,
             AssetChecklistBuilder assetChecklistBuilder,
             RefundProofSupport refundProofSupport,
-            BusinessNotifier notifier) {
+            BusinessNotifier notifier,
+            RegistrationRepository registrationRepository,
+            DormSettlementService dormSettlementService) {
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
         this.roomTransferRequestRepository = roomTransferRequestRepository;
@@ -116,6 +122,8 @@ public class RoomCheckoutRequestService {
         this.assetChecklistBuilder = assetChecklistBuilder;
         this.refundProofSupport = refundProofSupport;
         this.notifier = notifier;
+        this.registrationRepository = registrationRepository;
+        this.dormSettlementService = dormSettlementService;
     }
 
     @Transactional
@@ -335,9 +343,15 @@ public class RoomCheckoutRequestService {
             request.setSettledAt(now);
             vacateIfDue(request, now);
         }
-        notifyStudent(request, request.getStatus().name(), "Yêu cầu trả phòng đã được xử lý",
-                hasOutstanding ? "Yêu cầu đang chờ tất toán. Vui lòng kiểm tra các khoản cần thanh toán."
-                        : "Yêu cầu đã được duyệt. Giường sẽ được giải phóng sau ngày trả phòng.", NotifyKind.INFO);
+        if (hasOutstanding) {
+            notifier.student("ROOM_CHECKOUT", request.getId(), request.getStatus().name(),
+                    request.getStudentId(), DormSettlementService.UNSETTLED_MESSAGE,
+                    "Yêu cầu trả phòng đang chờ tất toán. Vui lòng thanh toán các khoản công nợ để hoàn tất trả phòng.",
+                    NotifyKind.WARNING, NotificationPriority.IMPORTANT, DormSettlementService.DEBT_PAGE_PATH);
+        } else {
+            notifyStudent(request, request.getStatus().name(), "Yêu cầu trả phòng đã được xử lý",
+                    "Yêu cầu đã được duyệt. Giường sẽ được giải phóng sau ngày trả phòng.", NotifyKind.INFO);
+        }
         return toResponse(requestRepository.save(request));
     }
 
@@ -393,6 +407,8 @@ public class RoomCheckoutRequestService {
         requestRepository
                 .findByStudentIdAndStatus(studentId, RoomCheckoutStatus.AWAITING_SETTLEMENT)
                 .forEach(this::syncSettlement);
+        // Sinh viên đã rời KTX còn nợ: thanh toán hết thì gỡ trạng thái chưa hoàn tất và cho đăng ký lại.
+        dormSettlementService.refreshAfterPayment(studentId);
     }
 
     /** Job định kỳ: giải phóng giường của các yêu cầu đã duyệt mà sinh viên đã qua ngày trả phòng dự kiến. */
@@ -448,11 +464,19 @@ public class RoomCheckoutRequestService {
             bedRepository.save(bed);
         }
 
+        // Đăng ký KTX đã duyệt hết hiệu lực khi sinh viên rời đi — nếu không sẽ chặn đăng ký lại.
+        List<Registration> approvedRegistrations = registrationRepository.findByStudentIdAndStatusIn(
+                request.getStudentId(), List.of(RegistrationStatus.APPROVED));
+        approvedRegistrations.forEach(registration -> registration.setStatus(RegistrationStatus.COMPLETED));
+        registrationRepository.saveAll(approvedRegistrations);
+
         studentRepository.findById(request.getStudentId()).ifPresent(student -> {
             student.setRoomNumber(null);
             student.setStatus(StudentStatus.INACTIVE);
             student.setEndDate(request.getExpectedCheckoutDate());
             studentRepository.save(student);
+            // Còn công nợ khi rời KTX → ghi "chưa hoàn tất thủ tục tiền" vào hồ sơ; hết nợ thì được đăng ký lại.
+            dormSettlementService.markUnsettledIfIndebted(student);
         });
 
         residencyRecordService.recordCheckout(

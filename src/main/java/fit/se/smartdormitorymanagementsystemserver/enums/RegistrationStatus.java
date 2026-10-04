@@ -6,5 +6,7 @@ public enum RegistrationStatus {
     APPROVED,
     REJECTED,
     CANCELLED,
-    EXPIRED
+    EXPIRED,
+    /** Sinh viên đã trả phòng xong — đăng ký không còn hiệu lực và không chặn đăng ký mới. */
+    COMPLETED
 }

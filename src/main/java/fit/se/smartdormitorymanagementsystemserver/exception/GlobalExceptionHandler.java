@@ -20,7 +20,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(
             ApiException exception, HttpServletRequest request) {
-        return buildResponse(exception.getStatus(), exception.getMessage(), request.getRequestURI());
+        return buildResponse(
+                exception.getStatus(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                exception.getCode(),
+                exception.getActionPath());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -53,12 +58,19 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ApiErrorResponse> buildResponse(
             HttpStatus status, String message, String path) {
+        return buildResponse(status, message, path, null, null);
+    }
+
+    private ResponseEntity<ApiErrorResponse> buildResponse(
+            HttpStatus status, String message, String path, String code, String actionPath) {
         return ResponseEntity.status(status)
                 .body(new ApiErrorResponse(
                         OffsetDateTime.now(),
                         status.value(),
                         status.getReasonPhrase(),
                         message,
-                        path));
+                        path,
+                        code,
+                        actionPath));
     }
 }
