@@ -9,7 +9,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,6 +23,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** Gọi API quản lý model phát hiện bất thường điện/nước của AI service. */
 @Service
 public class AiAnomalyModelClient {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AiAnomalyModelClient.class);
     private final HttpClient httpClient =
             HttpClient.newBuilder()
                     .version(HttpClient.Version.HTTP_1_1)
@@ -51,7 +55,7 @@ public class AiAnomalyModelClient {
         ObjectNode payload = objectMapper.createObjectNode();
         payload.put("requestedBy", requestedBy);
         payload.set("feedback", objectMapper.valueToTree(feedback));
-        return post("/anomaly/models/retrain", payload);
+        return post("/anomaly/models/retrain", payload, false);
     }
 
     /** Báo cáo độ tin cậy chi tiết (precision, recall, F1, đường P-R, ...) của model đang chạy. */
@@ -99,7 +103,11 @@ public class AiAnomalyModelClient {
     }
 
     private JsonNode post(String path, ObjectNode payload) {
-        byte[] body = postRaw(path, payload);
+        return post(path, payload, true);
+    }
+
+    private JsonNode post(String path, ObjectNode payload, boolean retryOnConnectionError) {
+        byte[] body = postRaw(path, payload, retryOnConnectionError);
         try {
             return objectMapper.readTree(new String(body, StandardCharsets.UTF_8));
         } catch (RuntimeException exception) {
@@ -108,6 +116,38 @@ public class AiAnomalyModelClient {
     }
 
     private byte[] postRaw(String path, ObjectNode payload) {
+        return postRaw(path, payload, true);
+    }
+
+    /**
+     * Gửi request tới AI. Kết nối keep-alive có thể vừa bị phía AI đóng đúng lúc được dùng lại
+     * ("connection reset"); với request chỉ đọc thì gửi lại một lần trên kết nối mới. Không thử lại khi
+     * hết thời gian chờ (AI đang bận, gửi lại chỉ làm chờ lâu gấp đôi).
+     */
+    private byte[] postRaw(String path, ObjectNode payload, boolean retryOnConnectionError) {
+        try {
+            return send(path, payload);
+        } catch (IOException exception) {
+            if (retryOnConnectionError && !(exception instanceof HttpTimeoutException)) {
+                LOGGER.warn("AI request {} failed ({}), retrying once", path, exception.toString());
+                try {
+                    return send(path, payload);
+                } catch (IOException retryException) {
+                    throw connectionError(path, retryException);
+                }
+            }
+            throw connectionError(path, exception);
+        }
+    }
+
+    private ApiException connectionError(String path, IOException exception) {
+        LOGGER.warn("AI request {} failed: {}", path, exception.toString());
+        return exception instanceof HttpTimeoutException
+                ? new ApiException(HttpStatus.GATEWAY_TIMEOUT, "Dịch vụ AI đang bận, vui lòng thử lại sau")
+                : new ApiException(HttpStatus.BAD_GATEWAY, "Không kết nối được dịch vụ AI");
+    }
+
+    private byte[] send(String path, ObjectNode payload) throws IOException {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(Duration.ofSeconds(60))
                 .header("Content-Type", "application/json")
@@ -128,8 +168,6 @@ public class AiAnomalyModelClient {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new ApiException(HttpStatus.BAD_GATEWAY, "Yêu cầu tới dịch vụ AI bị gián đoạn");
-        } catch (IOException exception) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "Không kết nối được dịch vụ AI");
         }
     }
 
