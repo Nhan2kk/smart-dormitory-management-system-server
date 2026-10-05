@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentSeverity;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -108,6 +109,17 @@ public class IotIncident {
 
     @Column(name = "resolution_note", columnDefinition = "TEXT")
     private String resolutionNote;
+
+    /** Kết luận khi đóng sự cố: sự cố thật / báo nhầm / không xác định. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private IotIncidentVerdict verdict;
+
+    @Column(name = "verdict_by", length = 36)
+    private String verdictBy;
+
+    @Column(name = "verdict_at")
+    private OffsetDateTime verdictAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

@@ -1,5 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import java.util.TreeMap;
+import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
@@ -50,6 +52,9 @@ import org.springframework.transaction.TransactionDefinition;
 @Service
 @RequiredArgsConstructor
 public class IotIncidentService {
+    /** Dưới số kết luận này thì precision thực tế chưa đáng tin để hiển thị. */
+    private static final int MIN_VERDICTS_FOR_ACCURACY = 20;
+
 
     private final IotIncidentRepository iotIncidentRepository;
     private final NotifyRepository notifyRepository;
@@ -409,6 +414,70 @@ public class IotIncidentService {
         return response;
     }
 
+    /**
+     * Độ chính xác thực tế từ kết luận của nhân viên: precision = sự cố thật / (sự cố thật + báo
+     * nhầm). Trả theo 7 ngày, 30 ngày, toàn bộ và theo phiên bản model.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> realAccuracy() {
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        List<IotIncident> all = iotIncidentRepository.findByVerdictIsNotNull();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("last7Days", verdictSummary(all.stream()
+                .filter(item -> item.getResolvedAt() != null && item.getResolvedAt().isAfter(now.minusDays(7)))
+                .toList()));
+        result.put("last30Days", verdictSummary(all.stream()
+                .filter(item -> item.getResolvedAt() != null && item.getResolvedAt().isAfter(now.minusDays(30)))
+                .toList()));
+        result.put("allTime", verdictSummary(all));
+        Map<String, List<IotIncident>> byModel = new TreeMap<>();
+        for (IotIncident item : all) {
+            byModel.computeIfAbsent(String.valueOf(item.getModelVersion()), key -> new ArrayList<>()).add(item);
+        }
+        List<Map<String, Object>> models = new ArrayList<>();
+        byModel.forEach((version, items) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("modelVersion", version);
+            row.putAll(verdictSummary(items));
+            models.add(row);
+        });
+        result.put("byModelVersion", models);
+        result.put("minimumVerdicts", MIN_VERDICTS_FOR_ACCURACY);
+        return result;
+    }
+
+    /** Khung giờ đã kết luận (báo nhầm / sự cố thật) gửi sang AI khi train lại. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> verdictFeedback() {
+        return iotIncidentRepository
+                .findByVerdictIn(List.of(IotIncidentVerdict.FALSE_ALARM, IotIncidentVerdict.TRUE_INCIDENT))
+                .stream()
+                .map(item -> {
+                    Map<String, Object> window = new LinkedHashMap<>();
+                    window.put("deviceId", item.getDeviceId());
+                    window.put("start", item.getFirstDetectedAt().toString());
+                    window.put("end", item.getLastDetectedAt().toString());
+                    window.put("verdict", item.getVerdict().name());
+                    return window;
+                })
+                .toList();
+    }
+
+    private static Map<String, Object> verdictSummary(List<IotIncident> items) {
+        long trueIncidents = items.stream().filter(i -> i.getVerdict() == IotIncidentVerdict.TRUE_INCIDENT).count();
+        long falseAlarms = items.stream().filter(i -> i.getVerdict() == IotIncidentVerdict.FALSE_ALARM).count();
+        long unknown = items.stream().filter(i -> i.getVerdict() == IotIncidentVerdict.UNKNOWN).count();
+        long decided = trueIncidents + falseAlarms;
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("trueIncidents", trueIncidents);
+        summary.put("falseAlarms", falseAlarms);
+        summary.put("unknown", unknown);
+        summary.put("total", items.size());
+        summary.put("precision", decided == 0 ? null : Math.round(trueIncidents * 10000.0 / decided) / 10000.0);
+        summary.put("enoughData", decided >= MIN_VERDICTS_FOR_ACCURACY);
+        return summary;
+    }
+
     @Transactional
     public IotIncidentResponse resolveIncident(String id, ResolveIncidentRequest request, User currentUser) {
         IotIncident incident = iotIncidentRepository.findById(id)
@@ -422,6 +491,9 @@ public class IotIncidentService {
         incident.setResolvedBy(currentUser.getId());
         incident.setResolvedAt(OffsetDateTime.now(ZoneOffset.UTC));
         incident.setResolutionNote(request.getResolutionNote());
+        incident.setVerdict(request.getVerdict());
+        incident.setVerdictBy(currentUser.getId());
+        incident.setVerdictAt(incident.getResolvedAt());
         incident = iotIncidentRepository.save(incident);
 
         IotIncidentResponse response = IotIncidentResponse.from(incident);

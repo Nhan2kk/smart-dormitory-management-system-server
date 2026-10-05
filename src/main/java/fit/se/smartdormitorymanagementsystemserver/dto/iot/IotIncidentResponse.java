@@ -46,6 +46,9 @@ public class IotIncidentResponse {
     private String resolvedBy;
     private OffsetDateTime resolvedAt;
     private String resolutionNote;
+    private String verdict;
+    private String verdictBy;
+    private OffsetDateTime verdictAt;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
@@ -83,6 +86,9 @@ public class IotIncidentResponse {
                 .resolvedBy(entity.getResolvedBy())
                 .resolvedAt(entity.getResolvedAt())
                 .resolutionNote(entity.getResolutionNote())
+                .verdict(entity.getVerdict() != null ? entity.getVerdict().name() : null)
+                .verdictBy(entity.getVerdictBy())
+                .verdictAt(entity.getVerdictAt())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();

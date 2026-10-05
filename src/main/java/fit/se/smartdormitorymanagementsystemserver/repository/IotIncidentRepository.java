@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.IotIncident;
 import java.util.List;
@@ -25,4 +26,9 @@ public interface IotIncidentRepository extends JpaRepository<IotIncident, String
     Page<IotIncident> findByRoomCodeOrderByCreatedAtDesc(String roomCode, Pageable pageable);
 
     long countByStatus(IotIncidentStatus status);
+
+    /** Sự cố đã có kết luận của nhân viên (để đo độ chính xác thực tế và cho AI học lại). */
+    List<IotIncident> findByVerdictIsNotNull();
+
+    List<IotIncident> findByVerdictIn(List<IotIncidentVerdict> verdicts);
 }

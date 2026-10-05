@@ -1,15 +1,22 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.service.IotIncidentService;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.service.AiAnomalyModelClient;
 import fit.se.smartdormitorymanagementsystemserver.service.AuditLogService;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
 import java.util.Map;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -20,7 +27,10 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class AiAnomalyModelController {
 
+    private static final Pattern TEST_SET_NAME = Pattern.compile("^[A-Za-z0-9_]{1,100}$");
+
     private final AiAnomalyModelClient aiAnomalyModelClient;
+    private final IotIncidentService iotIncidentService;
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
 
@@ -30,11 +40,89 @@ public class AiAnomalyModelController {
         return ResponseEntity.ok(aiAnomalyModelClient.getStatus());
     }
 
+    @PostMapping("/evaluation")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    public ResponseEntity<JsonNode> getEvaluation() {
+        return ResponseEntity.ok(aiAnomalyModelClient.getEvaluation());
+    }
+
+    @PostMapping("/jobs")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    public ResponseEntity<JsonNode> listJobs(@RequestBody(required = false) JsonNode request) {
+        int limit = request != null && request.has("limit") ? request.path("limit").asInt(50) : 50;
+        return ResponseEntity.ok(aiAnomalyModelClient.listJobs(limit));
+    }
+
+    @PostMapping("/jobs/details")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    public ResponseEntity<JsonNode> getJob(@RequestBody JsonNode request) {
+        String id = request == null ? "" : request.path("id").asText("").trim();
+        if (id.isEmpty() || id.length() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thiếu mã lượt train");
+        }
+        return ResponseEntity.ok(aiAnomalyModelClient.getJob(id));
+    }
+
+    /** Cách model chấm điểm, train, test và cổng chất lượng. */
+    @PostMapping("/methodology")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    public ResponseEntity<JsonNode> getMethodology() {
+        return ResponseEntity.ok(aiAnomalyModelClient.getMethodology());
+    }
+
+    /** Các tập test dùng để đo độ tin cậy của model. */
+    @PostMapping("/test-sets")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    public ResponseEntity<JsonNode> getTestSets() {
+        return ResponseEntity.ok(aiAnomalyModelClient.getTestSets());
+    }
+
+    /** Các giờ của một phòng trong tập test, kèm điểm model đang chạy chấm. */
+    @PostMapping("/test-sets/series")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    public ResponseEntity<JsonNode> getTestSeries(@RequestBody JsonNode request) {
+        String set = testSetName(request);
+        String room = request.path("room").asText("").trim();
+        if (room.isEmpty() || room.length() > 50) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thiếu mã phòng của tập test");
+        }
+        return ResponseEntity.ok(aiAnomalyModelClient.getTestSeries(set, room));
+    }
+
+    /** Tải file tập test (gzip, mỗi dòng một phòng). */
+    @PostMapping("/test-sets/download")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    public ResponseEntity<byte[]> downloadTestSet(@RequestBody JsonNode request) {
+        String set = testSetName(request);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/gzip"))
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(set + ".jsonl.gz").build().toString())
+                .body(aiAnomalyModelClient.downloadTestSet(set));
+    }
+
+    private static String testSetName(JsonNode request) {
+        String set = request == null ? "" : request.path("set").asText("").trim();
+        if (!TEST_SET_NAME.matcher(set).matches()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Tên tập test không hợp lệ");
+        }
+        return set;
+    }
+
+    /** Độ chính xác thực tế từ kết luận của nhân viên khi đóng sự cố. */
+    @PostMapping("/real-accuracy")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    public ResponseEntity<Map<String, Object>> getRealAccuracy() {
+        return ResponseEntity.ok(iotIncidentService.realAccuracy());
+    }
+
     @PostMapping("/retrain")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.quan_ly')")
     public ResponseEntity<JsonNode> retrain() {
         User actor = currentUserService.requireCurrentUser();
-        JsonNode job = aiAnomalyModelClient.retrain(actor.getUsername());
+        JsonNode job = aiAnomalyModelClient.retrain(
+                actor.getUsername(), iotIncidentService.verdictFeedback());
         auditLogService.recordSuccess(
                 AuditLogService.AI_MODEL_CATEGORY,
                 "RETRAIN_ANOMALY_MODEL",
