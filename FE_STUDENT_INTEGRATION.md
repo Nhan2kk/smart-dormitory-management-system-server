@@ -206,6 +206,23 @@ GET /students/{id}
 
 ---
 
+### 4.5. Thêm, nhập và xuất Excel
+
+Tất cả dùng `POST`. Tài khoản đăng nhập của sinh viên mới là mã sinh viên (viết hoa), mật khẩu ban đầu cũng là mã sinh viên.
+
+| API | Quyền | Body | Trả về |
+|---|---|---|---|
+| `/management/students/create` | `sinh_vien.cap_nhat` | `StudentCreateRequest` | `201` + `StudentResponse`; `400` sai dữ liệu, `409` trùng mã/CCCD |
+| `/management/students/import` | `sinh_vien.cap_nhat` | `{ rows: [{ rowNumber, student: StudentCreateRequest }] }` (tối đa 1000 dòng) | `{ total, created, errors: [{ rowNumber, studentCode, message }] }` |
+| `/management/students/import-template` | `sinh_vien.cap_nhat` | `{ accentColor? }` | File `.xlsx` mẫu (sheet nhập liệu + sheet hướng dẫn) |
+| `/management/students/export` | `sinh_vien.xuat_du_lieu` | Bộ lọc như `searchRequest` (không có `page/size`) + `accentColor?` | File `.xlsx` toàn bộ sinh viên khớp lọc (tối đa 20.000 dòng) |
+
+`StudentCreateRequest`: `studentCode`*, `fullName`*, `gender`* (`male`/`female`/`other`), `dateOfBirth` (`yyyy-MM-dd`), `cccd` (9 hoặc 12 số), `email`, `phone` (10–11 số, bắt đầu bằng 0), `address`, `faculty`, `major`, `className`, `course`, `notes`.
+
+- FE đọc file Excel trên trình duyệt (`features/students/utils/student-import.ts`), cho người dùng xem trước rồi chỉ gửi các dòng hợp lệ. BE vẫn kiểm tra lại từng dòng: dòng sai hoặc trùng mã sinh viên / tên đăng nhập / CCCD bị bỏ qua và trả lý do, các dòng còn lại vẫn được tạo.
+- Cột của file mẫu khai báo ở `service/excel/StudentImportColumn`. Đổi tên cột thì sửa cả bảng `HEADER_FIELDS` ở FE.
+- `accentColor` (`#rrggbb`) là màu sidebar người dùng đang chọn, dùng để tô tiêu đề file; bỏ trống thì dùng màu mặc định `#0d1e4c`.
+
 ## 5. Example axios usage
 
 ```ts

@@ -14,6 +14,12 @@ public interface UserRepository extends JpaRepository<User, String> {
 
     boolean existsByUsername(String username);
 
+    /** Tên đăng nhập đã được dùng (so không phân biệt hoa thường). */
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT LOWER(u.username) FROM User u WHERE LOWER(u.username) IN :usernames")
+    List<String> findExistingUsernames(
+            @org.springframework.data.repository.query.Param("usernames") Collection<String> lowerCaseUsernames);
+
     List<User> findByIdInAndActiveTrue(Collection<String> ids);
 
     List<User> findByRoleInAndActiveTrue(Collection<UserRole> roles);

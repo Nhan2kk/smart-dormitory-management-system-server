@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentExportRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentStatisticsResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
@@ -24,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class StudentService {
+    /** Giới hạn số dòng một file xuất để tránh dựng workbook quá lớn trong bộ nhớ. */
+    private static final int MAX_EXPORT_ROWS = 20_000;
+
     private final StudentRepository studentRepository;
     private final StudentEmergencyContactRepository emergencyContactRepository;
 
@@ -84,6 +88,24 @@ public class StudentService {
                 .collect(Collectors.groupingBy(contact -> contact.getStudent().getId()));
         return PageResponse.from(students.map(
                 student -> StudentResponse.from(student, contactsByStudent.getOrDefault(student.getId(), List.of()))));
+    }
+
+    /** Toàn bộ sinh viên khớp bộ lọc của màn danh sách, dùng để xuất Excel (không phân trang). */
+    @Transactional(readOnly = true)
+    public List<StudentResponse> findAllForExport(StudentExportRequest request) {
+        StudentStatus status = resolveStatusFilter(null, request.residencyStatus());
+        var pageable = PageRequest.of(
+                0, MAX_EXPORT_ROWS, resolveSort(request.sortBy(), request.sortDirection()));
+        return studentRepository.findAll(
+                        buildSpecification(
+                                normalizeKeyword(request.keyword()),
+                                normalizeKeyword(request.faculty()),
+                                normalizeKeyword(request.course()),
+                                status,
+                                normalizeKeyword(request.roomNumber())),
+                        pageable)
+                .map(StudentResponse::from)
+                .getContent();
     }
 
     @Transactional(readOnly = true)

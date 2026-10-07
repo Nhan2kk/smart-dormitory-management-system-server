@@ -25,6 +25,7 @@ public class AuditLogService {
     public static final String REFUND_CATEGORY = "REFUND";
     public static final String ROOM_CHECKOUT_CATEGORY = "ROOM_CHECKOUT";
     public static final String AI_MODEL_CATEGORY = "AI_MODEL";
+    public static final String STUDENT_CATEGORY = "STUDENT";
 
     private final AuditLogRepository repository;
 
