@@ -8,6 +8,7 @@ public record ResidencyRecordResponse(
         String code,
         String studentId,
         String studentCode,
+        String studentName,
         String recordType,
         String buildingId,
         String buildingName,
@@ -27,11 +28,17 @@ public record ResidencyRecordResponse(
         String endedReason) {
 
     public static ResidencyRecordResponse from(ResidencyRecord record) {
+        return from(record, null);
+    }
+
+    /** Kèm họ tên sinh viên (hồ sơ lưu trú chỉ lưu mã, tên lấy từ tài khoản sinh viên). */
+    public static ResidencyRecordResponse from(ResidencyRecord record, String studentName) {
         return new ResidencyRecordResponse(
                 record.getId(),
                 record.getCode(),
                 record.getStudentId(),
                 record.getStudentCode(),
+                studentName,
                 record.getRecordType().toWireValue(),
                 record.getBuilding() != null ? record.getBuilding().getId() : null,
                 record.getBuilding() != null ? record.getBuilding().getName() : null,

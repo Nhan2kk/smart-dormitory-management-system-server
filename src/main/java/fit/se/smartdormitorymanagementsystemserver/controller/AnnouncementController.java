@@ -1,10 +1,12 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementRecipientResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementDeliveryStatsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotifyDeliveryResponse;
+import fit.se.smartdormitorymanagementsystemserver.service.AnnouncementRecipientDirectory;
 import fit.se.smartdormitorymanagementsystemserver.service.AnnouncementService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -21,9 +23,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/management/announcements")
 public class AnnouncementController {
     private final AnnouncementService announcementService;
+    private final AnnouncementRecipientDirectory recipientDirectory;
 
-    public AnnouncementController(AnnouncementService announcementService) {
+    public AnnouncementController(
+            AnnouncementService announcementService, AnnouncementRecipientDirectory recipientDirectory) {
         this.announcementService = announcementService;
+        this.recipientDirectory = recipientDirectory;
     }
 
     @PostMapping("/search")
@@ -54,6 +59,16 @@ public class AnnouncementController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(announcementService.getDeliveries(id, page, size));
+    }
+
+    /** Người nhận (mã, họ tên, đã đọc / đã xác nhận); thông báo chưa gửi trả người sẽ nhận. */
+    @PostMapping("/{id}/recipients")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
+    public ResponseEntity<PageResponse<AnnouncementRecipientResponse>> getRecipients(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(recipientDirectory.getRecipients(id, page, size));
     }
 
     @PostMapping("/create")

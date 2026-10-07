@@ -1,9 +1,15 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudiencePreviewResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudienceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.DirectNotifyRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetOption;
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotifyDispatchResponse;
+import fit.se.smartdormitorymanagementsystemserver.service.NotificationTargetDirectory;
 import fit.se.smartdormitorymanagementsystemserver.service.NotifyService;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/management/notifications")
 public class ManagementNotifyController {
     private final NotifyService notifyService;
+    private final NotificationTargetDirectory targetDirectory;
 
-    public ManagementNotifyController(NotifyService notifyService) {
+    public ManagementNotifyController(NotifyService notifyService, NotificationTargetDirectory targetDirectory) {
         this.notifyService = notifyService;
+        this.targetDirectory = targetDirectory;
     }
 
     @PostMapping
@@ -26,5 +34,20 @@ public class ManagementNotifyController {
     public ResponseEntity<NotifyDispatchResponse> createDirect(
             @Valid @RequestBody DirectNotifyRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(notifyService.createDirect(request));
+    }
+
+    /** Tìm người dùng / tòa / tầng / phòng để chọn làm người nhận. */
+    @PostMapping("/targets/search")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.gui')")
+    public ResponseEntity<List<NotificationTargetOption>> searchTargets(
+            @Valid @RequestBody NotificationTargetSearchRequest request) {
+        return ResponseEntity.ok(targetDirectory.search(request));
+    }
+
+    /** Số người sẽ nhận với phạm vi đã chọn, để hiển thị trước khi gửi. */
+    @PostMapping("/audience/preview")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.gui')")
+    public ResponseEntity<AudiencePreviewResponse> previewAudience(@Valid @RequestBody AudienceRequest request) {
+        return ResponseEntity.ok(targetDirectory.preview(request));
     }
 }

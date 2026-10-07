@@ -11,7 +11,7 @@ import java.util.List;
 
 public record AnnouncementRequest(
         @NotBlank @Size(max = 200) String title,
-        @NotBlank @Size(max = 10000) String content,
+        @NotBlank @Size(max = 300) String content,
         @NotBlank @Size(max = 80) String type,
         NotifyKind kind,
         NotificationPriority priority,

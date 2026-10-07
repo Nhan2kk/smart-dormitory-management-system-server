@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 
 public record DirectNotifyRequest(
         @NotBlank @Size(max = 200) String title,
-        @NotBlank @Size(max = 4000) String content,
+        @NotBlank @Size(max = 300) String content,
         NotifyKind kind,
         NotificationPriority priority,
         @NotNull @Valid AudienceRequest audience,

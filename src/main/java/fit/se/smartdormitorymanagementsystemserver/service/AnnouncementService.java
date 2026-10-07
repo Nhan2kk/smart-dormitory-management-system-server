@@ -201,6 +201,11 @@ public class AnnouncementService {
                         beforeData);
             } catch (OptimisticLockingFailureException exception) {
                 LOGGER.debug("Announcement {} is being published by another instance", announcement.getId());
+            } catch (ApiException exception) {
+                // Lỗi nghiệp vụ (phạm vi không còn người nhận, đối tượng đã bị xóa...) không tự hết khi
+                // thử lại: chuyển FAILED để người gửi sửa và phát hành lại, thay vì lặp mỗi 30 giây.
+                LOGGER.warn("Scheduled announcement {} failed: {}", announcement.getId(), exception.getMessage());
+                markScheduledFailed(announcement);
             } catch (Exception exception) {
                 LOGGER.error("Cannot publish scheduled announcement {}", announcement.getId(), exception);
             }
@@ -240,6 +245,22 @@ public class AnnouncementService {
             } catch (OptimisticLockingFailureException exception) {
                 LOGGER.debug("Announcement {} was updated concurrently", announcement.getId());
             }
+        }
+    }
+
+    private void markScheduledFailed(Announcement announcement) {
+        Map<String, Object> beforeData = announcementState(announcement);
+        announcement.setStatus(AnnouncementStatus.FAILED);
+        announcement.setUpdatedAt(Instant.now());
+        try {
+            Announcement saved = announcementRepository.save(announcement);
+            auditSystemAnnouncement(
+                    "PHAT_HANH_THONG_BAO_THAT_BAI",
+                    "Thông báo theo lịch không phát hành được",
+                    saved,
+                    beforeData);
+        } catch (OptimisticLockingFailureException concurrentUpdate) {
+            LOGGER.debug("Announcement {} was updated concurrently", announcement.getId());
         }
     }
 

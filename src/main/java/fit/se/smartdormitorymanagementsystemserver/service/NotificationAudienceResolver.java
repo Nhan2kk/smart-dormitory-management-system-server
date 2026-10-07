@@ -1,60 +1,79 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudienceRequest;
+import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
-import fit.se.smartdormitorymanagementsystemserver.models.Floor;
-import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
+import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
+/**
+ * Xác định danh sách người nhận của một thông báo.
+ *
+ * <p>Gửi theo tòa / tầng / phòng là gửi cho sinh viên <b>đang ở</b> đó, lấy từ giường đang có người
+ * (trạng thái {@code OCCUPIED}, có {@code studentId}). Giường được cập nhật ở mọi nghiệp vụ nhận
+ * phòng, chuyển phòng, trả phòng nên luôn đúng hiện trạng, khác với các cột tòa/tầng trong hồ sơ
+ * sinh viên vốn không được cập nhật theo.
+ */
 @Service
 public class NotificationAudienceResolver {
     private static final Logger log = LoggerFactory.getLogger(NotificationAudienceResolver.class);
-    private static final Pattern NUMBER_PATTERN = Pattern.compile("\\d+");
+    private static final List<UserRole> STAFF_ROLES = List.of(UserRole.ADMIN, UserRole.EMPLOYEE);
 
     private final UserRepository userRepository;
     private final StudentRepository studentRepository;
     private final BuildingRepository buildingRepository;
     private final FloorRepository floorRepository;
     private final RoomRepository roomRepository;
+    private final BedRepository bedRepository;
 
     public NotificationAudienceResolver(
             UserRepository userRepository,
             StudentRepository studentRepository,
             BuildingRepository buildingRepository,
             FloorRepository floorRepository,
-            RoomRepository roomRepository) {
+            RoomRepository roomRepository,
+            BedRepository bedRepository) {
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
         this.buildingRepository = buildingRepository;
         this.floorRepository = floorRepository;
         this.roomRepository = roomRepository;
+        this.bedRepository = bedRepository;
     }
 
+    /** Người nhận hợp lệ (tài khoản đang hoạt động, không trùng); báo lỗi nếu không còn ai. */
     @Transactional(readOnly = true)
     public List<User> resolve(AudienceRequest audience) {
+        List<User> recipients = resolveCandidates(audience);
+        if (recipients.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Phạm vi đã chọn không có người nhận hợp lệ");
+        }
+        return recipients;
+    }
+
+    /** Như {@link #resolve} nhưng trả danh sách rỗng thay vì báo lỗi (dùng để xem trước số người nhận). */
+    @Transactional(readOnly = true)
+    public List<User> resolveCandidates(AudienceRequest audience) {
         List<String> targetIds = normalizeIds(audience.targetIds());
         Collection<? extends User> resolved = switch (audience.type()) {
             case ALL_STUDENTS -> studentRepository.findAll();
-            case ALL_STAFF -> userRepository.findByRoleInAndActiveTrue(List.of(UserRole.ADMIN, UserRole.EMPLOYEE));
+            case ALL_STAFF -> userRepository.findByRoleInAndActiveTrue(STAFF_ROLES);
             case USERS -> resolveUsers(targetIds);
             case BUILDINGS -> resolveBuildings(targetIds);
             case FLOORS -> resolveFloors(targetIds);
@@ -66,9 +85,6 @@ public class NotificationAudienceResolver {
                 .filter(User::isActive)
                 .filter(user -> user.getDeletedAt() == null)
                 .forEach(user -> uniqueActiveUsers.put(user.getId(), user));
-        if (uniqueActiveUsers.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Phạm vi đã chọn không có người nhận hợp lệ");
-        }
         return List.copyOf(uniqueActiveUsers.values());
     }
 
@@ -94,54 +110,36 @@ public class NotificationAudienceResolver {
         return users;
     }
 
-    private List<Student> resolveBuildings(List<String> ids) {
+    private List<? extends User> resolveBuildings(List<String> ids) {
         requireTargets(ids);
-        var buildings = buildingRepository.findAllById(ids);
-        if (buildings.size() != ids.size()) {
+        if (buildingRepository.findAllById(ids).size() != ids.size()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách tòa nhà không hợp lệ");
         }
-        List<Student> students = studentRepository.findByBuildingIn(buildings.stream().map(value -> value.getName()).toList());
-        if (students.isEmpty()) log.warn("No students matched building audience {}", ids);
-        return students;
+        return residents(bedRepository.findStudentIdsInBuildings(BedStatus.OCCUPIED, ids), "building", ids);
     }
 
-    private List<Student> resolveFloors(List<String> ids) {
+    private List<? extends User> resolveFloors(List<String> ids) {
         requireTargets(ids);
-        List<Floor> floors = floorRepository.findAllById(ids);
-        if (floors.size() != ids.size()) {
+        if (floorRepository.findAllById(ids).size() != ids.size()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách tầng không hợp lệ");
         }
-        List<Student> students = new ArrayList<>();
-        for (Floor floor : floors) {
-            Integer number = extractFloorNumber(floor);
-            students.addAll(studentRepository.findByBuildingAndFloor(floor.getBuilding().getName(), number));
-        }
-        if (students.isEmpty()) log.warn("No students matched floor audience {}", ids);
-        return students;
+        return residents(bedRepository.findStudentIdsOnFloors(BedStatus.OCCUPIED, ids), "floor", ids);
     }
 
-    private List<Student> resolveRooms(List<String> ids) {
+    private List<? extends User> resolveRooms(List<String> ids) {
         requireTargets(ids);
-        var rooms = roomRepository.findAllById(ids);
-        if (rooms.size() != ids.size()) {
+        if (roomRepository.findAllById(ids).size() != ids.size()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách phòng không hợp lệ");
         }
-        List<Student> students = studentRepository.findByRoomNumberIn(rooms.stream().map(value -> value.getCode()).toList());
-        if (students.isEmpty()) log.warn("No students matched room audience {}", ids);
-        return students;
+        return residents(bedRepository.findStudentIdsInRooms(BedStatus.OCCUPIED, ids), "room", ids);
     }
 
-    private Integer extractFloorNumber(Floor floor) {
-        for (String value : List.of(
-                Objects.toString(floor.getSymbol(), ""), Objects.toString(floor.getName(), ""))) {
-            Matcher matcher = NUMBER_PATTERN.matcher(value);
-            if (matcher.find()) {
-                return Integer.valueOf(matcher.group());
-            }
+    private List<? extends User> residents(List<String> studentIds, String scope, List<String> targetIds) {
+        if (studentIds.isEmpty()) {
+            log.warn("No residents matched {} audience {}", scope, targetIds);
+            return List.of();
         }
-        throw new ApiException(
-                HttpStatus.CONFLICT,
-                "Không thể ánh xạ tầng " + floor.getId() + " sang dữ liệu lưu trú hiện tại");
+        return studentRepository.findAllById(studentIds);
     }
 
     private List<String> normalizeIds(List<String> ids) {

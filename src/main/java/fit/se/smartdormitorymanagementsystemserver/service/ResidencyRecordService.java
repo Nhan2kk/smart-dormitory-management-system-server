@@ -9,13 +9,22 @@ import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -46,7 +55,7 @@ public class ResidencyRecordService {
     @Transactional(readOnly = true)
     public ResidencyRecordResponse getCurrentOrThrow(String studentId) {
         return findCurrent(studentId)
-                .map(ResidencyRecordResponse::from)
+                .map(record -> ResidencyRecordResponse.from(record, studentNames(List.of(record)).get(record.getStudentId())))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Sinh viên chưa có nơi ở hiện tại"));
     }
 
@@ -131,7 +140,7 @@ public class ResidencyRecordService {
 
     @Transactional(readOnly = true)
     public PageResponse<ResidencyRecordResponse> getRecords(
-            int page, int size, String studentId, String recordTypeValue) {
+            int page, int size, String studentId, String keyword, String recordTypeValue) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
@@ -142,11 +151,40 @@ public class ResidencyRecordService {
         if (studentId != null && !studentId.isBlank()) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("studentId"), studentId));
         }
+        if (keyword != null && !keyword.isBlank()) {
+            specification = specification.and(keywordFilter(keyword.trim().toLowerCase(Locale.ROOT)));
+        }
         if (recordType != null) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("recordType"), recordType));
         }
+        Page<ResidencyRecord> records = residencyRecordRepository.findAll(specification, pageable);
+        Map<String, String> names = studentNames(records.getContent());
         return PageResponse.from(
-                residencyRecordRepository.findAll(specification, pageable).map(ResidencyRecordResponse::from));
+                records.map(record -> ResidencyRecordResponse.from(record, names.get(record.getStudentId()))));
+    }
+
+    /** Từ khóa khớp mã sinh viên, họ tên (không phân biệt hoa thường) hoặc đúng ID sinh viên. */
+    private static Specification<ResidencyRecord> keywordFilter(String keyword) {
+        String pattern = "%" + keyword + "%";
+        return (root, query, cb) -> {
+            Subquery<String> byName = query.subquery(String.class);
+            Root<Student> student = byName.from(Student.class);
+            byName.select(student.get("id")).where(cb.like(cb.lower(student.get("fullName")), pattern));
+            return cb.or(
+                    cb.like(cb.lower(root.get("studentCode")), pattern),
+                    cb.equal(root.get("studentId"), keyword),
+                    root.get("studentId").in(byName));
+        };
+    }
+
+    /** Họ tên sinh viên của các hồ sơ, tra một lần cho cả trang. */
+    private Map<String, String> studentNames(List<ResidencyRecord> records) {
+        Set<String> ids = records.stream().map(ResidencyRecord::getStudentId).collect(Collectors.toSet());
+        Map<String, String> names = new HashMap<>();
+        if (!ids.isEmpty()) {
+            studentRepository.findAllById(ids).forEach(student -> names.put(student.getId(), student.getFullName()));
+        }
+        return names;
     }
 
     private ResidencyRecordType parseRecordType(String value) {
