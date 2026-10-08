@@ -54,6 +54,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -191,6 +192,8 @@ public class RoomCheckoutRequestService {
                         + saved.getExpectedCheckoutDate() + ", đề xuất kiểm tra ngày "
                         + saved.getPreferredInspectionDate() + ".",
                 NotifyKind.INFO);
+        notifyStudent(saved, "SUBMITTED", "Đã gửi yêu cầu trả phòng",
+                "BQL sẽ tiếp nhận và xác nhận ngày kiểm tra phòng với bạn.", NotifyKind.INFO);
         return toResponse(saved);
     }
 
@@ -299,7 +302,8 @@ public class RoomCheckoutRequestService {
                 Map.of("status", "inspection_scheduled", "inspectionDate", acceptRequest.inspectionDate().toString()),
                 metadata);
         notifyStudent(saved, "INSPECTION_SCHEDULED", "BQL đã hẹn ngày kiểm tra phòng",
-                "BQL sẽ kiểm tra phòng của bạn vào ngày " + acceptRequest.inspectionDate()
+                "BQL sẽ kiểm tra phòng của bạn vào ngày "
+                        + acceptRequest.inspectionDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                         + ". Vui lòng có mặt để bàn giao phòng.",
                 NotifyKind.INFO);
         return toResponse(saved);

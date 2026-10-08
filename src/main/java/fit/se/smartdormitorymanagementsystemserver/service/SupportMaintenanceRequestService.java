@@ -98,6 +98,8 @@ public class SupportMaintenanceRequestService {
 
         SupportMaintenanceRequest saved = requestRepository.save(request);
         notifyStaff(saved, "SUBMITTED", "Yêu cầu sửa chữa mới", "Sinh viên đã gửi yêu cầu sửa chữa.");
+        notifyStudent(saved, "SUBMITTED", "Đã gửi yêu cầu sửa chữa",
+                "BQL sẽ tiếp nhận và xử lý yêu cầu của bạn.", NotifyKind.INFO);
         return toResponse(saved);
     }
 
@@ -302,6 +304,8 @@ public class SupportMaintenanceRequestService {
             request.setCompletedAt(OffsetDateTime.now(ZoneOffset.UTC));
             request.setCompletedBy("system");
             notifyStaff(request, "AUTO_COMPLETED", "Yêu cầu sửa chữa tự hoàn tất", "Yêu cầu đã được tự động xác nhận sau thời hạn phản hồi.");
+            notifyStudent(request, "AUTO_COMPLETED", "Yêu cầu sửa chữa tự hoàn tất",
+                    "Yêu cầu đã được tự động xác nhận sau thời hạn phản hồi.", NotifyKind.INFO);
             return requestRepository.save(request);
         }
         return request;

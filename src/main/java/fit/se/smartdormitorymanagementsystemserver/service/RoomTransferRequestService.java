@@ -211,7 +211,10 @@ public class RoomTransferRequestService {
             differenceText = " Sinh viên đã xác nhận sẽ nhận hoàn " + difference.negate().toPlainString() + "đ tiền chênh lệch phòng.";
         }
         notifyStaff(saved, "SUBMITTED", "Yêu cầu chuyển phòng mới", staffContent + differenceText);
-        if (!differenceText.isEmpty()) {
+        if (differenceText.isEmpty()) {
+            notifyStudent(saved, "SUBMITTED", "Đã gửi yêu cầu chuyển phòng",
+                    "BQL sẽ tiếp nhận và hẹn ngày kiểm tra tài sản phòng hiện tại của bạn.", NotifyKind.INFO);
+        } else {
             notifyStudent(saved, "PRICE_DIFFERENCE_ACKNOWLEDGED", "Đã ghi nhận xác nhận chênh lệch tiền phòng",
                     "Bạn đã xác nhận " + (difference.signum() > 0
                             ? "thanh toán thêm " + difference.toPlainString()
@@ -476,6 +479,8 @@ public class RoomTransferRequestService {
                                 + compensationTotal.toPlainString() + "đ. Yêu cầu đang chờ BQL duyệt."
                         : "BQL đã kiểm tra tài sản phòng hiện tại, không ghi nhận hư hao. Yêu cầu đang chờ BQL duyệt.",
                 NotifyKind.INFO);
+        notifyStaff(saved, "INSPECTED", "Yêu cầu chuyển phòng sẵn sàng duyệt",
+                "Đã kiểm tra tài sản phòng cũ, có thể phê duyệt yêu cầu chuyển phòng.");
         return toResponse(saved);
     }
 
@@ -635,6 +640,8 @@ public class RoomTransferRequestService {
                 actor,
                 refundedAt);
         RoomTransferRequest saved = requestRepository.save(request);
+        notifyStudent(saved, "REFUNDED", "Đã hoàn trả tiền chênh lệch chuyển phòng",
+                "BQL đã hoàn trả khoản chênh lệch tiền phòng cho bạn.", NotifyKind.SUCCESS);
         return toResponse(syncSettlement(saved));
     }
 
@@ -677,7 +684,8 @@ public class RoomTransferRequestService {
         request.setForcedCompletionNote(processRequest.reason().trim());
         request.setForcedCompletionBy(currentUserService.getCurrentUser().getUsername());
         request.setForcedCompletionAt(now);
-        notifyStudent(request, "APPROVED", "Chuyển phòng đã hoàn tất", "Yêu cầu chuyển phòng đã được hoàn tất.", NotifyKind.SUCCESS);
+        notifyStudent(request, "APPROVED", "Chuyển phòng đã hoàn tất",
+                "Yêu cầu chuyển phòng đã được hoàn tất. Vui lòng hoàn tất nhận phòng mới.", NotifyKind.SUCCESS);
         return toResponse(requestRepository.save(request));
     }
 
@@ -705,7 +713,10 @@ public class RoomTransferRequestService {
             completeTransfer(request, now);
             request.setStatus(RoomTransferStatus.APPROVED);
             request.setSettledAt(now);
-            notifyStudent(request, "APPROVED", "Chuyển phòng đã hoàn tất", "Các khoản tất toán đã hoàn thành.", NotifyKind.SUCCESS);
+            notifyStudent(request, "APPROVED", "Chuyển phòng đã hoàn tất",
+                    "Các khoản tất toán đã hoàn thành. Vui lòng hoàn tất nhận phòng mới.", NotifyKind.SUCCESS);
+            notifyStaff(request, "SETTLED", "Chuyển phòng đã hoàn tất",
+                    "Sinh viên đã tất toán, chuyển phòng đã hoàn tất.");
             return requestRepository.save(request);
         }
         // Hạn tất toán chỉ áp dụng cho khoản SV phải nộp (có bill); khoản KTX phải hoàn trả không
@@ -721,6 +732,8 @@ public class RoomTransferRequestService {
             request.setStatus(RoomTransferStatus.EXPIRED);
             request.setExpiredAt(now);
             notifyStudent(request, "EXPIRED", "Yêu cầu chuyển phòng hết hạn", "Hạn tất toán đã qua và giường dự kiến được giải phóng.", NotifyKind.WARNING);
+            notifyStaff(request, "EXPIRED", "Yêu cầu chuyển phòng hết hạn",
+                    "Sinh viên không tất toán đúng hạn, giường dự kiến đã được giải phóng.");
             return requestRepository.save(request);
         }
         return request;

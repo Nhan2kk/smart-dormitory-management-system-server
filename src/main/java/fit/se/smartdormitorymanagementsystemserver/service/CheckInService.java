@@ -126,6 +126,9 @@ public class CheckInService {
                 NotificationPriority.NORMAL, "/records");
 
         Student student = currentUserService.getCurrentStudent();
+        notifier.student("CHECKIN", record.getId(), "COMPLETED", student.getId(), "Đã hoàn tất nhận phòng",
+                "Biên bản nhận phòng đã được khoá để đối chiếu khi trả phòng.", NotifyKind.SUCCESS,
+                NotificationPriority.NORMAL, "/student/residency-record");
         ResidencyRecord residency = residencyRecordService.findCurrent(student.getId()).orElse(null);
         List<GeneratedMaintenanceRequestResponse> generated = new ArrayList<>();
         for (CheckInAssetEvaluation evaluation : evaluations) {
