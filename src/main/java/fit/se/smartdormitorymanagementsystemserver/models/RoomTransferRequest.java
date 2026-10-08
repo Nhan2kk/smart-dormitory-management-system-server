@@ -17,6 +17,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -121,6 +122,23 @@ public class RoomTransferRequest {
 
     @Column(name = "origin_check_in_id", length = 36)
     private String originCheckInId;
+
+    /** Ngày sinh viên đề xuất BQL kiểm tra tài sản phòng cũ (null với yêu cầu tạo trước khi có bước kiểm tra). */
+    @Column(name = "preferred_inspection_date")
+    private LocalDate preferredInspectionDate;
+
+    /** Ngày BQL chốt kiểm tra tài sản phòng cũ. */
+    @Column(name = "inspection_date")
+    private LocalDate inspectionDate;
+
+    @Column(name = "inspection_scheduled_by", length = 100)
+    private String inspectionScheduledBy;
+
+    @Column(name = "inspection_scheduled_at")
+    private OffsetDateTime inspectionScheduledAt;
+
+    @Column(name = "inspection_completed_by", length = 100)
+    private String inspectionCompletedBy;
 
     @Column(name = "asset_inspection_completed_at")
     private OffsetDateTime assetInspectionCompletedAt;

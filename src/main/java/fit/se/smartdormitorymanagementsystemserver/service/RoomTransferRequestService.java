@@ -6,7 +6,9 @@ import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRoomTransf
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetChecklistItemResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferAcceptRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferInspectionRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferAssetEvaluationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferMarkRefundedRequest;
@@ -54,7 +56,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -75,6 +79,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RoomTransferRequestService {
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter VN_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     private final RoomTransferRequestRepository requestRepository;
     private final RoomTransferAssetEvaluationRepository assetEvaluationRepository;
     private final CurrentUserService currentUserService;
@@ -164,7 +171,8 @@ public class RoomTransferRequestService {
                 requestDto.reason(),
                 requestDto.attachmentIds(),
                 null,
-                requestDto.priceDifferenceAcknowledged());
+                requestDto.priceDifferenceAcknowledged(),
+                requestDto.preferredInspectionDate());
         RoomTransferRequest saved = requestRepository.save(request);
         notifySubmitted(saved, "Sinh viên đã gửi yêu cầu chuyển phòng.");
         return toResponse(saved);
@@ -186,7 +194,8 @@ public class RoomTransferRequestService {
                 requestDto.reason(),
                 null,
                 checkInId,
-                requestDto.priceDifferenceAcknowledged());
+                requestDto.priceDifferenceAcknowledged(),
+                requestDto.preferredInspectionDate());
         RoomTransferRequest saved = requestRepository.save(request);
         notifySubmitted(saved, "Sinh viên đã gửi yêu cầu chuyển phòng khi nhận phòng.");
         return toResponse(saved);
@@ -221,16 +230,18 @@ public class RoomTransferRequestService {
             String reason,
             List<String> attachmentIds,
             String originCheckInId,
-            Boolean priceDifferenceAcknowledged) {
+            Boolean priceDifferenceAcknowledged,
+            LocalDate preferredInspectionDate) {
         if (roomCheckoutRequestRepository.existsActiveByStudentId(student.getId())) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "Bạn đang có yêu cầu trả phòng chưa hoàn tất, không thể tạo yêu cầu chuyển phòng");
         }
-        if (requestRepository.existsByStudentIdAndStatus(student.getId(), RoomTransferStatus.PENDING)) {
+        if (requestRepository.existsByStudentIdAndStatusIn(student.getId(), RoomTransferStatus.AWAITING_PROCESSING)) {
             throw new ApiException(
-                    HttpStatus.CONFLICT, "Bạn đã có 1 yêu cầu chuyển phòng đang chờ duyệt");
+                    HttpStatus.CONFLICT, "Bạn đã có 1 yêu cầu chuyển phòng đang chờ xử lý");
         }
+        validateInspectionDate(preferredInspectionDate);
         if (requestRepository.existsByStudentIdAndStatus(student.getId(), RoomTransferStatus.AWAITING_SETTLEMENT)) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -287,6 +298,7 @@ public class RoomTransferRequestService {
             request.setAcknowledgedPriceDifference(priceDifference);
         }
         request.setOriginCheckInId(originCheckInId);
+        request.setPreferredInspectionDate(preferredInspectionDate);
         applyStudentSnapshot(request, student);
         request.setCurrentBuilding(current.getBuilding());
         request.setCurrentFloor(current.getFloor());
@@ -321,7 +333,7 @@ public class RoomTransferRequestService {
         return toResponse(syncSettlement(request));
     }
 
-    /** Xem trước chênh lệch tiền phòng khi yêu cầu còn `pending` — tính tạm bằng đúng công thức
+    /** Xem trước chênh lệch tiền phòng khi yêu cầu chưa duyệt (pending/inspection_scheduled/inspected) — tính tạm bằng đúng công thức
      * dùng lúc duyệt, KHÔNG lưu, KHÔNG tạo Bill. Yêu cầu đã qua duyệt thì số liệu chính thức đã có
      * sẵn trong response GET thường (priceDifferenceAmount/refundAmount) — không cần preview nữa. */
     @Transactional(readOnly = true)
@@ -331,7 +343,7 @@ public class RoomTransferRequestService {
         if (!request.getStudentId().equals(user.getId())) {
             currentUserService.requireStaff();
         }
-        if (request.getStatus() != RoomTransferStatus.PENDING) {
+        if (!RoomTransferStatus.AWAITING_PROCESSING.contains(request.getStatus())) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "Yêu cầu đã được xử lý — xem chênh lệch chính thức qua chi tiết yêu cầu");
@@ -409,15 +421,77 @@ public class RoomTransferRequestService {
         return assetChecklistBuilder.build(request.getStudentId(), request.getCurrentRoom().getId());
     }
 
-    /** BQL duyệt: kiểm tra tài sản phòng cũ, tính chênh lệch giá + đền bù (nếu có), phát sinh hoá
-     * đơn tất toán. Nếu không phát sinh khoản nào thì hoàn tất ngay (đổi giường); nếu có, giữ
+    /** Bước 1 của BQL: tiếp nhận yêu cầu và chốt ngày kiểm tra tài sản phòng cũ (có thể giữ nguyên ngày sinh viên
+     * đề xuất). Ngày kiểm tra được gửi lại cho sinh viên. */
+    @Transactional
+    public RoomTransferRequestResponse accept(String id, RoomTransferAcceptRequest acceptRequest) {
+        currentUserService.requireStaff();
+        RoomTransferRequest request = findOrThrow(id);
+        if (request.getStatus() != RoomTransferStatus.PENDING) {
+            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
+        }
+        validateInspectionDate(acceptRequest.inspectionDate());
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        request.setInspectionDate(acceptRequest.inspectionDate());
+        request.setInspectionScheduledBy(currentUserService.getCurrentUser().getUsername());
+        request.setInspectionScheduledAt(now);
+        request.setStatus(RoomTransferStatus.INSPECTION_SCHEDULED);
+        if (acceptRequest.note() != null && !acceptRequest.note().isBlank()) {
+            request.setProcessedNote(acceptRequest.note().trim());
+        }
+        RoomTransferRequest saved = requestRepository.save(request);
+        notifyStudent(saved, "INSPECTION_SCHEDULED", "BQL đã hẹn ngày kiểm tra phòng",
+                "BQL sẽ kiểm tra tài sản phòng hiện tại của bạn vào ngày "
+                        + acceptRequest.inspectionDate().format(VN_DATE)
+                        + " trước khi xét duyệt chuyển phòng. Vui lòng có mặt để bàn giao.",
+                NotifyKind.INFO);
+        return toResponse(saved);
+    }
+
+    /** Bước 2 của BQL: kiểm tra tài sản phòng cũ — ghi nhận hư hao và chi phí đền bù (sinh viên chịu). Hoá đơn đền
+     * bù chỉ được lập khi duyệt (approve) để yêu cầu bị từ chối không để lại hoá đơn. */
+    @Transactional
+    public RoomTransferRequestResponse inspect(String id, RoomTransferInspectionRequest inspectionRequest) {
+        currentUserService.requireStaff();
+        RoomTransferRequest request = findOrThrow(id);
+        if (request.getStatus() != RoomTransferStatus.INSPECTION_SCHEDULED) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "Chỉ kiểm tra tài sản cho yêu cầu đã được tiếp nhận và chưa kiểm tra");
+        }
+        String staffUsername = currentUserService.getCurrentUser().getUsername();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        BigDecimal compensationTotal = inspectAssets(
+                request, inspectionRequest != null ? inspectionRequest.assetEvaluations() : null, staffUsername, now);
+        request.setAssetInspectionCompletedAt(now);
+        request.setInspectionCompletedBy(staffUsername);
+        request.setCompensationAmount(compensationTotal.signum() > 0 ? compensationTotal : null);
+        request.setStatus(RoomTransferStatus.INSPECTED);
+        if (inspectionRequest != null && inspectionRequest.note() != null && !inspectionRequest.note().isBlank()) {
+            request.setProcessedNote(inspectionRequest.note().trim());
+        }
+        RoomTransferRequest saved = requestRepository.save(request);
+        notifyStudent(saved, "INSPECTED", "BQL đã kiểm tra tài sản phòng",
+                compensationTotal.signum() > 0
+                        ? "BQL đã kiểm tra tài sản phòng hiện tại, ghi nhận khoản đền bù "
+                                + compensationTotal.toPlainString() + "đ. Yêu cầu đang chờ BQL duyệt."
+                        : "BQL đã kiểm tra tài sản phòng hiện tại, không ghi nhận hư hao. Yêu cầu đang chờ BQL duyệt.",
+                NotifyKind.INFO);
+        return toResponse(saved);
+    }
+
+    /** Bước 3 của BQL: duyệt yêu cầu đã kiểm tra tài sản — tính chênh lệch giá, phát sinh hoá đơn tất toán (chênh lệch
+     * + đền bù đã ghi nhận lúc kiểm tra). Nếu không phát sinh khoản nào thì hoàn tất ngay (đổi giường); nếu có, giữ
      * nguyên phòng cũ, chỉ giữ chỗ (RESERVED) giường đích cho tới khi tất toán xong hoặc hết hạn. */
     @Transactional
     public RoomTransferRequestResponse approve(String id, RoomTransferApproveRequest processRequest) {
         currentUserService.requireStaff();
         RoomTransferRequest request = findOrThrow(id);
-        if (request.getStatus() != RoomTransferStatus.PENDING) {
-            throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
+        if (request.getStatus() != RoomTransferStatus.INSPECTED) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    RoomTransferStatus.AWAITING_PROCESSING.contains(request.getStatus())
+                            ? "Cần kiểm tra tài sản phòng cũ trước khi duyệt yêu cầu chuyển phòng"
+                            : "Yêu cầu đã được xử lý trước đó");
         }
         Bed desiredBed = request.getDesiredBed();
         if (desiredBed.getStatus() != BedStatus.AVAILABLE) {
@@ -457,9 +531,9 @@ public class RoomTransferRequestService {
             refundProofSupport.validateNote(processRequest.refundNote());
         }
 
-        BigDecimal compensationTotal = inspectAssets(request, processRequest, staffUsername, now);
-        request.setAssetInspectionCompletedAt(now);
-        request.setCompensationAmount(compensationTotal.signum() > 0 ? compensationTotal : null);
+        // Đền bù đã được ghi nhận ở bước kiểm tra tài sản (inspect).
+        BigDecimal compensationTotal =
+                request.getCompensationAmount() != null ? request.getCompensationAmount() : BigDecimal.ZERO;
 
         OffsetDateTime dueAt = now.plusDays(settlementDeadlineDays);
         boolean hasSettlement = false;
@@ -572,7 +646,7 @@ public class RoomTransferRequestService {
     public RoomTransferRequestResponse reject(String id, RoomTransferProcessRequest processRequest) {
         currentUserService.requireStaff();
         RoomTransferRequest request = findOrThrow(id);
-        if (request.getStatus() != RoomTransferStatus.PENDING) {
+        if (!RoomTransferStatus.AWAITING_PROCESSING.contains(request.getStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "Yêu cầu đã được xử lý trước đó");
         }
         request.setStatus(RoomTransferStatus.REJECTED);
@@ -711,12 +785,23 @@ public class RoomTransferRequestService {
         checkInRecordFactory.createForRoomTransfer(request);
     }
 
-    /** Kiểm tra từng tài sản của phòng cũ — tài sản không được nhắc tới trong processRequest mặc
+    /** Ngày kiểm tra (đề xuất hoặc BQL chốt) phải từ hôm nay (giờ Việt Nam) trở đi. */
+    private void validateInspectionDate(LocalDate inspectionDate) {
+        if (inspectionDate == null || inspectionDate.isBefore(LocalDate.now(VN_ZONE))) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Ngày kiểm tra phòng phải từ hôm nay trở đi",
+                    "INSPECTION_DATE_INVALID",
+                    null);
+        }
+    }
+
+    /** Kiểm tra từng tài sản của phòng cũ — tài sản không được nhắc tới trong items mặc
      * định coi là "ok" (không hư hao). Trả về tổng chi phí đền bù mà sinh viên phải chịu
      * (costResponsibility = STUDENT). */
     private BigDecimal inspectAssets(
             RoomTransferRequest request,
-            RoomTransferApproveRequest processRequest,
+            List<RoomTransferApproveRequest.AssetInspectionItem> items,
             String staffUsername,
             OffsetDateTime now) {
         if (request.getCurrentRoom() == null) {
@@ -724,8 +809,8 @@ public class RoomTransferRequestService {
         }
         List<Asset> assets = assetRepository.findByRoomId(request.getCurrentRoom().getId());
         Map<String, RoomTransferApproveRequest.AssetInspectionItem> itemsByAssetId = new HashMap<>();
-        if (processRequest != null && processRequest.assetEvaluations() != null) {
-            for (RoomTransferApproveRequest.AssetInspectionItem item : processRequest.assetEvaluations()) {
+        if (items != null) {
+            for (RoomTransferApproveRequest.AssetInspectionItem item : items) {
                 if (item.assetId() != null) {
                     itemsByAssetId.put(item.assetId(), item);
                 }

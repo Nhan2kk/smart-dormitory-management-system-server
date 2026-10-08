@@ -484,3 +484,9 @@ ON CONFLICT (id) DO UPDATE SET
     updated_at = EXCLUDED.updated_at;
 
 DROP TABLE student_seed_import;
+
+-- Luồng chuyển phòng có bước kiểm tra tài sản phòng cũ (xem room_transfer_inspection_schema.sql): ddl-auto=update tự
+-- thêm cột nhưng KHÔNG cập nhật CHECK constraint của cột status, nên phải mở rộng ở đây (chạy lại nhiều lần vẫn an toàn).
+ALTER TABLE room_transfer_requests DROP CONSTRAINT IF EXISTS room_transfer_requests_status_check;
+ALTER TABLE room_transfer_requests ADD CONSTRAINT room_transfer_requests_status_check
+    CHECK (status IN ('PENDING', 'INSPECTION_SCHEDULED', 'INSPECTED', 'AWAITING_SETTLEMENT', 'APPROVED', 'REJECTED', 'EXPIRED'));

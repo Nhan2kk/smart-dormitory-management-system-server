@@ -153,7 +153,8 @@ public class RoomCheckoutRequestService {
         if (requestRepository.existsActiveByStudentId(student.getId())) {
             throw new ApiException(HttpStatus.CONFLICT, "Bạn đang có 1 yêu cầu trả phòng chưa hoàn tất");
         }
-        if (roomTransferRequestRepository.existsByStudentIdAndStatus(student.getId(), RoomTransferStatus.PENDING)
+        if (roomTransferRequestRepository.existsByStudentIdAndStatusIn(
+                        student.getId(), RoomTransferStatus.AWAITING_PROCESSING)
                 || roomTransferRequestRepository.existsByStudentIdAndStatus(
                         student.getId(), RoomTransferStatus.AWAITING_SETTLEMENT)) {
             throw new ApiException(
