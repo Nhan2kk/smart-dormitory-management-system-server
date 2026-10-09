@@ -2,6 +2,8 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -9,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.Data;
+import fit.se.smartdormitorymanagementsystemserver.enums.AuthClient;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -34,6 +37,11 @@ public class RefreshToken {
 
     @Column(nullable = false)
     private boolean revoked = false;
+
+    /** Ứng dụng đã đăng nhập; token làm mới giữ nguyên để giữ đúng thời hạn web / mobile. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20) NOT NULL DEFAULT 'WEB'")
+    private AuthClient client = AuthClient.WEB;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

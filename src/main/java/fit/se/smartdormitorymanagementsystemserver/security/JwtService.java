@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.security;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.AuthClient;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -21,17 +22,20 @@ public class JwtService {
     private final SecretKey signingKey;
     private final long accessTokenMinutes;
     private final long refreshTokenHours;
+    private final long mobileRefreshTokenHours;
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.access-token-minutes}") long accessTokenMinutes,
-            @Value("${app.jwt.refresh-token-hours}") long refreshTokenHours) {
+            @Value("${app.jwt.refresh-token-hours}") long refreshTokenHours,
+            @Value("${app.jwt.mobile-refresh-token-hours:720}") long mobileRefreshTokenHours) {
         byte[] secretBytes = secret.trim().startsWith("base64:")
                 ? Decoders.BASE64.decode(secret.trim().substring("base64:".length()))
                 : secret.getBytes(StandardCharsets.UTF_8);
         this.signingKey = Keys.hmacShaKeyFor(secretBytes);
         this.accessTokenMinutes = accessTokenMinutes;
         this.refreshTokenHours = refreshTokenHours;
+        this.mobileRefreshTokenHours = mobileRefreshTokenHours;
     }
 
     public String generateAccessToken(User user) {
@@ -71,12 +75,17 @@ public class JwtService {
         return accessTokenMinutes * 60;
     }
 
-    public long getRefreshTokenExpiresInSeconds() {
-        return refreshTokenHours * 3600;
+    /** Thời hạn refresh token theo ứng dụng: web ngắn, mobile dài (giữ đăng nhập như Zalo). */
+    public long getRefreshTokenHours(AuthClient client) {
+        return client == AuthClient.MOBILE ? mobileRefreshTokenHours : refreshTokenHours;
     }
 
-    public OffsetDateTime getRefreshTokenExpiresAt() {
-        return OffsetDateTime.now(ZoneOffset.UTC).plusHours(refreshTokenHours);
+    public long getRefreshTokenExpiresInSeconds(AuthClient client) {
+        return getRefreshTokenHours(client) * 3600;
+    }
+
+    public OffsetDateTime getRefreshTokenExpiresAt(AuthClient client) {
+        return OffsetDateTime.now(ZoneOffset.UTC).plusHours(getRefreshTokenHours(client));
     }
 
     private Claims parseClaims(String token) {

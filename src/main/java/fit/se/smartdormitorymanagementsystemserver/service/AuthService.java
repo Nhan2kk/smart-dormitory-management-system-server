@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.AuthClient;
 import fit.se.smartdormitorymanagementsystemserver.dto.auth.AuthLoginRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.auth.AuthLogoutRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.auth.AuthRefreshRequest;
@@ -59,7 +60,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Sai mật khẩu");
         }
 
-        return issueTokens(user);
+        return issueTokens(user, AuthClient.fromWire(request.client()));
     }
 
     @Transactional
@@ -76,7 +77,8 @@ public class AuthService {
         refreshToken.setRevoked(true);
         refreshTokenRepository.save(refreshToken);
 
-        return issueTokens(refreshToken.getUser());
+        // Token mới giữ nguyên ứng dụng (web / mobile) để gia hạn đúng thời hạn của ứng dụng đó.
+        return issueTokens(refreshToken.getUser(), refreshToken.getClient());
     }
 
     @Transactional
@@ -121,14 +123,15 @@ public class AuthService {
         refreshTokenRepository.revokeAllByUserId(user.getId());
     }
 
-    private AuthResponse issueTokens(User user) {
+    private AuthResponse issueTokens(User user, AuthClient client) {
         String accessToken = jwtService.generateAccessToken(user);
         String refreshTokenValue = generateRefreshTokenValue();
 
         RefreshToken refreshToken = new RefreshToken();
         refreshToken.setUser(user);
         refreshToken.setTokenHash(hashToken(refreshTokenValue));
-        refreshToken.setExpiresAt(jwtService.getRefreshTokenExpiresAt());
+        refreshToken.setExpiresAt(jwtService.getRefreshTokenExpiresAt(client));
+        refreshToken.setClient(client);
         refreshToken.setRevoked(false);
         refreshTokenRepository.save(refreshToken);
 
@@ -137,7 +140,7 @@ public class AuthService {
                 refreshTokenValue,
                 "Bearer",
                 jwtService.getAccessTokenExpiresInSeconds(),
-                jwtService.getRefreshTokenExpiresInSeconds(),
+                jwtService.getRefreshTokenExpiresInSeconds(client),
                 AuthUserResponse.from(user, permissionService.getEffectivePermissions(user)));
     }
 
