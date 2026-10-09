@@ -66,6 +66,15 @@ public record StudentResponse(
 
     public static StudentResponse from(
             Student student, List<StudentEmergencyContact> emergencyContacts) {
+        return from(student, emergencyContacts, null);
+    }
+
+    /**
+     * @param residencyStatus trạng thái lưu trú đã tính bởi StudentResidencyResolver (xét cả đăng ký, nhận phòng,
+     *     trả phòng); null → suy gần đúng chỉ từ hồ sơ sinh viên.
+     */
+    public static StudentResponse from(
+            Student student, List<StudentEmergencyContact> emergencyContacts, String residencyStatus) {
         return new StudentResponse(
                 student.getId(),
                 student.getStudentCode(),
@@ -108,7 +117,7 @@ public record StudentResponse(
                 student.getFloor(),
                 student.getRoomNumber(),
                 student.getBedNumber(),
-                resolveResidencyStatus(student),
+                residencyStatus != null ? residencyStatus : resolveResidencyStatus(student),
                 student.getStartDate(),
                 student.getEndDate(),
                 student.getNotes(),
@@ -133,9 +142,6 @@ public record StudentResponse(
     }
 
     private static String resolveResidencyStatus(Student student) {
-        if (student.getStatus() == StudentStatus.RESERVED) {
-            return "pending";
-        }
         if (student.getStatus() == StudentStatus.INACTIVE
                 || (student.getEndDate() != null && student.getEndDate().isBefore(LocalDate.now()))) {
             return "checked_out";
@@ -143,6 +149,6 @@ public record StudentResponse(
         if (student.getStatus() == StudentStatus.ACTIVE && student.getRoomNumber() != null) {
             return "resident";
         }
-        return "pending";
+        return "not_registered";
     }
 }

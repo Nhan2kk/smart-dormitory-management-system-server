@@ -33,9 +33,12 @@ public class StudentExcelWriter {
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
     private static final Map<String, String> GENDERS = Map.of("male", "Nam", "female", "Nữ", "other", "Khác");
     private static final Map<String, String> RESIDENCY = Map.of(
+            "checkout_pending", "Chờ trả phòng",
+            "awaiting_check_in", "Chờ nhận phòng",
             "resident", "Đang lưu trú",
+            "registering", "Đang đăng ký",
             "checked_out", "Đã trả phòng",
-            "pending", "Chưa xếp phòng");
+            "not_registered", "Chưa đăng ký KTX");
 
     /** Toàn bộ sinh viên khớp bộ lọc, một sheet "Danh sách sinh viên". */
     public byte[] exportList(List<StudentResponse> students, String accentColor) {

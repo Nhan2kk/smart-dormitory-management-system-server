@@ -30,12 +30,15 @@ public class StudentService {
 
     private final StudentRepository studentRepository;
     private final StudentEmergencyContactRepository emergencyContactRepository;
+    private final StudentResidencyResolver residencyResolver;
 
     public StudentService(
             StudentRepository studentRepository,
-            StudentEmergencyContactRepository emergencyContactRepository) {
+            StudentEmergencyContactRepository emergencyContactRepository,
+            StudentResidencyResolver residencyResolver) {
         this.studentRepository = studentRepository;
         this.emergencyContactRepository = emergencyContactRepository;
+        this.residencyResolver = residencyResolver;
     }
 
     @Transactional(readOnly = true)
@@ -74,12 +77,14 @@ public class StudentService {
         String normalizedFaculty = normalizeKeyword(faculty);
         String normalizedCourse = normalizeKeyword(course);
         String normalizedRoomNumber = normalizeKeyword(roomNumber);
-        StudentStatus status = resolveStatusFilter(statusValue, residencyStatus);
+        StudentStatus status = parseStatus(statusValue);
         var pageable = PageRequest.of(page, size, resolveSort(sortBy, sortDirection));
         Page<Student> students = studentRepository.findAll(
                 buildSpecification(
-                        normalizedKeyword, normalizedFaculty, normalizedCourse, status, normalizedRoomNumber),
+                        normalizedKeyword, normalizedFaculty, normalizedCourse, status, normalizedRoomNumber,
+                        residencyStatus),
                 pageable);
+        Map<String, String> residency = residencyResolver.resolve(students.getContent());
         // Danh sách trả đủ thông tin (kể cả người liên hệ khẩn cấp) — nạp 1 lần cho cả trang để tránh N+1.
         Map<String, List<StudentEmergencyContact>> contactsByStudent = emergencyContactRepository
                 .findAllByStudentIdInOrderByCreatedAtAsc(
@@ -87,25 +92,31 @@ public class StudentService {
                 .stream()
                 .collect(Collectors.groupingBy(contact -> contact.getStudent().getId()));
         return PageResponse.from(students.map(
-                student -> StudentResponse.from(student, contactsByStudent.getOrDefault(student.getId(), List.of()))));
+                student -> StudentResponse.from(
+                        student,
+                        contactsByStudent.getOrDefault(student.getId(), List.of()),
+                        residency.get(student.getId()))));
     }
 
     /** Toàn bộ sinh viên khớp bộ lọc của màn danh sách, dùng để xuất Excel (không phân trang). */
     @Transactional(readOnly = true)
     public List<StudentResponse> findAllForExport(StudentExportRequest request) {
-        StudentStatus status = resolveStatusFilter(null, request.residencyStatus());
         var pageable = PageRequest.of(
                 0, MAX_EXPORT_ROWS, resolveSort(request.sortBy(), request.sortDirection()));
-        return studentRepository.findAll(
+        List<Student> students = studentRepository.findAll(
                         buildSpecification(
                                 normalizeKeyword(request.keyword()),
                                 normalizeKeyword(request.faculty()),
                                 normalizeKeyword(request.course()),
-                                status,
-                                normalizeKeyword(request.roomNumber())),
+                                null,
+                                normalizeKeyword(request.roomNumber()),
+                                request.residencyStatus()),
                         pageable)
-                .map(StudentResponse::from)
                 .getContent();
+        Map<String, String> residency = residencyResolver.resolve(students);
+        return students.stream()
+                .map(student -> StudentResponse.from(student, List.of(), residency.get(student.getId())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -142,7 +153,8 @@ public class StudentService {
     private StudentResponse toDetailResponse(Student student) {
         return StudentResponse.from(
                 student,
-                emergencyContactRepository.findAllByStudentIdOrderByCreatedAtAsc(student.getId()));
+                emergencyContactRepository.findAllByStudentIdOrderByCreatedAtAsc(student.getId()),
+                residencyResolver.resolve(student));
     }
 
     private Specification<Student> buildSpecification(
@@ -150,7 +162,8 @@ public class StudentService {
             String faculty,
             String course,
             StudentStatus status,
-            String roomNumber) {
+            String roomNumber,
+            String residencyStatus) {
         Specification<Student> specification =
                 (root, query, criteriaBuilder) -> criteriaBuilder.conjunction();
 
@@ -184,6 +197,10 @@ public class StudentService {
             specification = specification.and((root, query, criteriaBuilder) ->
                     criteriaBuilder.equal(root.get("roomNumber"), roomNumber));
         }
+        Specification<Student> residency = residencyResolver.filter(residencyStatus);
+        if (residency != null) {
+            specification = specification.and(residency);
+        }
         return specification;
     }
 
@@ -192,22 +209,6 @@ public class StudentService {
             return null;
         }
         return keyword.trim();
-    }
-
-    private StudentStatus resolveStatusFilter(String statusValue, String residencyStatus) {
-        StudentStatus status = parseStatus(statusValue);
-        if (status != null) {
-            return status;
-        }
-        if (residencyStatus == null || residencyStatus.isBlank() || residencyStatus.equalsIgnoreCase("all")) {
-            return null;
-        }
-        return switch (residencyStatus.trim().toLowerCase(Locale.ROOT)) {
-            case "resident" -> StudentStatus.ACTIVE;
-            case "pending" -> StudentStatus.RESERVED;
-            case "checked_out" -> StudentStatus.INACTIVE;
-            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái lưu trú không hợp lệ");
-        };
     }
 
     private StudentStatus parseStatus(String status) {
