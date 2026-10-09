@@ -10,4 +10,6 @@ public record FloorRequest(
         @NotBlank(message = "buildingId không được để trống") String buildingId,
         String status,
         String template,
-        @DecimalMin(value = "0", message = "baseRoomPrice phải >= 0") BigDecimal baseRoomPrice) {}
+        @DecimalMin(value = "0", message = "baseRoomPrice phải >= 0") BigDecimal baseRoomPrice,
+        /** "male" | "female" | "none" (bỏ phân khu) | null (giữ nguyên khi cập nhật). */
+        String gender) {}

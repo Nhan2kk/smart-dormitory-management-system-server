@@ -39,6 +39,11 @@ public class Registration {
     @JoinColumn(name = "campaign_id")
     private RegistrationCampaign campaign;
 
+    /** Nhóm đối tượng của đợt mà đơn chiếm suất: mã khóa (vd "2026-2027") hoặc "ALL". Snapshot lúc đăng ký để
+     * thống kê lượt theo khóa đúng cả khi hồ sơ sinh viên bị sửa về sau. null với đơn cũ. */
+    @Column(length = 30)
+    private String cohort;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "building_id", nullable = false)
     private Building building;

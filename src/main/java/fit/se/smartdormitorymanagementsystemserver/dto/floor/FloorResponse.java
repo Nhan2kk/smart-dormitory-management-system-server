@@ -15,7 +15,9 @@ public record FloorResponse(
         double occupancyRate,
         String status,
         String template,
-        BigDecimal baseRoomPrice) {
+        BigDecimal baseRoomPrice,
+        /** "male" | "female" | null (không phân khu giới tính). */
+        String gender) {
 
     public static FloorResponse from(Floor floor, int rooms, int totalBeds, int occupiedBeds) {
         double occupancyRate = totalBeds == 0
@@ -34,6 +36,7 @@ public record FloorResponse(
                 occupancyRate,
                 floor.getStatus().name().toLowerCase(),
                 floor.getTemplate(),
-                floor.getBaseRoomPrice() != null ? floor.getBaseRoomPrice() : floor.getBuilding().getBaseRoomPrice());
+                floor.getBaseRoomPrice() != null ? floor.getBaseRoomPrice() : floor.getBuilding().getBaseRoomPrice(),
+                floor.getGender() != null ? floor.getGender().toWireValue() : null);
     }
 }

@@ -12,9 +12,16 @@ public record BuildingResponse(
         int occupiedRooms,
         double occupancyRate,
         String status,
-        BigDecimal baseRoomPrice) {
+        BigDecimal baseRoomPrice,
+        /** Tổng hợp giới tính các tầng: "male" | "female" | "mixed" (tầng nam + tầng nữ) | null (chưa phân khu). */
+        String genderSummary) {
 
     public static BuildingResponse from(Building building, int floors, int rooms, int occupiedRooms) {
+        return from(building, floors, rooms, occupiedRooms, null);
+    }
+
+    public static BuildingResponse from(
+            Building building, int floors, int rooms, int occupiedRooms, String genderSummary) {
         double occupancyRate = rooms == 0
                 ? 0.0
                 : BigDecimal.valueOf(occupiedRooms * 100.0 / rooms)
@@ -28,6 +35,7 @@ public record BuildingResponse(
                 occupiedRooms,
                 occupancyRate,
                 building.getStatus().name().toLowerCase(),
-                building.getBaseRoomPrice());
+                building.getBaseRoomPrice(),
+                genderSummary);
     }
 }

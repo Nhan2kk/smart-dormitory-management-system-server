@@ -19,7 +19,9 @@ public record RoomResponse(
         String status,
         BigDecimal price,
         String notes,
-        List<BedResponse> beds) {
+        List<BedResponse> beds,
+        /** Giới tính của tầng chứa phòng: "male" | "female" | null (không phân khu). */
+        String gender) {
 
     public static RoomResponse from(Room room, int occupants, List<BedResponse> beds) {
         return new RoomResponse(
@@ -37,6 +39,7 @@ public record RoomResponse(
                 room.getStatus().name().toLowerCase(),
                 room.getPrice(),
                 room.getNotes(),
-                beds);
+                beds,
+                room.getFloor().getGender() != null ? room.getFloor().getGender().toWireValue() : null);
     }
 }

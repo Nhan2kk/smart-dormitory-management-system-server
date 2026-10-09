@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.Regi
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignSaveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationCampaignService;
 import org.springframework.http.HttpStatus;
@@ -51,6 +52,12 @@ public class RegistrationCampaignController {
     public ResponseEntity<RegistrationCampaignResponse> update(
             @PathVariable String id, @RequestBody RegistrationCampaignSaveRequest request) {
         return ResponseEntity.ok(service.update(id, request));
+    }
+
+    /** Lượt đăng ký đã dùng/còn lại theo đợt, theo khóa và theo tòa (kèm giường trống theo tầng). */
+    @PostMapping("/{id}/stats")
+    public ResponseEntity<RegistrationCampaignStatsResponse> stats(@PathVariable String id) {
+        return ResponseEntity.ok(service.stats(id));
     }
 
     @PostMapping("/{id}/close")

@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.FloorStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
@@ -102,12 +103,39 @@ public class FloorService {
         floor.setBuilding(building);
         floor.setTemplate(request.template());
         floor.setBaseRoomPrice(request.baseRoomPrice());
+        applyGender(floor, request.gender());
         FloorStatus status = parseStatus(request.status());
         if (status != null) {
             floor.setStatus(status);
         } else if (floor.getStatus() == null) {
             floor.setStatus(FloorStatus.ACTIVE);
         }
+    }
+
+    /** Gán tầng cho nam/nữ. `null` = giữ nguyên, "" hoặc "none" = bỏ phân khu. Không cho đổi khi tầng đang có
+     * sinh viên ở hoặc giữ chỗ (tránh ở lẫn giới tính). */
+    private void applyGender(Floor floor, String value) {
+        if (value == null) {
+            return;
+        }
+        Gender gender = null;
+        if (!value.isBlank() && !"none".equalsIgnoreCase(value.trim())) {
+            gender = Gender.parse(value);
+            if (gender == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "gender phải là male hoặc female");
+            }
+        }
+        if (floor.getId() != null && floor.getGender() != gender) {
+            List<String> roomIds = roomRepository.findByFloorId(floor.getId()).stream().map(Room::getId).toList();
+            boolean inUse = !roomIds.isEmpty()
+                    && (bedRepository.countByStatusAndRoomIdIn(BedStatus.OCCUPIED, roomIds) > 0
+                            || bedRepository.countByStatusAndRoomIdIn(BedStatus.RESERVED, roomIds) > 0);
+            if (inUse) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT, "Tầng đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính");
+            }
+        }
+        floor.setGender(gender);
     }
 
     private FloorResponse toResponse(Floor floor) {

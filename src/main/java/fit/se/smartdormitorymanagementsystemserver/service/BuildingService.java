@@ -7,6 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
+import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
@@ -102,7 +103,21 @@ public class BuildingService {
         int floors = (int) floorRepository.countByBuildingId(building.getId());
         int rooms = (int) roomRepository.countByBuildingId(building.getId());
         int occupiedRooms = occupiedRoomsCount(building.getId());
-        return BuildingResponse.from(building, floors, rooms, occupiedRooms);
+        return BuildingResponse.from(building, floors, rooms, occupiedRooms, genderSummary(building.getId()));
+    }
+
+    /** "male"/"female" nếu mọi tầng đã phân khu cùng một giới tính, "mixed" nếu có cả tầng nam và nữ, null nếu
+     * chưa tầng nào được phân khu. */
+    private String genderSummary(String buildingId) {
+        var genders = floorRepository.findByBuildingId(buildingId).stream()
+                .map(Floor::getGender)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (genders.isEmpty()) {
+            return null;
+        }
+        return genders.size() > 1 ? "mixed" : genders.get(0).toWireValue();
     }
 
     private int occupiedRoomsCount(String buildingId) {

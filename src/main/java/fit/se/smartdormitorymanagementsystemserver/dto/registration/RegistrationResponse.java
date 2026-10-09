@@ -25,7 +25,9 @@ public record RegistrationResponse(
         String processedBy,
         OffsetDateTime processedAt,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt) {
+        OffsetDateTime updatedAt,
+        /** Khóa mà đơn chiếm suất trong đợt (vd "2026-2027" hoặc "ALL"); null với đơn cũ. */
+        String cohort) {
 
     public static RegistrationResponse from(Registration registration) {
         return new RegistrationResponse(
@@ -49,6 +51,7 @@ public record RegistrationResponse(
                 registration.getProcessedBy(),
                 registration.getProcessedAt(),
                 registration.getCreatedAt(),
-                registration.getUpdatedAt());
+                registration.getUpdatedAt(),
+                registration.getCohort());
     }
 }

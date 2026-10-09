@@ -24,6 +24,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
+import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
@@ -272,6 +273,14 @@ public class RoomTransferRequestService {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy giường mong muốn"));
         if (desiredBed.getStatus() != BedStatus.AVAILABLE) {
             throw new ApiException(HttpStatus.CONFLICT, "Giường mong muốn hiện không còn trống");
+        }
+        // Tầng đã phân khu nam/nữ: chỉ chuyển tới tầng đúng giới tính của sinh viên.
+        Gender floorGender = desiredRoom.getFloor() != null ? desiredRoom.getFloor().getGender() : null;
+        if (floorGender != null && floorGender != Gender.parse(student.getGender())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    desiredRoom.getFloor().getName() + " của " + desiredBuilding.getName() + " chỉ dành cho sinh viên "
+                            + (floorGender == Gender.MALE ? "nam" : "nữ"),
+                    "GENDER_MISMATCH", null);
         }
 
         ResidencyRecord current = residencyRecordService

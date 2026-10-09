@@ -7,12 +7,15 @@ import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInAssetEvaluation;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
+import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignAudience;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
 import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignAudienceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,17 +32,22 @@ public class CheckInRecordFactory {
     private final CheckInRecordRepository checkInRecordRepository;
     private final CheckInAssetEvaluationRepository evaluationRepository;
     private final AssetRepository assetRepository;
+    private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private final RegistrationRepository registrationRepository;
+    private final RegistrationCampaignAudienceRepository audienceRepository;
 
     public CheckInRecordFactory(
             CheckInRecordRepository checkInRecordRepository,
             CheckInAssetEvaluationRepository evaluationRepository,
             AssetRepository assetRepository,
-            RegistrationRepository registrationRepository) {
+            RegistrationRepository registrationRepository,
+            RegistrationCampaignAudienceRepository audienceRepository) {
         this.checkInRecordRepository = checkInRecordRepository;
         this.evaluationRepository = evaluationRepository;
         this.assetRepository = assetRepository;
         this.registrationRepository = registrationRepository;
+        this.audienceRepository = audienceRepository;
     }
 
     @Transactional
@@ -50,11 +58,30 @@ public class CheckInRecordFactory {
         record.setStudentId(registration.getStudentId());
         record.setRoom(registration.getRoom());
         record.setBed(registration.getBed());
-        record.setExpectedCheckInDate(LocalDate.now().plusDays(1));
-        record.setStayStartDate(LocalDate.now());
+        // Theo khung nhận phòng của khóa trong đợt (nếu có): chưa tới ngày nhận phòng thì hẹn đúng ngày bắt đầu.
+        LocalDate today = LocalDate.now(VIETNAM_ZONE);
+        LocalDate checkInStart = checkInStartOf(registration);
+        boolean later = checkInStart != null && checkInStart.isAfter(today);
+        record.setExpectedCheckInDate(later ? checkInStart : today.plusDays(1));
+        record.setStayStartDate(later ? checkInStart : today);
         record.setStatus(CheckInStatus.PENDING);
         record.setHasSignature(false);
         return saveWithEvaluations(record);
+    }
+
+    private LocalDate checkInStartOf(Registration registration) {
+        if (registration.getCampaign() == null) {
+            return null;
+        }
+        return audienceRepository.findByCampaignIdOrderByRegistrationStartAsc(registration.getCampaign().getId())
+                .stream()
+                .filter(audience -> audience.getAudienceCode().equals(registration.getCohort())
+                        || (registration.getCohort() == null && "ALL".equals(audience.getAudienceCode())))
+                .map(RegistrationCampaignAudience::getCheckInStart)
+                .filter(java.util.Objects::nonNull)
+                .map(start -> start.atZoneSameInstant(VIETNAM_ZONE).toLocalDate())
+                .findFirst()
+                .orElse(null);
     }
 
     /** Biên bản nhận phòng mới sau khi chuyển phòng hoàn tất. Idempotent theo yêu cầu chuyển phòng.

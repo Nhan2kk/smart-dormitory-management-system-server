@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.FloorStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -42,6 +43,11 @@ public class Floor {
 
     @Column(length = 50)
     private String template;
+
+    /** Tầng dành cho nam hoặc nữ; null = chưa phân khu (không giới hạn giới tính). */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Gender gender;
 
     @Column(name = "base_room_price", precision = 14, scale = 2)
     private BigDecimal baseRoomPrice;

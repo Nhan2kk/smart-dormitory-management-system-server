@@ -7,4 +7,5 @@ public record StudentRegistrationCampaignAudienceResponse(
         OffsetDateTime registrationStart,
         OffsetDateTime registrationEnd,
         OffsetDateTime checkInStart,
-        OffsetDateTime checkInEnd) {}
+        OffsetDateTime checkInEnd,
+        Integer quota) {}

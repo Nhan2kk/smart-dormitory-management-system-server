@@ -14,4 +14,5 @@ public record StudentRegistrationCampaignResponse(
         RegistrationCampaignScopeType scopeType,
         List<String> selectedBuildingIds,
         List<StudentRegistrationCampaignAudienceResponse> audiences,
-        String description) {}
+        String description,
+        int totalQuota) {}
