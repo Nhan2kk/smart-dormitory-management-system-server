@@ -1,5 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResidentResponse;
+import fit.se.smartdormitorymanagementsystemserver.service.RoomResidentService;
+import java.util.List;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.UpdateRequest;
@@ -22,9 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.xem')")
 public class RoomController {
     private final RoomService roomService;
+    private final RoomResidentService roomResidentService;
 
-    public RoomController(RoomService roomService) {
+    public RoomController(RoomService roomService, RoomResidentService roomResidentService) {
         this.roomService = roomService;
+        this.roomResidentService = roomResidentService;
     }
 
     @PostMapping({"/searchRequest", "/search"})
@@ -39,6 +44,12 @@ public class RoomController {
                 request.status(),
                 request.sortBy(),
                 request.sortDirection()));
+    }
+
+    /** Sinh viên đang ở phòng (giường OCCUPIED), kèm mã giường. */
+    @PostMapping("/residents")
+    public ResponseEntity<List<RoomResidentResponse>> getRoomResidents(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(roomResidentService.residents(request.id()));
     }
 
     @PostMapping("/detail")

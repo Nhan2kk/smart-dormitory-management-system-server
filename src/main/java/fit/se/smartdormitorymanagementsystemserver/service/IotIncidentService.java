@@ -39,7 +39,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -65,7 +64,7 @@ public class IotIncidentService {
     private final ResidencyRecordRepository residencyRecordRepository;
     private final UserRepository userRepository;
     private final NotifyService notifyService;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final IotRealtimePublisher realtimePublisher;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     @Transactional
@@ -287,7 +286,7 @@ public class IotIncidentService {
             @Override
             public void afterCommit() {
                 try {
-                    messagingTemplate.convertAndSend("/topic/iot/incidents", response);
+                    realtimePublisher.publishIncident(response);
                 } catch (Exception exception) {
                     log.error("Failed to broadcast incident {}", response.getId(), exception);
                 }
@@ -410,7 +409,7 @@ public class IotIncidentService {
         incident = iotIncidentRepository.save(incident);
 
         IotIncidentResponse response = IotIncidentResponse.from(incident);
-        messagingTemplate.convertAndSend("/topic/iot/incidents", response);
+        realtimePublisher.publishIncident(response);
         return response;
     }
 
@@ -497,7 +496,7 @@ public class IotIncidentService {
         incident = iotIncidentRepository.save(incident);
 
         IotIncidentResponse response = IotIncidentResponse.from(incident);
-        messagingTemplate.convertAndSend("/topic/iot/incidents", response);
+        realtimePublisher.publishIncident(response);
         return response;
     }
 }

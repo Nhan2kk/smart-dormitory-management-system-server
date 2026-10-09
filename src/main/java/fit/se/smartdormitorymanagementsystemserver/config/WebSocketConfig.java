@@ -78,11 +78,14 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             throw new IllegalArgumentException("Chưa xác thực WebSocket");
         }
         String destination = accessor.getDestination();
-        if ("/user/queue/notifies".equals(destination)) {
+        // Kênh riêng của từng người: mọi tài khoản đăng nhập (sinh viên chỉ nhận cảnh báo, số liệu phòng mình).
+        if ("/user/queue/notifies".equals(destination)
+                || "/user/queue/iot/incidents".equals(destination)
+                || "/user/queue/iot/telemetry".equals(destination)) {
             return;
         }
-        if (("/topic/iot/incidents".equals(destination)
-                || "/user/queue/iot/incidents".equals(destination))
+        // Kênh chung toàn hệ thống: chỉ quản lý.
+        if (("/topic/iot/incidents".equals(destination) || "/topic/iot/telemetry".equals(destination))
                 && authentication.getAuthorities().stream().anyMatch(authority ->
                         authority.getAuthority().equals("ROLE_ADMIN")
                         || authority.getAuthority().equals("ROLE_EMPLOYEE"))) {

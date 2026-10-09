@@ -33,7 +33,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -59,7 +58,7 @@ class IotIncidentServiceTests {
                 residencyRepository,
                 userRepository,
                 notifyService,
-                mock(SimpMessagingTemplate.class));
+                mock(IotRealtimePublisher.class));
         Room room = new Room();
         room.setId("room-b205");
         room.setCode("B205");

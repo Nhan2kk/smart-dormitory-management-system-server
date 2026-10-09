@@ -62,6 +62,12 @@ public interface BedRepository extends JpaRepository<Bed, String> {
     List<String> findStudentIdsInRooms(
             @Param("status") BedStatus status, @Param("ids") Collection<String> ids);
 
+    /** Người đang ở các phòng theo mã phòng: mỗi phần tử là [mã phòng viết hoa, studentId]. */
+    @Query("select upper(bed.room.code), bed.studentId from Bed bed "
+            + "where bed.status = :status and bed.studentId is not null and upper(bed.room.code) in :codes")
+    List<Object[]> findStudentIdsByRoomCodes(
+            @Param("status") BedStatus status, @Param("codes") Collection<String> upperCaseRoomCodes);
+
     /** Số sinh viên đang ở theo tòa: mỗi phần tử là [buildingId, count]. */
     @Query("select room.building.id, count(distinct bed.studentId) from Bed bed join bed.room room "
             + "where bed.status = :status and bed.studentId is not null group by room.building.id")
