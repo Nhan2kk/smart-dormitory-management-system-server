@@ -1,11 +1,16 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiBootstrapResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiConversationRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiConversationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiFeedbackRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiHistoryMessageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.ChatAiService;
+import fit.se.smartdormitorymanagementsystemserver.service.ChatHistoryService;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,9 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("isAuthenticated()")
 public class ChatAiController {
     private final ChatAiService chatAiService;
+    private final ChatHistoryService chatHistoryService;
 
-    public ChatAiController(ChatAiService chatAiService) {
+    public ChatAiController(ChatAiService chatAiService, ChatHistoryService chatHistoryService) {
         this.chatAiService = chatAiService;
+        this.chatHistoryService = chatHistoryService;
     }
 
     @GetMapping("/bootstrap")
@@ -33,6 +40,25 @@ public class ChatAiController {
     @PostMapping("/messages")
     public ChatAiMessageResponse sendChatMessage(@Valid @RequestBody ChatAiMessageRequest request) {
         return chatAiService.sendMessage(request);
+    }
+
+    /** Lịch sử trò chuyện của người đang đăng nhập (dùng chung web và mobile), mới cập nhật trước. */
+    @PostMapping("/conversations")
+    public List<ChatAiConversationResponse> getConversations() {
+        return chatHistoryService.conversations();
+    }
+
+    /** Các lượt hỏi đáp trong một cuộc trò chuyện của chính người dùng. */
+    @PostMapping("/conversations/messages")
+    public List<ChatAiHistoryMessageResponse> getConversationMessages(
+            @Valid @RequestBody ChatAiConversationRequest request) {
+        return chatHistoryService.messages(request.conversationId());
+    }
+
+    @PostMapping("/conversations/delete")
+    public ResponseEntity<Void> deleteConversation(@Valid @RequestBody ChatAiConversationRequest request) {
+        chatHistoryService.delete(request.conversationId());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/interactions/{interactionId}/feedback")
