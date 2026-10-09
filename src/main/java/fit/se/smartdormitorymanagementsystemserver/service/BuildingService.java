@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
@@ -103,7 +104,13 @@ public class BuildingService {
         int floors = (int) floorRepository.countByBuildingId(building.getId());
         int rooms = (int) roomRepository.countByBuildingId(building.getId());
         int occupiedRooms = occupiedRoomsCount(building.getId());
-        return BuildingResponse.from(building, floors, rooms, occupiedRooms, genderSummary(building.getId()));
+        long freeBeds = bedRepository
+                .countBedsByFloorInBuildings(BedStatus.AVAILABLE, RoomStatus.MAINTENANCE, List.of(building.getId()))
+                .stream()
+                .mapToLong(row -> ((Number) row[2]).longValue())
+                .sum();
+        return BuildingResponse.from(
+                building, floors, rooms, occupiedRooms, genderSummary(building.getId()), freeBeds);
     }
 
     /** "male"/"female" nếu mọi tầng đã phân khu cùng một giới tính, "mixed" nếu có cả tầng nam và nữ, null nếu

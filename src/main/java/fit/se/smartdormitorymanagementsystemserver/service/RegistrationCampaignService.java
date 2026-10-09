@@ -57,6 +57,7 @@ public class RegistrationCampaignService {
     static final List<RegistrationStatus> OCCUPYING_STATUSES =
             List.of(RegistrationStatus.PENDING_PAYMENT, RegistrationStatus.PAID, RegistrationStatus.APPROVED);
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final java.time.Duration START_TOLERANCE = java.time.Duration.ofMinutes(5);
 
     private final RegistrationCampaignRepository campaignRepository;
     private final RegistrationCampaignAudienceRepository audienceRepository;
@@ -370,10 +371,15 @@ public class RegistrationCampaignService {
         if (request.name().trim().length() > 255) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tên đợt không được vượt quá 255 ký tự");
         }
-        if (request.registrationStart() == null || request.registrationEnd() == null
-                || !request.registrationStart().isBefore(request.registrationEnd())
-                || !request.registrationEnd().isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Thời gian đăng ký không hợp lệ hoặc đã kết thúc");
+        if (request.registrationStart() == null || request.registrationEnd() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng nhập thời gian bắt đầu và kết thúc đăng ký");
+        }
+        // Form chọn tới phút nên cho lệch vài phút so với hiện tại.
+        if (request.registrationStart().isBefore(OffsetDateTime.now(ZoneOffset.UTC).minus(START_TOLERANCE))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thời gian bắt đầu đăng ký không được ở quá khứ");
+        }
+        if (request.registrationEnd().isBefore(request.registrationStart())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thời gian kết thúc đăng ký phải sau hoặc bằng thời gian bắt đầu");
         }
         if (request.totalQuota() == null || request.totalQuota() < 1) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ tiêu phải lớn hơn 0");
@@ -475,7 +481,7 @@ public class RegistrationCampaignService {
             if (audience.registrationStart() == null || audience.registrationEnd() == null
                     || audience.registrationStart().isBefore(request.registrationStart())
                     || audience.registrationEnd().isAfter(request.registrationEnd())
-                    || !audience.registrationStart().isBefore(audience.registrationEnd())) {
+                    || audience.registrationEnd().isBefore(audience.registrationStart())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
                         "Khung giờ đăng ký của khóa " + code + " phải nằm trong thời gian của đợt");
             }

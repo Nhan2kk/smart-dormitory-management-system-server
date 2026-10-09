@@ -14,14 +14,16 @@ public record BuildingResponse(
         String status,
         BigDecimal baseRoomPrice,
         /** Tổng hợp giới tính các tầng: "male" | "female" | "mixed" (tầng nam + tầng nữ) | null (chưa phân khu). */
-        String genderSummary) {
+        String genderSummary,
+        /** Số giường còn trống (AVAILABLE, không tính phòng bảo trì) — gợi ý chỉ tiêu khi cấu hình đợt đăng ký. */
+        long freeBeds) {
 
     public static BuildingResponse from(Building building, int floors, int rooms, int occupiedRooms) {
-        return from(building, floors, rooms, occupiedRooms, null);
+        return from(building, floors, rooms, occupiedRooms, null, 0);
     }
 
     public static BuildingResponse from(
-            Building building, int floors, int rooms, int occupiedRooms, String genderSummary) {
+            Building building, int floors, int rooms, int occupiedRooms, String genderSummary, long freeBeds) {
         double occupancyRate = rooms == 0
                 ? 0.0
                 : BigDecimal.valueOf(occupiedRooms * 100.0 / rooms)
@@ -36,6 +38,7 @@ public record BuildingResponse(
                 occupancyRate,
                 building.getStatus().name().toLowerCase(),
                 building.getBaseRoomPrice(),
-                genderSummary);
+                genderSummary,
+                freeBeds);
     }
 }
