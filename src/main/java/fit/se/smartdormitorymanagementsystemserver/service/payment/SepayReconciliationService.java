@@ -5,10 +5,12 @@ import fit.se.smartdormitorymanagementsystemserver.dto.payment.SepayReconciliati
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.SepayReconciliationSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.SepayTransactionStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
-import fit.se.smartdormitorymanagementsystemserver.models.RegistrationPaymentAttempt;
 import fit.se.smartdormitorymanagementsystemserver.models.SepayTransaction;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.repository.BillPaymentAttemptRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.SepayTransactionRepository;
@@ -20,12 +22,14 @@ import jakarta.persistence.criteria.Predicate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -43,19 +47,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class SepayReconciliationService {
     private final SepayTransactionRepository transactions;
     private final RegistrationPaymentAttemptRepository attempts;
+    private final BillPaymentAttemptRepository billAttempts;
     private final RegistrationRepository registrations;
+    private final BillRepository bills;
     private final StudentRepository students;
     private final PaymentStudentDirectory directory;
     private final CurrentUserService currentUser;
     private final AuditLogService audit;
 
     public SepayReconciliationService(SepayTransactionRepository transactions,
-            RegistrationPaymentAttemptRepository attempts, RegistrationRepository registrations,
-            StudentRepository students, PaymentStudentDirectory directory, CurrentUserService currentUser,
-            AuditLogService audit) {
+            RegistrationPaymentAttemptRepository attempts, BillPaymentAttemptRepository billAttempts,
+            RegistrationRepository registrations, BillRepository bills, StudentRepository students,
+            PaymentStudentDirectory directory, CurrentUserService currentUser, AuditLogService audit) {
         this.transactions = transactions;
         this.attempts = attempts;
+        this.billAttempts = billAttempts;
         this.registrations = registrations;
+        this.bills = bills;
         this.students = students;
         this.directory = directory;
         this.currentUser = currentUser;
@@ -112,7 +120,11 @@ public class SepayReconciliationService {
     }
 
     private Specification<SepayTransaction> specification(SepayTransactionStatus status, String keyword) {
-        List<String> registrationIds = keyword == null || keyword.isBlank() ? List.of() : registrationsOfStudents(keyword);
+        List<String> studentIds = keyword == null || keyword.isBlank() ? List.of() : studentsMatching(keyword);
+        List<String> registrationIds = studentIds.isEmpty() ? List.of()
+                : registrations.findByStudentIdIn(studentIds).stream().map(Registration::getId).toList();
+        List<String> studentBillIds = studentIds.stream()
+                .flatMap(studentId -> bills.findByStudentId(studentId).stream()).map(Bill::getId).toList();
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isNotNull(root.get("attemptId")));
@@ -123,26 +135,26 @@ public class SepayReconciliationService {
                         cb.like(cb.lower(root.<String>get("code")), like),
                         cb.like(cb.lower(root.<String>get("content")), like),
                         cb.like(cb.lower(root.<String>get("referenceCode")), like),
-                        cb.like(cb.lower(root.<String>get("registrationId")), like)));
+                        cb.like(cb.lower(root.<String>get("registrationId")), like),
+                        cb.like(cb.lower(root.<String>get("billId")), like)));
                 if (keyword.trim().chars().allMatch(Character::isDigit)) {
                     any.add(cb.equal(root.get("id"), Long.parseLong(keyword.trim())));
                 }
                 if (!registrationIds.isEmpty()) any.add(root.get("registrationId").in(registrationIds));
+                if (!studentBillIds.isEmpty()) any.add(root.get("billId").in(studentBillIds));
                 predicates.add(cb.or(any.toArray(Predicate[]::new)));
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
     }
 
-    /** Tìm theo MSSV / họ tên: đổi sang danh sách đơn đăng ký của các sinh viên khớp. */
-    private List<String> registrationsOfStudents(String keyword) {
+    /** Tìm theo MSSV / họ tên: trả về id sinh viên khớp. */
+    private List<String> studentsMatching(String keyword) {
         String like = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
-        List<String> studentIds = students.findAll((root, query, cb) -> cb.or(
+        return students.findAll((root, query, cb) -> cb.or(
                         cb.like(cb.lower(root.<String>get("studentCode")), like),
                         cb.like(cb.lower(root.<String>get("fullName")), like)))
                 .stream().map(Student::getId).toList();
-        if (studentIds.isEmpty()) return List.of();
-        return registrations.findByStudentIdIn(studentIds).stream().map(Registration::getId).toList();
     }
 
     private Page<SepayReconciliationResponse> enrich(Page<SepayTransaction> page) {
@@ -150,18 +162,36 @@ public class SepayReconciliationService {
     }
 
     private List<SepayReconciliationResponse> enrich(List<SepayTransaction> rows) {
-        Map<String, RegistrationPaymentAttempt> attemptById = attempts.findAllById(
-                        rows.stream().map(SepayTransaction::getAttemptId).filter(Objects::nonNull).distinct().toList())
-                .stream().collect(Collectors.toMap(RegistrationPaymentAttempt::getId, Function.identity()));
+        List<String> attemptIds = rows.stream().map(SepayTransaction::getAttemptId).filter(Objects::nonNull)
+                .distinct().toList();
+        Map<String, Long> expectedByAttempt = new HashMap<>();
+        attempts.findAllById(attemptIds)
+                .forEach(attempt -> expectedByAttempt.put(attempt.getId(), attempt.getAmountVnd()));
+        billAttempts.findAllById(attemptIds)
+                .forEach(attempt -> expectedByAttempt.put(attempt.getId(), attempt.getAmountVnd()));
         Map<String, Registration> registrationById = registrations.findAllById(
                         rows.stream().map(SepayTransaction::getRegistrationId).filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Registration::getId, Function.identity()));
-        Map<String, Student> studentById = directory.students(
-                registrationById.values().stream().map(Registration::getStudentId).distinct().toList());
+        Map<String, Bill> billById = bills.findAllById(
+                        rows.stream().map(SepayTransaction::getBillId).filter(Objects::nonNull).distinct().toList())
+                .stream().collect(Collectors.toMap(Bill::getId, Function.identity()));
+        List<String> studentIds = Stream.concat(
+                        registrationById.values().stream().map(Registration::getStudentId),
+                        billById.values().stream().map(Bill::getStudentId))
+                .distinct().toList();
+        Map<String, Student> studentById = directory.students(studentIds);
+        Map<String, Registration> placements = directory.placements(
+                billById.values().stream().map(Bill::getStudentId).distinct().toList());
         return rows.stream().map(tx -> {
-            RegistrationPaymentAttempt attempt = attemptById.get(tx.getAttemptId());
             Registration registration = registrationById.get(tx.getRegistrationId());
-            Student student = registration == null ? null : studentById.get(registration.getStudentId());
+            Bill bill = billById.get(tx.getBillId());
+            String studentId = registration != null ? registration.getStudentId()
+                    : bill == null ? null : bill.getStudentId();
+            Student student = studentId == null ? null : studentById.get(studentId);
+            Registration placement = registration != null ? registration
+                    : studentId == null ? null : placements.get(studentId);
+            String title = bill != null ? bill.getTitle()
+                    : registration == null ? null : "Phí đăng ký KTX phòng " + registration.getRoom().getCode();
             return new SepayReconciliationResponse(
                     tx.getId(),
                     tx.getTransactionDate(),
@@ -171,14 +201,17 @@ public class SepayReconciliationService {
                     tx.getContent(),
                     tx.getReferenceCode(),
                     tx.getTransferAmount() == null ? 0 : tx.getTransferAmount(),
-                    attempt == null ? null : attempt.getAmountVnd(),
+                    expectedByAttempt.get(tx.getAttemptId()),
                     tx.getProcessingStatus().name(),
                     tx.getReviewReason() == null ? null : tx.getReviewReason().name(),
+                    tx.getBillId() != null ? "BILL" : "REGISTRATION",
                     tx.getRegistrationId(),
+                    tx.getBillId(),
+                    title,
                     student == null ? null : student.getStudentCode(),
                     student == null ? null : student.getFullName(),
-                    registration == null ? null : registration.getRoom().getCode(),
-                    registration == null ? null : registration.getBuilding().getName(),
+                    placement == null ? null : placement.getRoom().getCode(),
+                    placement == null ? null : placement.getBuilding().getName(),
                     tx.getResolvedBy(),
                     tx.getResolvedAt(),
                     tx.getResolutionNote());

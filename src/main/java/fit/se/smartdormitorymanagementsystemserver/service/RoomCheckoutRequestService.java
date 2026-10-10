@@ -553,7 +553,13 @@ public class RoomCheckoutRequestService {
      * hoá đơn nợ thì chuyển sang INSPECTED (chờ BQL hoàn tiền và duyệt). */
     @Transactional
     public void syncSettlementAfterPayment(BillResponse paidBill) {
-        String studentId = currentUserService.getCurrentStudent().getId();
+        syncSettlementAfterPayment(paidBill, currentUserService.getCurrentStudent().getId(),
+                currentUserService.getCurrentUser());
+    }
+
+    /** Như trên nhưng không cần người đăng nhập (vd. webhook SePay xác nhận tiền); {@code actor} null là hệ thống. */
+    @Transactional
+    public void syncSettlementAfterPayment(BillResponse paidBill, String studentId, User actor) {
         for (RoomCheckoutRequest request :
                 requestRepository.findByStudentIdAndStatus(studentId, RoomCheckoutStatus.AWAITING_SETTLEMENT)) {
             if (paidBill != null
@@ -563,7 +569,7 @@ public class RoomCheckoutRequestService {
                 metadata.put("billId", paidBill.id());
                 metadata.put("amount", paidBill.amount());
                 metadata.put("stillOwing", hasOutstandingBills(request));
-                audit(currentUserService.getCurrentUser(), request, "THANH_TOAN_HOA_DON_TRA_PHONG",
+                audit(actor, request, "THANH_TOAN_HOA_DON_TRA_PHONG",
                         "Sinh viên thanh toán hoá đơn thuộc yêu cầu trả phòng", null, null, metadata);
             }
             syncSettlement(request);

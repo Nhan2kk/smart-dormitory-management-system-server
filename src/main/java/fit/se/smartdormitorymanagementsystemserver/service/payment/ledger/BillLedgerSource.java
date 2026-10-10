@@ -1,44 +1,65 @@
 package fit.se.smartdormitorymanagementsystemserver.service.payment.ledger;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentLedgerStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
+import fit.se.smartdormitorymanagementsystemserver.models.BillPaymentAttempt;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.repository.BillPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /** Hoá đơn phát sinh (sửa chữa, tất toán trả phòng, tất toán chuyển phòng); bỏ hoá đơn đã huỷ. */
 @Component
 public class BillLedgerSource implements PaymentLedgerSource {
     private final BillRepository bills;
+    private final BillPaymentAttemptRepository attempts;
     private final PaymentStudentDirectory directory;
 
-    public BillLedgerSource(BillRepository bills, PaymentStudentDirectory directory) {
+    public BillLedgerSource(BillRepository bills, BillPaymentAttemptRepository attempts,
+            PaymentStudentDirectory directory) {
         this.bills = bills;
+        this.attempts = attempts;
         this.directory = directory;
     }
 
     @Override
     public List<PaymentLedgerEntry> load() {
-        List<Bill> rows = bills.findAll().stream()
-                .filter(bill -> bill.getStatus() != BillStatus.CANCELLED)
-                .toList();
+        return toEntries(bills.findAll());
+    }
+
+    @Override
+    public List<PaymentLedgerEntry> loadForStudent(String studentId) {
+        return toEntries(bills.findByStudentId(studentId));
+    }
+
+    private List<PaymentLedgerEntry> toEntries(List<Bill> all) {
+        List<Bill> rows = all.stream().filter(bill -> bill.getStatus() != BillStatus.CANCELLED).toList();
+        if (rows.isEmpty()) return List.of();
+        Map<String, BillPaymentAttempt> paidAttempts = attempts.findByStatus(PaymentAttemptStatus.PAID).stream()
+                .collect(Collectors.toMap(attempt -> attempt.getBill().getId(), Function.identity(),
+                        (first, second) -> first));
         List<String> studentIds = rows.stream().map(Bill::getStudentId).distinct().toList();
         Map<String, Student> students = directory.students(studentIds);
         Map<String, Registration> placements = directory.placements(studentIds);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         return rows.stream()
-                .map(bill -> toEntry(bill, students.get(bill.getStudentId()), placements.get(bill.getStudentId()), now))
+                .map(bill -> toEntry(bill, students.get(bill.getStudentId()), placements.get(bill.getStudentId()),
+                        paidAttempts.get(bill.getId()), now))
                 .toList();
     }
 
-    private PaymentLedgerEntry toEntry(Bill bill, Student student, Registration placement, OffsetDateTime now) {
+    private PaymentLedgerEntry toEntry(Bill bill, Student student, Registration placement, BillPaymentAttempt attempt,
+            OffsetDateTime now) {
         boolean paid = bill.getStatus() == BillStatus.PAID;
         PaymentLedgerStatus status = paid ? PaymentLedgerStatus.PAID
                 : bill.getDueDate() != null && bill.getDueDate().isBefore(now)
@@ -50,6 +71,7 @@ public class BillLedgerSource implements PaymentLedgerSource {
                 bill.getId(),
                 "BILL",
                 bill.getId(),
+                bill.getTitle(),
                 bill.getStudentId(),
                 bill.getStudentCode() != null ? bill.getStudentCode()
                         : student == null ? null : student.getStudentCode(),
@@ -63,9 +85,10 @@ public class BillLedgerSource implements PaymentLedgerSource {
                 bill.getDueDate(),
                 status,
                 paid ? bill.getPaidAt() : null,
-                paid ? method(bill.getPaymentMethod()) : null,
-                bill.getId(),
-                bill.getPaymentMethod());
+                paid ? attempt != null ? "transfer" : method(bill.getPaymentMethod()) : null,
+                attempt != null && attempt.getSepayTransactionId() != null
+                        ? String.valueOf(attempt.getSepayTransactionId()) : bill.getId(),
+                attempt != null ? attempt.getPaymentCode() : bill.getPaymentMethod());
     }
 
     /** Phương thức trên hoá đơn là chuỗi tự do; gom về nhóm hiển thị. */

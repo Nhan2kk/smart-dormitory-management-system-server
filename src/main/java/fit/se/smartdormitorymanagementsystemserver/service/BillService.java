@@ -1,6 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillPayRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
@@ -156,45 +155,6 @@ public class BillService {
                 .min(Comparator.comparingInt(bill -> STATUS_ATTENTION_ORDER.indexOf(bill.getStatus())))
                 .map(BillResponse::from)
                 .orElse(null);
-    }
-
-    @Transactional
-    public BillResponse pay(String id, BillPayRequest payRequest) {
-        var student = currentUserService.getCurrentStudent();
-        Bill bill = findOrThrow(id);
-        if (!bill.getStudentId().equals(student.getId())) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hoá đơn");
-        }
-        if (bill.getStatus() != BillStatus.PENDING && bill.getStatus() != BillStatus.FAILED) {
-            throw new ApiException(HttpStatus.CONFLICT, "Hoá đơn không ở trạng thái chờ thanh toán");
-        }
-        BillStatus beforeStatus = bill.getStatus();
-        bill.setStatus(BillStatus.PAID);
-        bill.setPaymentMethod(payRequest != null ? payRequest.paymentMethod() : null);
-        bill.setPaidAt(OffsetDateTime.now(ZoneOffset.UTC));
-        Bill saved = billRepository.save(bill);
-        notifier.student("BILL", saved.getId(), "PAID", saved.getStudentId(),
-                "Thanh toán hóa đơn thành công", "Hóa đơn " + saved.getTitle() + " đã được thanh toán.",
-                NotifyKind.SUCCESS, NotificationPriority.NORMAL, "/student/debts");
-        auditLogService.recordSuccessAfterCommit(
-                AuditLogService.PAYMENT_CATEGORY,
-                "THANH_TOAN_HOA_DON",
-                "Thanh toán hóa đơn",
-                "BILL",
-                saved.getId(),
-                saved.getTitle(),
-                Map.of("status", beforeStatus.name()),
-                Map.of(
-                        "status", saved.getStatus().name(),
-                        "amount", saved.getAmount(),
-                        "paidAt", saved.getPaidAt()),
-                student,
-                Map.of(
-                        "paymentMethod", saved.getPaymentMethod() == null ? "UNSPECIFIED" : saved.getPaymentMethod(),
-                        "billType", saved.getBillType().name(),
-                        "sourceType", saved.getSourceType().name(),
-                        "sourceId", saved.getSourceId()));
-        return BillResponse.from(saved);
     }
 
     @Transactional(readOnly = true)

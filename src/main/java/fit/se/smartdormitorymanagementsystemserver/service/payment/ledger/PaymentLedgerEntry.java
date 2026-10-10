@@ -15,6 +15,7 @@ public record PaymentLedgerEntry(
         String id,
         String sourceType,
         String code,
+        String title,
         String studentId,
         String studentCode,
         String studentName,

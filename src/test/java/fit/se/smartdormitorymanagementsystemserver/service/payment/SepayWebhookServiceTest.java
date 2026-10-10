@@ -39,6 +39,7 @@ class SepayWebhookServiceTest {
     @Mock RegistrationPaymentPublisher publisher;
     @Mock BusinessNotifier notifier;
     @Mock EntityManager entityManager;
+    @Mock BillSepayPaymentHandler billPayments;
     SepayWebhookService service;
     Registration registration;
     RegistrationPaymentAttempt attempt;
@@ -48,7 +49,7 @@ class SepayWebhookServiceTest {
         properties.setBankAccountNumber("123456789");
         properties.setPaymentCodePrefix("KTX");
         service = new SepayWebhookService(properties, new ObjectMapper(), transactions, attempts,
-                registrations, registrationService, publisher, notifier, entityManager);
+                registrations, registrationService, publisher, notifier, entityManager, billPayments);
         lenient().when(transactions.insertIfAbsent(anyLong(), anyString(), any())).thenReturn(1);
         lenient().when(entityManager.find(eq(SepayTransaction.class), anyLong())).thenAnswer(call -> {
             SepayTransaction tx = new SepayTransaction();
@@ -136,6 +137,35 @@ class SepayWebhookServiceTest {
         service.handle(payload(6, "KTX7Q2M9KDA", 4800000, "in"));
         verify(entityManager, never()).find(eq(SepayTransaction.class), anyLong());
         verify(registrationService, never()).confirmPaidBySepay(any(), any(), anyLong());
+    }
+
+    @Test void billCodeIsSettledThroughBillHandler() {
+        var bill = new fit.se.smartdormitorymanagementsystemserver.models.Bill();
+        bill.setId("BILL-1");
+        var billAttempt = new fit.se.smartdormitorymanagementsystemserver.models.BillPaymentAttempt();
+        billAttempt.setId("bill-attempt-1"); billAttempt.setBill(bill); billAttempt.setPaymentCode("KTXBILL2345");
+        when(attempts.findByPaymentCode("KTXBILL2345")).thenReturn(Optional.empty());
+        when(billPayments.findAttempt("KTXBILL2345")).thenReturn(Optional.of(billAttempt));
+        when(billPayments.settle(billAttempt, 200000, 9L)).thenReturn(null);
+        service.handle(payload(9, "KTXBILL2345", 200000, "in"));
+        ArgumentCaptor<SepayTransaction> saved = ArgumentCaptor.forClass(SepayTransaction.class);
+        verify(transactions).saveAndFlush(saved.capture());
+        assertEquals(SepayTransactionStatus.MATCHED, saved.getValue().getProcessingStatus());
+        assertEquals("BILL-1", saved.getValue().getBillId());
+        verify(registrationService, never()).confirmPaidBySepay(any(), any(), anyLong());
+    }
+
+    @Test void billAmountMismatchGoesToReview() {
+        var bill = new fit.se.smartdormitorymanagementsystemserver.models.Bill();
+        bill.setId("BILL-1");
+        var billAttempt = new fit.se.smartdormitorymanagementsystemserver.models.BillPaymentAttempt();
+        billAttempt.setId("bill-attempt-1"); billAttempt.setBill(bill); billAttempt.setPaymentCode("KTXBILL2345");
+        when(billPayments.findAttempt("KTXBILL2345")).thenReturn(Optional.of(billAttempt));
+        when(billPayments.settle(billAttempt, 1000, 10L)).thenReturn(SepayReviewReason.AMOUNT_MISMATCH);
+        service.handle(payload(10, "KTXBILL2345", 1000, "in"));
+        ArgumentCaptor<SepayTransaction> saved = ArgumentCaptor.forClass(SepayTransaction.class);
+        verify(transactions).saveAndFlush(saved.capture());
+        assertEquals(SepayReviewReason.AMOUNT_MISMATCH, saved.getValue().getReviewReason());
     }
 
     private byte[] payload(long id, String code, long amount, String type) {

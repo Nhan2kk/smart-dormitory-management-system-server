@@ -6,7 +6,12 @@ import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface BillRepository extends JpaRepository<Bill, String>, JpaSpecificationExecutor<Bill> {
     Page<Bill> findByStudentId(String studentId, Pageable pageable);
@@ -14,4 +19,8 @@ public interface BillRepository extends JpaRepository<Bill, String>, JpaSpecific
     List<Bill> findByStudentId(String studentId);
 
     List<Bill> findBySourceTypeAndSourceId(BillSourceType sourceType, String sourceId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select bill from Bill bill where bill.id = :id")
+    Optional<Bill> findLockedById(@Param("id") String id);
 }

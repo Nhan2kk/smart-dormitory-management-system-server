@@ -35,7 +35,16 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
 
     @Override
     public List<PaymentLedgerEntry> load() {
-        List<Registration> rows = registrations.findByStatusIn(PAYABLE);
+        return toEntries(registrations.findByStatusIn(PAYABLE));
+    }
+
+    @Override
+    public List<PaymentLedgerEntry> loadForStudent(String studentId) {
+        return toEntries(registrations.findByStudentIdAndStatusIn(studentId, PAYABLE));
+    }
+
+    private List<PaymentLedgerEntry> toEntries(List<Registration> rows) {
+        if (rows.isEmpty()) return List.of();
         Map<String, RegistrationPaymentAttempt> paidAttempts = attempts.findByStatus(PaymentAttemptStatus.PAID)
                 .stream()
                 .collect(Collectors.toMap(attempt -> attempt.getRegistration().getId(), Function.identity(),
@@ -66,6 +75,7 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
                 row.getId(),
                 "REGISTRATION",
                 row.getId(),
+                "Phí đăng ký KTX phòng " + row.getRoom().getCode() + ", giường " + row.getBed().getCode(),
                 row.getStudentId(),
                 student == null ? null : student.getStudentCode(),
                 student == null ? null : student.getFullName(),

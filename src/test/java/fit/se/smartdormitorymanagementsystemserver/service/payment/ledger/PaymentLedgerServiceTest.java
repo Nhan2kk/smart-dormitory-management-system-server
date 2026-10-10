@@ -19,12 +19,12 @@ class PaymentLedgerServiceTest {
     PaymentLedgerService service;
 
     @BeforeEach void setup() {
-        PaymentLedgerSource registrations = () -> List.of(
+        PaymentLedgerSource registrations = new FixedSource(List.of(
                 entry("REG-1", "registration", "A", PaymentLedgerStatus.PAID, 4_800_000, OCT_10, "transfer"),
-                entry("REG-2", "registration", "B", PaymentLedgerStatus.UNPAID, 4_800_000, OCT_10.plusDays(1), null));
-        PaymentLedgerSource bills = () -> List.of(
+                entry("REG-2", "registration", "B", PaymentLedgerStatus.UNPAID, 4_800_000, OCT_10.plusDays(1), null)));
+        PaymentLedgerSource bills = new FixedSource(List.of(
                 entry("BILL-1", "maintenanceCost", "A", PaymentLedgerStatus.OVERDUE, 200_000, OCT_10.minusDays(5), null),
-                entry("BILL-2", "checkoutSettlement", "A", PaymentLedgerStatus.PAID, 350_000, OCT_10.minusDays(2), "cash"));
+                entry("BILL-2", "checkoutSettlement", "A", PaymentLedgerStatus.PAID, 350_000, OCT_10.minusDays(2), "cash")));
         service = new PaymentLedgerService(List.of(registrations, bills), mock(CurrentUserService.class));
     }
 
@@ -82,8 +82,16 @@ class PaymentLedgerServiceTest {
     private PaymentLedgerEntry entry(String id, String chargeType, String building, PaymentLedgerStatus status,
             long amount, OffsetDateTime createdAt, String method) {
         boolean paid = status == PaymentLedgerStatus.PAID;
-        return new PaymentLedgerEntry(id, id.startsWith("REG") ? "REGISTRATION" : "BILL", id, "student-" + id,
+        return new PaymentLedgerEntry(id, id.startsWith("REG") ? "REGISTRATION" : "BILL", id, "Khoản " + id, "student-" + id,
                 "SV" + id, "Sinh viên " + id, building + "101", building, chargeType, amount, createdAt,
                 createdAt.plusDays(1), status, paid ? createdAt : null, method, paid ? "TX-" + id : null, null);
+    }
+
+    /** Nguồn khoản thu cố định cho test; lọc theo sinh viên bằng studentId của bản ghi. */
+    record FixedSource(List<PaymentLedgerEntry> entries) implements PaymentLedgerSource {
+        @Override public List<PaymentLedgerEntry> load() { return entries; }
+        @Override public List<PaymentLedgerEntry> loadForStudent(String studentId) {
+            return entries.stream().filter(entry -> entry.studentId().equals(studentId)).toList();
+        }
     }
 }
