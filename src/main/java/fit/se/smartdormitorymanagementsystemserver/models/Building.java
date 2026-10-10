@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -32,6 +33,11 @@ public class Building {
 
     @Column(name = "base_room_price", nullable = false, precision = 14, scale = 2)
     private BigDecimal baseRoomPrice;
+
+    /** Tòa chỉ dành cho nam/nữ (áp cho mọi tầng và là mặc định của tầng tạo mới); null = phân khu theo từng tầng. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Gender gender;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

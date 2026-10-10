@@ -30,7 +30,7 @@ public class FloorController {
             @Valid @RequestBody FloorSearchRequest request) {
         return ResponseEntity.ok(floorService.getFloors(
                 request.page(), request.size(), request.buildingId(), request.status(),
-                request.keyword(), request.sortBy(), request.sortDirection()));
+                request.keyword(), request.gender(), request.sortBy(), request.sortDirection()));
     }
 
     @PostMapping("/detail")

@@ -9,5 +9,7 @@ public record FloorSearchRequest(
         String keyword,
         String buildingId,
         String status,
+        /** Lọc theo phân khu: "male" | "female" | "none" (chưa phân khu); null = tất cả. */
+        String gender,
         String sortBy,
         String sortDirection) {}

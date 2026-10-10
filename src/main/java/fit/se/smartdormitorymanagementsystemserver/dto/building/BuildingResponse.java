@@ -15,6 +15,8 @@ public record BuildingResponse(
         BigDecimal baseRoomPrice,
         /** Tổng hợp giới tính các tầng: "male" | "female" | "mixed" (tầng nam + tầng nữ) | null (chưa phân khu). */
         String genderSummary,
+        /** Giới tính cấu hình ở cấp tòa: "male" | "female" | null (phân khu theo từng tầng). */
+        String gender,
         /** Số giường còn trống (AVAILABLE, không tính phòng bảo trì) — gợi ý chỉ tiêu khi cấu hình đợt đăng ký. */
         long freeBeds) {
 
@@ -39,6 +41,7 @@ public record BuildingResponse(
                 building.getStatus().name().toLowerCase(),
                 building.getBaseRoomPrice(),
                 genderSummary,
+                building.getGender() != null ? building.getGender().toWireValue() : null,
                 freeBeds);
     }
 }

@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
@@ -29,16 +30,19 @@ public class BuildingService {
     private final FloorRepository floorRepository;
     private final RoomRepository roomRepository;
     private final BedRepository bedRepository;
+    private final FloorService floorService;
 
     public BuildingService(
             BuildingRepository buildingRepository,
             FloorRepository floorRepository,
             RoomRepository roomRepository,
-            BedRepository bedRepository) {
+            BedRepository bedRepository,
+            FloorService floorService) {
         this.buildingRepository = buildingRepository;
         this.floorRepository = floorRepository;
         this.roomRepository = roomRepository;
         this.bedRepository = bedRepository;
+        this.floorService = floorService;
     }
 
     @Transactional(readOnly = true)
@@ -68,14 +72,18 @@ public class BuildingService {
     public BuildingResponse createBuilding(BuildingRequest request) {
         Building building = new Building();
         applyRequest(building, request);
-        return toResponse(buildingRepository.save(building));
+        Building saved = buildingRepository.save(building);
+        applyGender(saved, request.gender());
+        return toResponse(saved);
     }
 
     @Transactional
     public BuildingResponse updateBuilding(String id, BuildingRequest request) {
         Building building = findOrThrow(id);
         applyRequest(building, request);
-        return toResponse(buildingRepository.save(building));
+        Building saved = buildingRepository.save(building);
+        applyGender(saved, request.gender());
+        return toResponse(saved);
     }
 
     @Transactional
@@ -98,6 +106,27 @@ public class BuildingService {
         } else if (building.getStatus() == null) {
             building.setStatus(BuildingStatus.ACTIVE);
         }
+    }
+
+    /** Nam/nữ: áp cho mọi tầng của tòa (chặn nếu tầng đang có người ở với phân khu khác) và làm mặc định cho
+     * tầng tạo mới. "by_floor": bỏ cấu hình cấp tòa, giữ nguyên phân khu từng tầng. null: không đổi. */
+    private void applyGender(Building building, String value) {
+        if (value == null) {
+            return;
+        }
+        String normalized = value.trim();
+        if (normalized.isEmpty() || "by_floor".equalsIgnoreCase(normalized) || "none".equalsIgnoreCase(normalized)) {
+            building.setGender(null);
+            buildingRepository.save(building);
+            return;
+        }
+        Gender gender = Gender.parse(normalized);
+        if (gender == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "gender phải là male, female hoặc by_floor");
+        }
+        floorService.applyGenderToBuilding(building, gender);
+        building.setGender(gender);
+        buildingRepository.save(building);
     }
 
     private BuildingResponse toResponse(Building building) {

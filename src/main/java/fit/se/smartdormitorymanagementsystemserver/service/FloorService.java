@@ -44,12 +44,19 @@ public class FloorService {
     @Transactional(readOnly = true)
     public PageResponse<FloorResponse> getFloors(
             int page, int size, String buildingId, String statusValue, String keyword) {
-        return getFloors(page, size, buildingId, statusValue, keyword, null, null);
+        return getFloors(page, size, buildingId, statusValue, keyword, null, null, null);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<FloorResponse> getFloors(
             int page, int size, String buildingId, String statusValue, String keyword,
+            String sortBy, String sortDirection) {
+        return getFloors(page, size, buildingId, statusValue, keyword, null, sortBy, sortDirection);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<FloorResponse> getFloors(
+            int page, int size, String buildingId, String statusValue, String keyword, String genderValue,
             String sortBy, String sortDirection) {
         validatePage(page, size);
         String normalizedKeyword = normalize(keyword);
@@ -61,6 +68,18 @@ public class FloorService {
                         "status", "status", "template", "template")));
         Specification<Floor> specification =
                 buildSpecification(normalizedBuildingId, status, normalizedKeyword);
+        String gender = normalize(genderValue);
+        if (gender != null && !"all".equalsIgnoreCase(gender)) {
+            if ("none".equalsIgnoreCase(gender)) {
+                specification = specification.and((root, query, cb) -> cb.isNull(root.get("gender")));
+            } else {
+                Gender parsed = Gender.parse(gender);
+                if (parsed == null) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "gender phải là male, female hoặc none");
+                }
+                specification = specification.and((root, query, cb) -> cb.equal(root.get("gender"), parsed));
+            }
+        }
         return PageResponse.from(floorRepository.findAll(specification, pageable).map(this::toResponse));
     }
 
@@ -103,7 +122,17 @@ public class FloorService {
         floor.setBuilding(building);
         floor.setTemplate(request.template());
         floor.setBaseRoomPrice(request.baseRoomPrice());
-        applyGender(floor, request.gender());
+        if (request.gender() == null && floor.getId() == null) {
+            // Tầng tạo mới không chọn phân khu → theo giới tính của tòa (nếu tòa chỉ dành cho nam/nữ).
+            floor.setGender(building.getGender());
+        } else {
+            applyGender(floor, request.gender());
+        }
+        if (building.getGender() != null && floor.getGender() != building.getGender()) {
+            // Tầng phân khu khác tòa → tòa chuyển sang "phân khu theo từng tầng".
+            building.setGender(null);
+            buildingRepository.save(building);
+        }
         FloorStatus status = parseStatus(request.status());
         if (status != null) {
             floor.setStatus(status);
@@ -125,17 +154,36 @@ public class FloorService {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "gender phải là male hoặc female");
             }
         }
-        if (floor.getId() != null && floor.getGender() != gender) {
-            List<String> roomIds = roomRepository.findByFloorId(floor.getId()).stream().map(Room::getId).toList();
-            boolean inUse = !roomIds.isEmpty()
-                    && (bedRepository.countByStatusAndRoomIdIn(BedStatus.OCCUPIED, roomIds) > 0
-                            || bedRepository.countByStatusAndRoomIdIn(BedStatus.RESERVED, roomIds) > 0);
-            if (inUse) {
-                throw new ApiException(
-                        HttpStatus.CONFLICT, "Tầng đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính");
-            }
+        if (floor.getId() != null && floor.getGender() != gender && inUse(floor)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "Tầng đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính");
         }
         floor.setGender(gender);
+    }
+
+    /** Áp 1 giới tính cho mọi tầng của tòa. Kiểm tra hết trước khi đổi để không đổi dở dang. */
+    @Transactional
+    public void applyGenderToBuilding(Building building, Gender gender) {
+        List<Floor> floors = floorRepository.findByBuildingId(building.getId());
+        List<String> blocked = floors.stream()
+                .filter(floor -> floor.getGender() != gender && inUse(floor))
+                .map(Floor::getName)
+                .toList();
+        if (!blocked.isEmpty()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Không thể áp giới tính cho cả tòa: " + String.join(", ", blocked)
+                            + " đang có sinh viên ở hoặc giữ chỗ với phân khu khác");
+        }
+        floors.forEach(floor -> floor.setGender(gender));
+        floorRepository.saveAll(floors);
+    }
+
+    private boolean inUse(Floor floor) {
+        List<String> roomIds = roomRepository.findByFloorId(floor.getId()).stream().map(Room::getId).toList();
+        return !roomIds.isEmpty()
+                && (bedRepository.countByStatusAndRoomIdIn(BedStatus.OCCUPIED, roomIds) > 0
+                        || bedRepository.countByStatusAndRoomIdIn(BedStatus.RESERVED, roomIds) > 0);
     }
 
     private FloorResponse toResponse(Floor floor) {
