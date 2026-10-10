@@ -69,6 +69,8 @@
 
 ## F. Tích hợp SePay cho tiền đăng ký KTX
 
+> **Đã chốt phương án B và thay thế bằng `KE_HOACH_THANH_TOAN_DANG_KY_KTX_SEPAY_QR.md`** (QR 15 phút, giữ chỗ 24 giờ, webhook HMAC, realtime). Nội dung dưới đây chỉ còn giá trị tham khảo.
+
 **Cần chọn một trong hai sản phẩm SePay trước khi code checkout:**
 
 | Phương án                      | Trải nghiệm                                                                                                             | Nguồn xác nhận tiền                                                                        | Phù hợp khi                                                                                     |

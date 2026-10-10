@@ -80,6 +80,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         String destination = accessor.getDestination();
         // Kênh riêng của từng người: mọi tài khoản đăng nhập (sinh viên chỉ nhận cảnh báo, số liệu phòng mình).
         if ("/user/queue/notifies".equals(destination)
+                || "/user/queue/registration-payments".equals(destination)
                 || "/user/queue/iot/incidents".equals(destination)
                 || "/user/queue/iot/telemetry".equals(destination)) {
             return;

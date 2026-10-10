@@ -28,6 +28,12 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampai
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignBuildingQuotaRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationPaymentAttemptRepository;
+import fit.se.smartdormitorymanagementsystemserver.models.RegistrationPaymentAttempt;
+import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.RegistrationPaymentEvent;
+import fit.se.smartdormitorymanagementsystemserver.service.payment.RegistrationPaymentPublisher;
+import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import java.math.BigDecimal;
@@ -67,6 +73,9 @@ public class RegistrationService {
     private final RegistrationCampaignBuildingQuotaRepository buildingQuotaRepository;
     private final StudentCohortResolver cohortResolver;
     private final long paymentDeadlineHours;
+    private final RegistrationPaymentAttemptRepository paymentAttempts;
+    private final RegistrationPaymentPublisher paymentPublisher;
+    private final SepayProperties sepayProperties;
 
     public RegistrationService(
             RegistrationRepository registrationRepository,
@@ -85,6 +94,9 @@ public class RegistrationService {
             DormSettlementService dormSettlementService,
             RegistrationCampaignBuildingQuotaRepository buildingQuotaRepository,
             StudentCohortResolver cohortResolver,
+            RegistrationPaymentAttemptRepository paymentAttempts,
+            RegistrationPaymentPublisher paymentPublisher,
+            SepayProperties sepayProperties,
             @Value("${app.registration.payment-deadline-hours:24}") long paymentDeadlineHours) {
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
@@ -103,6 +115,9 @@ public class RegistrationService {
         this.buildingQuotaRepository = buildingQuotaRepository;
         this.cohortResolver = cohortResolver;
         this.paymentDeadlineHours = paymentDeadlineHours;
+        this.paymentAttempts = paymentAttempts;
+        this.paymentPublisher = paymentPublisher;
+        this.sepayProperties = sepayProperties;
     }
 
     @Transactional
@@ -212,29 +227,24 @@ public class RegistrationService {
         return RegistrationResponse.from(registration);
     }
 
-    @Transactional
-    public RegistrationResponse pay(String id) {
-        Student student = currentUserService.getCurrentStudent();
-        Registration registration = findLockedOrThrow(id);
-        if (!registration.getStudentId().equals(student.getId())) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký");
-        }
-        expireIfNeeded(registration);
+    /** Only a verified SePay transaction may reach this path. Caller holds the registration row lock. */
+    public void confirmPaidBySepay(Registration registration, RegistrationPaymentAttempt attempt, long transactionId) {
         if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT) {
             throw new ApiException(HttpStatus.CONFLICT, "Đăng ký không ở trạng thái chờ thanh toán");
         }
         RegistrationStatus beforeStatus = registration.getStatus();
         registration.setStatus(RegistrationStatus.PAID);
-        Registration saved = finalizeApproval(registration, null, "system");
+        registration.setPaidAt(attempt.getPaidAt());
+        Registration saved = finalizeApproval(registration, "SePay " + attempt.getPaymentCode(), "sepay");
         auditRegistration(
                 "THANH_TOAN_DANG_KY_KTX",
                 "Thanh toán đăng ký ký túc xá",
                 saved,
                 Map.of("status", beforeStatus.name()),
                 registrationState(saved),
-                student,
-                Map.of("amount", saved.getTotalAmount()));
-        return RegistrationResponse.from(saved);
+                null,
+                Map.of("amount", saved.getTotalAmount(), "sepayTransactionId", transactionId,
+                        "paymentCode", attempt.getPaymentCode()));
     }
 
     @Transactional
@@ -251,7 +261,9 @@ public class RegistrationService {
         RegistrationStatus beforeStatus = registration.getStatus();
         releaseBed(registration);
         registration.setStatus(RegistrationStatus.CANCELLED);
+        expirePaymentAttempts(registration);
         Registration saved = registrationRepository.save(registration);
+        publishPaymentState(saved, "CANCELLED");
         notifyStudent(saved, "CANCELLED", "Đăng ký KTX đã được hủy", "Bạn đã hủy đăng ký KTX.", NotifyKind.INFO);
         auditRegistration(
                 "HUY_DANG_KY_KTX",
@@ -361,6 +373,7 @@ public class RegistrationService {
         RegistrationStatus beforeStatus = registration.getStatus();
         releaseBed(registration);
         registration.setStatus(RegistrationStatus.REJECTED);
+        expirePaymentAttempts(registration);
         registration.setProcessedNote(note);
         registration.setProcessedBy(actor.getUsername());
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
@@ -434,23 +447,12 @@ public class RegistrationService {
         }
     }
 
-    private void expireIfNeeded(Registration registration) {
+    public void expireIfNeeded(Registration registration) {
         if (registration.getStatus() == RegistrationStatus.PENDING_PAYMENT
                 && registration.getPaymentDeadline() != null
-                && registration.getPaymentDeadline().isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
-            releaseBed(registration);
-            registration.setStatus(RegistrationStatus.EXPIRED);
-            Registration saved = registrationRepository.save(registration);
-            notifyStudent(saved, "EXPIRED", "Đăng ký KTX đã hết hạn",
-                    "Đăng ký hết hạn thanh toán và giường đã được trả lại.", NotifyKind.WARNING);
-            auditRegistration(
-                    "HET_HAN_DANG_KY_KTX",
-                    "Đăng ký ký túc xá hết hạn thanh toán",
-                    saved,
-                    Map.of("status", RegistrationStatus.PENDING_PAYMENT.name()),
-                    registrationState(saved),
-                    currentUserService.getCurrentUser(),
-                    Map.of("paymentDeadline", saved.getPaymentDeadline().toString()));
+                && registration.getPaymentDeadline().plusMinutes(sepayProperties.getExpiryGraceMinutes())
+                        .isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
+            expireRegistration(registration);
         }
     }
 
@@ -458,18 +460,39 @@ public class RegistrationService {
     @Transactional
     public void expireDueRegistrations() {
         var due = registrationRepository.findByStatusAndPaymentDeadlineBefore(
-                RegistrationStatus.PENDING_PAYMENT, OffsetDateTime.now(ZoneOffset.UTC), PageRequest.of(0, 100));
+                RegistrationStatus.PENDING_PAYMENT,
+                OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(sepayProperties.getExpiryGraceMinutes()),
+                PageRequest.of(0, 100));
         for (Registration registration : due) {
             registration = registrationRepository.findLockedById(registration.getId()).orElseThrow();
-            if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
-                    || registration.getPaymentDeadline() == null
-                    || !registration.getPaymentDeadline().isBefore(OffsetDateTime.now(ZoneOffset.UTC))) continue;
-            releaseBed(registration);
-            registration.setStatus(RegistrationStatus.EXPIRED);
-            registrationRepository.save(registration);
-            notifyStudent(registration, "EXPIRED", "Đăng ký KTX đã hết hạn",
-                    "Đăng ký hết hạn thanh toán và giường đã được trả lại.", NotifyKind.WARNING);
+            expireIfNeeded(registration);
         }
+    }
+
+    private void expireRegistration(Registration registration) {
+        releaseBed(registration);
+        registration.setStatus(RegistrationStatus.EXPIRED);
+        expirePaymentAttempts(registration);
+        Registration saved = registrationRepository.save(registration);
+        notifyStudent(saved, "EXPIRED", "Đăng ký KTX đã hết hạn",
+                "Đăng ký hết hạn thanh toán và giường đã được trả lại.", NotifyKind.WARNING);
+        publishPaymentState(saved, "EXPIRED");
+        auditRegistration("HET_HAN_DANG_KY_KTX", "Đăng ký ký túc xá hết hạn thanh toán", saved,
+                Map.of("status", RegistrationStatus.PENDING_PAYMENT.name()), registrationState(saved), null,
+                Map.of("paymentDeadline", saved.getPaymentDeadline().toString()));
+    }
+
+    private void expirePaymentAttempts(Registration registration) {
+        for (var attempt : paymentAttempts.findByRegistrationIdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
+            attempt.setStatus(PaymentAttemptStatus.EXPIRED);
+            paymentAttempts.save(attempt);
+        }
+    }
+
+    private void publishPaymentState(Registration registration, String state) {
+        paymentPublisher.publish(registration.getStudentId(), new RegistrationPaymentEvent(
+                registration.getId(), null, state, registration.getStatus().name(), null,
+                registration.getTotalAmount().longValue()));
     }
 
     private void notifyStudent(Registration registration, String transition, String title, String content,

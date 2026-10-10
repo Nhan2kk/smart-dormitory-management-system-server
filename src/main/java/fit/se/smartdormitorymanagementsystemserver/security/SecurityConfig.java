@@ -44,6 +44,7 @@ public class SecurityConfig {
                                         "/auth/refresh",
                                         "/auth/password-reset/request",
                                         "/auth/password-reset/confirm",
+                                        "/integrations/sepay/bank-webhook",
                                         "/iot/**",
                                         "/internal/iot/**")
                                 .permitAll()

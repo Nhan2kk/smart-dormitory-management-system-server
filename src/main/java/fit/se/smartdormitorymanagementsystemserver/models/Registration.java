@@ -74,6 +74,9 @@ public class Registration {
     @Column(name = "payment_deadline")
     private OffsetDateTime paymentDeadline;
 
+    @Column(name = "paid_at")
+    private OffsetDateTime paidAt;
+
     @Column(name = "processed_note", columnDefinition = "TEXT")
     private String processedNote;
 
