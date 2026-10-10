@@ -28,7 +28,6 @@ import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
-import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
@@ -785,8 +784,12 @@ public class RoomTransferRequestService {
         bedRepository.save(desiredBed);
 
         studentRepository.findById(request.getStudentId()).ifPresent(student -> {
-            student.setRoomNumber(request.getDesiredRoom().getCode());
-            student.setStatus(StudentStatus.ACTIVE);
+            StudentPlacement.moveTo(
+                    student,
+                    request.getDesiredBuilding(),
+                    request.getDesiredFloor(),
+                    request.getDesiredRoom(),
+                    request.getDesiredBed());
             studentRepository.save(student);
         });
 

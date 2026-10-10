@@ -129,7 +129,11 @@ public class StudentService {
         long femaleCount = students.stream()
                 .filter(student -> "female".equals(StudentResponse.from(student).gender()))
                 .count();
-        return new StudentStatisticsResponse(totalStudents, maleCount, femaleCount);
+        Map<String, Long> residencyCounts = new java.util.LinkedHashMap<>();
+        for (String residencyStatus : StudentResidencyResolver.ALL) {
+            residencyCounts.put(residencyStatus, studentRepository.count(residencyResolver.filter(residencyStatus)));
+        }
+        return new StudentStatisticsResponse(totalStudents, maleCount, femaleCount, residencyCounts);
     }
 
     @Transactional(readOnly = true)

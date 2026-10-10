@@ -28,7 +28,6 @@ import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
-import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
@@ -673,9 +672,7 @@ public class RoomCheckoutRequestService {
 
         boolean[] unsettled = {false};
         studentRepository.findById(request.getStudentId()).ifPresent(student -> {
-            student.setRoomNumber(null);
-            student.setStatus(StudentStatus.INACTIVE);
-            student.setEndDate(request.getExpectedCheckoutDate());
+            StudentPlacement.endStay(student, request.getExpectedCheckoutDate());
             studentRepository.save(student);
             // Còn công nợ khi rời KTX → ghi "chưa hoàn tất thủ tục tiền" vào hồ sơ; hết nợ thì được đăng ký lại.
             unsettled[0] = dormSettlementService.markUnsettledIfIndebted(student);

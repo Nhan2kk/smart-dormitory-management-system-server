@@ -10,9 +10,9 @@ import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
-import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
+import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
@@ -317,12 +317,6 @@ public class RegistrationService {
         bed.setStatus(BedStatus.OCCUPIED);
         bedRepository.save(bed);
 
-        studentRepository.findById(registration.getStudentId()).ifPresent(student -> {
-            student.setRoomNumber(registration.getRoom().getCode());
-            student.setStatus(StudentStatus.ACTIVE);
-            studentRepository.save(student);
-        });
-
         residencyRecordService.recordNewStay(
                 registration.getStudentId(),
                 registration.getId(),
@@ -339,7 +333,19 @@ public class RegistrationService {
         notifyStudent(saved, "APPROVED", "Đăng ký KTX đã được duyệt",
                 "Bạn có thể tiếp tục thủ tục nhận phòng.", NotifyKind.SUCCESS);
 
-        checkInRecordFactory.createForApprovedRegistration(saved);
+        CheckInRecord checkIn = checkInRecordFactory.createForApprovedRegistration(saved);
+        // Hồ sơ sinh viên: vị trí mới + bắt đầu lưu trú từ ngày bắt đầu tính tiền phòng; xoá ngày kết thúc của
+        // lần ở trước (nếu không, sinh viên ở lại KTX lần 2 vẫn bị tính là "Đã trả phòng").
+        studentRepository.findById(registration.getStudentId()).ifPresent(student -> {
+            StudentPlacement.startStay(
+                    student,
+                    registration.getBuilding(),
+                    registration.getFloor(),
+                    registration.getRoom(),
+                    registration.getBed(),
+                    checkIn.getStayStartDate());
+            studentRepository.save(student);
+        });
         return saved;
     }
 
