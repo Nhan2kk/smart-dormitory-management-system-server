@@ -117,21 +117,17 @@ public class FloorService {
         Building building = buildingRepository
                 .findById(request.buildingId())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tòa"));
+        boolean buildingChanged = floor.getBuilding() == null
+                || !floor.getBuilding().getId().equals(building.getId());
         floor.setName(request.name().trim());
         floor.setSymbol(request.symbol());
         floor.setBuilding(building);
         floor.setTemplate(request.template());
         floor.setBaseRoomPrice(request.baseRoomPrice());
-        if (request.gender() == null && floor.getId() == null) {
-            // Tầng tạo mới không chọn phân khu → theo giới tính của tòa (nếu tòa chỉ dành cho nam/nữ).
-            floor.setGender(building.getGender());
-        } else {
-            applyGender(floor, request.gender());
-        }
-        if (building.getGender() != null && floor.getGender() != building.getGender()) {
-            // Tầng phân khu khác tòa → tòa chuyển sang "phân khu theo từng tầng".
-            building.setGender(null);
-            buildingRepository.save(building);
+        // Phân khu giới tính chỉ chỉnh ở quản lý tòa (updateFloorGenders); màn quản lý tầng chỉ thừa kế:
+        // tầng mới / tầng chuyển sang tòa khác nhận giới tính của tòa, còn lại giữ nguyên (bỏ qua request.gender).
+        if (buildingChanged) {
+            assignGender(floor, building.getGender());
         }
         FloorStatus status = parseStatus(request.status());
         if (status != null) {
@@ -141,24 +137,61 @@ public class FloorService {
         }
     }
 
-    /** Gán tầng cho nam/nữ. `null` = giữ nguyên, "" hoặc "none" = bỏ phân khu. Không cho đổi khi tầng đang có
-     * sinh viên ở hoặc giữ chỗ (tránh ở lẫn giới tính). */
-    private void applyGender(Floor floor, String value) {
-        if (value == null) {
-            return;
-        }
-        Gender gender = null;
-        if (!value.isBlank() && !"none".equalsIgnoreCase(value.trim())) {
-            gender = Gender.parse(value);
-            if (gender == null) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "gender phải là male hoặc female");
-            }
-        }
+    /** Gán tầng cho nam/nữ (null = bỏ phân khu). Không cho đổi khi tầng đang có sinh viên ở hoặc giữ chỗ
+     * (tránh ở lẫn giới tính). */
+    private void assignGender(Floor floor, Gender gender) {
         if (floor.getId() != null && floor.getGender() != gender && inUse(floor)) {
             throw new ApiException(
-                    HttpStatus.CONFLICT, "Tầng đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính");
+                    HttpStatus.CONFLICT,
+                    floor.getName() + " đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính");
         }
         floor.setGender(gender);
+    }
+
+    /** "male" | "female" | "none"/"" (bỏ phân khu). */
+    private static Gender parseFloorGender(String value) {
+        if (value == null || value.isBlank() || "none".equalsIgnoreCase(value.trim())) {
+            return null;
+        }
+        Gender gender = Gender.parse(value);
+        if (gender == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "gender phải là male, female hoặc none");
+        }
+        return gender;
+    }
+
+    /**
+     * Chỉnh phân khu từng tầng của 1 tòa (từ màn quản lý tòa). Kiểm tra hết trước khi lưu để không đổi dở dang;
+     * sau đó đồng bộ giới tính cấp tòa: mọi tầng cùng nam/nữ → tòa nam/nữ, ngược lại → phân khu theo từng tầng.
+     */
+    @Transactional
+    public void updateFloorGenders(Building building, Map<String, String> genderByFloorId) {
+        List<Floor> floors = floorRepository.findByBuildingId(building.getId());
+        Map<String, Floor> byId = new java.util.HashMap<>();
+        floors.forEach(floor -> byId.put(floor.getId(), floor));
+        Map<Floor, Gender> changes = new java.util.LinkedHashMap<>();
+        genderByFloorId.forEach((floorId, value) -> {
+            Floor floor = byId.get(floorId);
+            if (floor == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Tầng không thuộc tòa " + building.getName());
+            }
+            Gender gender = parseFloorGender(value);
+            if (floor.getGender() != gender) {
+                changes.put(floor, gender);
+            }
+        });
+        List<String> blocked = changes.keySet().stream().filter(this::inUse).map(Floor::getName).toList();
+        if (!blocked.isEmpty()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    String.join(", ", blocked) + " đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính");
+        }
+        changes.forEach(Floor::setGender);
+        floorRepository.saveAll(changes.keySet());
+
+        List<Gender> genders = floors.stream().map(Floor::getGender).distinct().toList();
+        building.setGender(genders.size() == 1 ? genders.get(0) : null);
+        buildingRepository.save(building);
     }
 
     /** Áp 1 giới tính cho mọi tầng của tòa. Kiểm tra hết trước khi đổi để không đổi dở dang. */

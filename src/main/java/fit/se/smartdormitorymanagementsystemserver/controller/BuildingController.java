@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingFloorGenderRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingSearchRequest;
@@ -49,6 +50,16 @@ public class BuildingController {
     public ResponseEntity<BuildingResponse> updateBuilding(
             @Valid @RequestBody UpdateRequest<BuildingRequest> request) {
         return ResponseEntity.ok(buildingService.updateBuilding(request.id(), request.data()));
+    }
+
+    /** Phân khu giới tính từng tầng của tòa — chỉ chỉnh ở đây, màn quản lý tầng chỉ thừa kế. */
+    @PostMapping("/floor-genders")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    public ResponseEntity<BuildingResponse> updateFloorGenders(
+            @Valid @RequestBody BuildingFloorGenderRequest request) {
+        java.util.Map<String, String> genders = new java.util.LinkedHashMap<>();
+        request.floors().forEach(item -> genders.put(item.floorId(), item.gender()));
+        return ResponseEntity.ok(buildingService.updateFloorGenders(request.buildingId(), genders));
     }
 
     @PostMapping("/delete")

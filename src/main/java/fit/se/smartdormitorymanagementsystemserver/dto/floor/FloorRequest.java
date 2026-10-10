@@ -11,5 +11,5 @@ public record FloorRequest(
         String status,
         String template,
         @DecimalMin(value = "0", message = "baseRoomPrice phải >= 0") BigDecimal baseRoomPrice,
-        /** "male" | "female" | "none" (bỏ phân khu) | null (giữ nguyên khi cập nhật). */
+        /** Không còn dùng: phân khu chỉ chỉnh qua POST /management/buildings/floor-genders; tầng thừa kế giới tính của tòa. */
         String gender) {}

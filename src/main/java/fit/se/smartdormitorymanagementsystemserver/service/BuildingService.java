@@ -86,6 +86,14 @@ public class BuildingService {
         return toResponse(saved);
     }
 
+    /** Chỉnh phân khu từng tầng của tòa; trả về tòa sau khi đồng bộ giới tính cấp tòa. */
+    @Transactional
+    public BuildingResponse updateFloorGenders(String buildingId, java.util.Map<String, String> genderByFloorId) {
+        Building building = findOrThrow(buildingId);
+        floorService.updateFloorGenders(building, genderByFloorId);
+        return toResponse(building);
+    }
+
     @Transactional
     public void deleteBuilding(String id) {
         Building building = findOrThrow(id);
