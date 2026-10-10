@@ -22,12 +22,15 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SepayWebhookService {
+    private static final Logger log = LoggerFactory.getLogger(SepayWebhookService.class);
     private final SepayProperties properties;
     private final ObjectMapper mapper;
     private final SepayTransactionRepository transactions;
@@ -56,11 +59,18 @@ public class SepayWebhookService {
         if (payload.id() == null || payload.id() < 1 || payload.transferAmount() == null)
             throw new ApiException(HttpStatus.BAD_REQUEST, "Missing SePay transaction fields");
         if (transactions.existsById(payload.id())) return;
+        // Chỉ lưu giao dịch thuộc hệ thống: tiền vào đúng tài khoản KTX và nội dung chứa mã thanh toán
+        // do hệ thống sinh. Giao dịch khác (tiền ra, tài khoản khác, không mã, mã lạ) bỏ qua, không lưu.
+        RegistrationPaymentAttempt attempt = findSystemAttempt(payload);
+        if (attempt == null) {
+            log.info("Skipped SePay transaction {} outside system scope", payload.id());
+            return;
+        }
         String raw = new String(rawBody, StandardCharsets.UTF_8);
         if (transactions.insertIfAbsent(payload.id(), raw, OffsetDateTime.now(ZoneOffset.UTC)) == 0) return;
         SepayTransaction tx = entityManager.find(SepayTransaction.class, payload.id());
         tx.setId(payload.id()); tx.setGateway(payload.gateway()); tx.setAccountNumber(payload.accountNumber());
-        tx.setSubAccount(payload.subAccount()); tx.setCode(payload.code()); tx.setContent(payload.content());
+        tx.setSubAccount(payload.subAccount()); tx.setCode(attempt.getPaymentCode()); tx.setContent(payload.content());
         tx.setReferenceCode(payload.referenceCode()); tx.setDescription(payload.description());
         tx.setTransferType(payload.transferType()); tx.setTransferAmount(payload.transferAmount());
         tx.setRawPayload(raw);
@@ -70,15 +80,6 @@ public class SepayWebhookService {
                     .atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toOffsetDateTime()); }
             catch (Exception ignored) { /* Preserve raw payload for reconciliation. */ }
         }
-        if (!"in".equalsIgnoreCase(payload.transferType())
-                || !properties.getBankAccountNumber().equals(payload.accountNumber())) {
-            tx.setProcessingStatus(SepayTransactionStatus.IGNORED);
-            transactions.saveAndFlush(tx); return;
-        }
-        String code = extractCode(payload);
-        if (code == null) { review(tx, SepayReviewReason.NO_CODE); return; }
-        RegistrationPaymentAttempt attempt = attempts.findByPaymentCode(code).orElse(null);
-        if (attempt == null) { review(tx, SepayReviewReason.CODE_NOT_FOUND); return; }
         tx.setAttemptId(attempt.getId()); tx.setRegistrationId(attempt.getRegistration().getId());
         var registration = registrations.findLockedById(attempt.getRegistration().getId()).orElse(null);
         if (registration != null) registrationService.expireIfNeeded(registration);
@@ -102,6 +103,13 @@ public class SepayWebhookService {
         transactions.saveAndFlush(tx);
         publisher.publish(registration.getStudentId(), new RegistrationPaymentEvent(registration.getId(),
                 attempt.getId(), "PAID", RegistrationStatus.APPROVED.name(), now, attempt.getAmountVnd()));
+    }
+
+    private RegistrationPaymentAttempt findSystemAttempt(SepayWebhookPayload payload) {
+        if (!"in".equalsIgnoreCase(payload.transferType())
+                || !properties.getBankAccountNumber().equals(payload.accountNumber())) return null;
+        String code = extractCode(payload);
+        return code == null ? null : attempts.findByPaymentCode(code).orElse(null);
     }
 
     private String extractCode(SepayWebhookPayload payload) {

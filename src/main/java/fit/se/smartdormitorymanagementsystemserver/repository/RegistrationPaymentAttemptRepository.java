@@ -13,4 +13,5 @@ public interface RegistrationPaymentAttemptRepository extends JpaRepository<Regi
             String id, PaymentAttemptStatus status);
     List<RegistrationPaymentAttempt> findByRegistrationIdAndStatus(String id, PaymentAttemptStatus status);
     boolean existsByPaymentCode(String code);
+    List<RegistrationPaymentAttempt> findByStatus(PaymentAttemptStatus status);
 }

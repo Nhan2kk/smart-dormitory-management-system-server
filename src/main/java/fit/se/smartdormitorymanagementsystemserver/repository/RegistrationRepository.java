@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.time.OffsetDateTime;
@@ -16,6 +17,10 @@ import jakarta.persistence.LockModeType;
 public interface RegistrationRepository
         extends JpaRepository<Registration, String>, JpaSpecificationExecutor<Registration> {
     Optional<Registration> findFirstByStudentIdOrderByCreatedAtDesc(String studentId);
+
+    List<Registration> findByStatusIn(List<RegistrationStatus> statuses);
+
+    List<Registration> findByStudentIdIn(Collection<String> studentIds);
 
     List<Registration> findByStudentIdAndStatusIn(String studentId, List<RegistrationStatus> statuses);
 

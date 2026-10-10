@@ -90,22 +90,33 @@ class SepayWebhookServiceTest {
         verify(registrationService, never()).confirmPaidBySepay(any(), any(), anyLong());
     }
 
-    @Test void unknownCodeAndOutgoingTransferNeverApprove() {
+    @Test void outgoingTransferIsNotStored() {
         service.handle(payload(3, "KTX7Q2M9KDA", 4800000, "out"));
-        ArgumentCaptor<SepayTransaction> saved = ArgumentCaptor.forClass(SepayTransaction.class);
-        verify(transactions).saveAndFlush(saved.capture());
-        assertEquals(SepayTransactionStatus.IGNORED, saved.getValue().getProcessingStatus());
+        verify(transactions, never()).insertIfAbsent(anyLong(), anyString(), any());
+        verify(transactions, never()).saveAndFlush(any());
         verify(registrationService, never()).confirmPaidBySepay(any(), any(), anyLong());
     }
 
-    @Test void missingCodeRequiresManualReview() {
+    @Test void transferWithoutSystemCodeIsNotStored() {
         byte[] body = "{\"id\":4,\"content\":\"khong co ma\",\"accountNumber\":\"123456789\",\"transferAmount\":4800000,\"transferType\":\"in\"}"
                 .getBytes(StandardCharsets.UTF_8);
         service.handle(body);
-        ArgumentCaptor<SepayTransaction> saved = ArgumentCaptor.forClass(SepayTransaction.class);
-        verify(transactions).saveAndFlush(saved.capture());
-        assertEquals(SepayReviewReason.NO_CODE, saved.getValue().getReviewReason());
+        verify(transactions, never()).insertIfAbsent(anyLong(), anyString(), any());
         verify(registrationService, never()).confirmPaidBySepay(any(), any(), anyLong());
+    }
+
+    @Test void unknownCodeIsNotStored() {
+        when(attempts.findByPaymentCode("KTXZZZZZZZZ")).thenReturn(Optional.empty());
+        service.handle(payload(7, "KTXZZZZZZZZ", 4800000, "in"));
+        verify(transactions, never()).insertIfAbsent(anyLong(), anyString(), any());
+        verify(notifier, never()).staff(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void otherBankAccountIsNotStored() {
+        byte[] body = ("{\"id\":8,\"code\":\"KTX7Q2M9KDA\",\"content\":\"KTX7Q2M9KDA\",\"accountNumber\":\"999\","
+                + "\"transferAmount\":4800000,\"transferType\":\"in\"}").getBytes(StandardCharsets.UTF_8);
+        service.handle(body);
+        verify(transactions, never()).insertIfAbsent(anyLong(), anyString(), any());
     }
 
     @Test void expiredRegistrationRequiresManualReview() {
@@ -120,6 +131,7 @@ class SepayWebhookServiceTest {
     }
 
     @Test void concurrentDuplicateInsertIsAcknowledgedWithoutProcessing() {
+        when(attempts.findByPaymentCode("KTX7Q2M9KDA")).thenReturn(Optional.of(attempt));
         when(transactions.insertIfAbsent(anyLong(), anyString(), any())).thenReturn(0);
         service.handle(payload(6, "KTX7Q2M9KDA", 4800000, "in"));
         verify(entityManager, never()).find(eq(SepayTransaction.class), anyLong());

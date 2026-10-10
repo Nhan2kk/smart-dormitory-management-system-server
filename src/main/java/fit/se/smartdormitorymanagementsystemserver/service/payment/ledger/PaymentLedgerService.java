@@ -1,0 +1,107 @@
+package fit.se.smartdormitorymanagementsystemserver.service.payment.ledger;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.PaymentFilterOptionsResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.PaymentLedgerSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.PaymentTransactionResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.ReceivableResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.ReceivableSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.PaymentLedgerStatus;
+import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
+import java.time.OffsetDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Dữ liệu cho màn quản lý thanh toán: gộp mọi nguồn khoản thu của hệ thống (phí đăng ký KTX,
+ * hoá đơn phát sinh) rồi lọc và phân trang. Quy mô dữ liệu KTX nhỏ nên gộp trong bộ nhớ.
+ */
+@Service
+public class PaymentLedgerService {
+    private static final Comparator<OffsetDateTime> NEWEST_FIRST =
+            Comparator.nullsLast(Comparator.<OffsetDateTime>reverseOrder());
+
+    private final List<PaymentLedgerSource> sources;
+    private final CurrentUserService currentUser;
+
+    public PaymentLedgerService(List<PaymentLedgerSource> sources, CurrentUserService currentUser) {
+        this.sources = sources;
+        this.currentUser = currentUser;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ReceivableResponse> searchReceivables(PaymentLedgerSearchRequest request) {
+        PaymentLedgerQuery query = start(request);
+        List<PaymentLedgerEntry> rows = query.filter(loadAll(), PaymentLedgerEntry::createdAt, true)
+                .sorted(Comparator.comparing(PaymentLedgerEntry::createdAt, NEWEST_FIRST))
+                .toList();
+        return page(rows, query, ReceivableResponse::from);
+    }
+
+    /** Đếm theo trạng thái với cùng bộ lọc (trừ trạng thái) để thẻ thống kê khớp danh sách. */
+    @Transactional(readOnly = true)
+    public ReceivableSummaryResponse summarizeReceivables(PaymentLedgerSearchRequest request) {
+        PaymentLedgerQuery query = start(request);
+        List<PaymentLedgerEntry> rows = query.filter(loadAll(), PaymentLedgerEntry::createdAt, false).toList();
+        return new ReceivableSummaryResponse(
+                rows.size(),
+                count(rows, PaymentLedgerStatus.PAID),
+                count(rows, PaymentLedgerStatus.UNPAID),
+                count(rows, PaymentLedgerStatus.OVERDUE),
+                rows.stream().filter(PaymentLedgerEntry::paid).mapToLong(PaymentLedgerEntry::amount).sum(),
+                rows.stream().filter(entry -> !entry.paid()).mapToLong(PaymentLedgerEntry::amount).sum());
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PaymentTransactionResponse> searchTransactions(PaymentLedgerSearchRequest request) {
+        PaymentLedgerQuery query = start(request);
+        List<PaymentLedgerEntry> rows = query.filter(
+                        loadAll().stream().filter(PaymentLedgerEntry::paid).toList(), PaymentLedgerEntry::paidAt, false)
+                .sorted(Comparator.comparing(PaymentLedgerEntry::paidAt, NEWEST_FIRST))
+                .toList();
+        return page(rows, query, PaymentTransactionResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentFilterOptionsResponse filterOptions() {
+        currentUser.requireStaff();
+        return new PaymentFilterOptionsResponse(loadAll().stream()
+                .map(PaymentLedgerEntry::building)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .toList());
+    }
+
+    private PaymentLedgerQuery start(PaymentLedgerSearchRequest request) {
+        currentUser.requireStaff();
+        return new PaymentLedgerQuery(request);
+    }
+
+    private List<PaymentLedgerEntry> loadAll() {
+        return sources.stream().flatMap(source -> source.load().stream()).toList();
+    }
+
+    private long count(List<PaymentLedgerEntry> rows, PaymentLedgerStatus status) {
+        return rows.stream().filter(entry -> entry.status() == status).count();
+    }
+
+    private <T> PageResponse<T> page(List<PaymentLedgerEntry> rows, PaymentLedgerQuery query,
+            Function<PaymentLedgerEntry, T> mapper) {
+        int fromIndex = Math.min(query.page() * query.size(), rows.size());
+        int toIndex = Math.min(fromIndex + query.size(), rows.size());
+        int totalPages = (int) Math.ceil(rows.size() / (double) query.size());
+        return new PageResponse<>(
+                rows.subList(fromIndex, toIndex).stream().map(mapper).toList(),
+                query.page(),
+                query.size(),
+                rows.size(),
+                totalPages,
+                query.page() == 0,
+                query.page() + 1 >= totalPages);
+    }
+}
