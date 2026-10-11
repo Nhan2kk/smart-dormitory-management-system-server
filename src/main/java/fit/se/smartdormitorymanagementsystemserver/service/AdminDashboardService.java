@@ -119,7 +119,7 @@ public class AdminDashboardService {
                 utilityAvailable, trend,
                 queries.countBedsByBuilding().stream()
                         .map(row -> new AdminDashboardResponse.BuildingOccupancy(
-                                row.building(), row.occupied(), row.capacity()))
+                                row.building(), row.occupied(), row.available(), row.capacity()))
                         .toList(),
                 buildPendingTasks(today),
                 payments,
