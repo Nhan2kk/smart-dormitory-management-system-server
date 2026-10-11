@@ -148,14 +148,6 @@ public class AdminDashboardQueryRepository {
                 .getSingleResult();
     }
 
-    /** Đơn đã thanh toán, chờ cán bộ duyệt xếp phòng. */
-    public long countRegistrationsAwaitingApproval() {
-        return entityManager.createQuery(
-                        "select count(r) from Registration r where r.status = :paid", Long.class)
-                .setParameter("paid", RegistrationStatus.PAID)
-                .getSingleResult();
-    }
-
     public long countOpenRoomTransfers() {
         return countByStatuses("RoomTransferRequest", OPEN_TRANSFER_STATUSES);
     }

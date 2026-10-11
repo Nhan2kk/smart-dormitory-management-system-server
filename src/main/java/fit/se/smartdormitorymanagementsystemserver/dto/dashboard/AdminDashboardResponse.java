@@ -57,7 +57,7 @@ public record AdminDashboardResponse(
     public record BuildingOccupancy(String building, long occupied, long capacity) {
     }
 
-    /** {@code id}: registrations, roomTransfers, roomCheckouts, maintenance, expiringRecords. */
+    /** {@code id}: roomTransfers, roomCheckouts, maintenance, expiringRecords. */
     public record PendingTask(String id, long count) {
     }
 

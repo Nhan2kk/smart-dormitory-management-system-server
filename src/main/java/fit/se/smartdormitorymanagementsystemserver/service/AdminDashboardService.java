@@ -146,7 +146,6 @@ public class AdminDashboardService {
 
     private List<AdminDashboardResponse.PendingTask> buildPendingTasks(LocalDate today) {
         return List.of(
-                new AdminDashboardResponse.PendingTask("registrations", queries.countRegistrationsAwaitingApproval()),
                 new AdminDashboardResponse.PendingTask("roomTransfers", queries.countOpenRoomTransfers()),
                 new AdminDashboardResponse.PendingTask("roomCheckouts", queries.countOpenRoomCheckouts()),
                 new AdminDashboardResponse.PendingTask("maintenance", queries.countOpenMaintenanceRequests()),
