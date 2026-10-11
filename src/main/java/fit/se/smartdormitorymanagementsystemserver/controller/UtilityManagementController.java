@@ -5,6 +5,9 @@ import fit.se.smartdormitorymanagementsystemserver.service.UtilityPricingService
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffVersion;
 import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.JsonNode;
@@ -77,6 +80,68 @@ public class UtilityManagementController {
             @RequestParam(required = false) String keyword) {
         Map<String, Object> payload = buildFilterPayload(body, building, month, year, status, keyword);
         return json(pricedRooms(payload));
+    }
+
+    /**
+     * Danh sách phòng có phân trang + sắp xếp (page bắt đầu từ 0). Sắp xếp làm ở đây vì chi phí
+     * điện nước chỉ được tính sau khi áp bảng giá; lọc keyword/status đã do dịch vụ IoT xử lý.
+     */
+    @PostMapping("/rooms/page")
+    public ResponseEntity<String> getRoomPage(@RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> payload = buildFilterPayload(body, null, null, null, null, null);
+        int page = Math.max(0, number(payload.remove("page"), 0));
+        int size = Math.min(100, Math.max(1, number(payload.remove("size"), 10)));
+        Object sortBy = payload.remove("sortBy");
+        boolean descending = "desc".equalsIgnoreCase(String.valueOf(payload.remove("sortDir")));
+
+        List<JsonNode> rooms = new ArrayList<>();
+        pricedRooms(payload).forEach(rooms::add);
+        Comparator<JsonNode> comparator = roomComparator(sortBy == null ? null : sortBy.toString(), descending);
+        if (comparator != null) rooms.sort(comparator);
+
+        int totalPages = (int) Math.ceil(rooms.size() / (double) size);
+        int from = Math.min(page * size, rooms.size());
+        ArrayNode content = mapper.createArrayNode();
+        rooms.subList(from, Math.min(from + size, rooms.size())).forEach(content::add);
+
+        ObjectNode result = mapper.createObjectNode();
+        result.set("content", content);
+        result.put("page", page);
+        result.put("size", size);
+        result.put("totalElements", rooms.size());
+        result.put("totalPages", totalPages);
+        result.put("first", page == 0);
+        result.put("last", page >= totalPages - 1);
+        return json(result);
+    }
+
+    /** Cột được phép sắp xếp → khóa so sánh; giá trị rỗng (chưa cấu hình giá) luôn xếp cuối. */
+    private Comparator<JsonNode> roomComparator(String sortBy, boolean descending) {
+        if (sortBy == null || sortBy.isBlank()) return null;
+        Comparator<JsonNode> base = switch (sortBy) {
+            case "room" -> Comparator.comparing(room -> room.path("roomCode").asText(""), String.CASE_INSENSITIVE_ORDER);
+            case "building" -> Comparator.comparing((JsonNode room) -> room.path("buildingCode").asText(""), String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(room -> room.path("roomCode").asText(""), String.CASE_INSENSITIVE_ORDER);
+            case "occupants" -> Comparator.comparingInt(room -> room.path("occupantsCount").asInt(0));
+            case "electricity" -> Comparator.comparingDouble(room -> room.path("electricityKwh").asDouble(0));
+            case "water" -> Comparator.comparingDouble(room -> room.path("waterM3").asDouble(0));
+            case "electricityCost" -> nullableDecimal("electricityCost", descending);
+            case "waterCost" -> nullableDecimal("waterCost", descending);
+            case "total" -> nullableDecimal("totalCost", descending);
+            case "status" -> Comparator.comparingInt(room -> room.path("hasAnomaly").asBoolean(false) ? 1 : 0);
+            default -> null;
+        };
+        if (base == null) return null;
+        // Cột chi phí đã tự xử lý chiều (để giá trị rỗng vẫn nằm cuối khi đảo chiều).
+        boolean handlesDirection = sortBy.endsWith("Cost") || sortBy.equals("total");
+        return descending && !handlesDirection ? base.reversed() : base;
+    }
+
+    private Comparator<JsonNode> nullableDecimal(String field, boolean descending) {
+        Comparator<BigDecimal> order = descending ? Comparator.reverseOrder() : Comparator.naturalOrder();
+        return Comparator.comparing(
+                room -> room.get(field) == null || room.get(field).isNull() ? null : room.get(field).decimalValue(),
+                Comparator.nullsLast(order));
     }
 
     @PostMapping({"/rooms/{roomCode}/details", "/rooms/details"})
