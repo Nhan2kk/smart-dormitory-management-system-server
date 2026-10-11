@@ -119,7 +119,7 @@ public class AdminDashboardService {
                 utilityAvailable, trend,
                 queries.countBedsByBuilding().stream()
                         .map(row -> new AdminDashboardResponse.BuildingOccupancy(
-                                row.building(), row.occupied(), row.capacity()))
+                                row.building(), row.occupied(), row.available(), row.capacity()))
                         .toList(),
                 buildPendingTasks(today),
                 payments,
@@ -146,7 +146,6 @@ public class AdminDashboardService {
 
     private List<AdminDashboardResponse.PendingTask> buildPendingTasks(LocalDate today) {
         return List.of(
-                new AdminDashboardResponse.PendingTask("registrations", queries.countRegistrationsAwaitingApproval()),
                 new AdminDashboardResponse.PendingTask("roomTransfers", queries.countOpenRoomTransfers()),
                 new AdminDashboardResponse.PendingTask("roomCheckouts", queries.countOpenRoomCheckouts()),
                 new AdminDashboardResponse.PendingTask("maintenance", queries.countOpenMaintenanceRequests()),

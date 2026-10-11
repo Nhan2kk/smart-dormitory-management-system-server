@@ -54,10 +54,11 @@ public record AdminDashboardResponse(
             Double previousWater) {
     }
 
-    public record BuildingOccupancy(String building, long occupied, long capacity) {
+    /** {@code available}: giường trống (AVAILABLE); sức chứa còn gồm giường bảo trì và đang giữ chỗ. */
+    public record BuildingOccupancy(String building, long occupied, long available, long capacity) {
     }
 
-    /** {@code id}: registrations, roomTransfers, roomCheckouts, maintenance, expiringRecords. */
+    /** {@code id}: roomTransfers, roomCheckouts, maintenance, expiringRecords. */
     public record PendingTask(String id, long count) {
     }
 

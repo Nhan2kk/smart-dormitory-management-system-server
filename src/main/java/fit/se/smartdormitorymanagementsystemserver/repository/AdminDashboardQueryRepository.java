@@ -43,7 +43,8 @@ public class AdminDashboardQueryRepository {
     public record PaidAmount(OffsetDateTime paidAt, BigDecimal amount) {
     }
 
-    public record BuildingBedCount(String building, long occupied, long capacity) {
+    /** {@code available}: giường trống thật sự, không tính giường bảo trì hoặc đang được giữ chỗ. */
+    public record BuildingBedCount(String building, long occupied, long available, long capacity) {
     }
 
     private final EntityManager entityManager;
@@ -70,12 +71,14 @@ public class AdminDashboardQueryRepository {
                         select new fit.se.smartdormitorymanagementsystemserver.repository.AdminDashboardQueryRepository$BuildingBedCount(
                             bd.name,
                             sum(case when b.status = :occupied then 1L else 0L end),
+                            sum(case when b.status = :available then 1L else 0L end),
                             count(b))
                         from Bed b join b.room r join r.building bd
                         where bd.status = :active
                         group by bd.id, bd.name
                         order by bd.name""", BuildingBedCount.class)
                 .setParameter("occupied", BedStatus.OCCUPIED)
+                .setParameter("available", BedStatus.AVAILABLE)
                 .setParameter("active", BuildingStatus.ACTIVE)
                 .getResultList();
     }
@@ -145,14 +148,6 @@ public class AdminDashboardQueryRepository {
                 .setParameter("start", start)
                 .setParameter("end", end)
                 .setParameter("now", now)
-                .getSingleResult();
-    }
-
-    /** Đơn đã thanh toán, chờ cán bộ duyệt xếp phòng. */
-    public long countRegistrationsAwaitingApproval() {
-        return entityManager.createQuery(
-                        "select count(r) from Registration r where r.status = :paid", Long.class)
-                .setParameter("paid", RegistrationStatus.PAID)
                 .getSingleResult();
     }
 
