@@ -14,7 +14,7 @@ Web attachmentApi.uploadAll chuyển sang uploadBatch cho tất cả luồng đa
 
 ## API xuất chung
 
-`POST /management/exports/excel`, authenticated ADMIN/EMPLOYEE. Đây là renderer cho dữ liệu đã lấy từ các API nghiệp vụ có phân quyền, không truy vấn entity tùy ý và không dùng tên người xuất do client gửi. Response `.xlsx`; server dựng file bằng Callable trên pool giới hạn 2–4 worker, queue 8, timeout 120 giây. Tối đa 64 cột, 50.000 dòng và 500.000 ô. Dùng SXSSFWorkbook streaming với cửa sổ 100 dòng, dọn tệp tạm sau khi xuất để giảm RAM khi báo cáo lớn.
+`POST /management/exports/excel`, authenticated ADMIN/EMPLOYEE. Đây là renderer cho dữ liệu đã lấy từ các API nghiệp vụ có phân quyền, không truy vấn entity tùy ý và không dùng tên người xuất do client gửi. Response `.xlsx`; server dựng file bằng Callable trên pool giới hạn 2–4 worker, queue 8, không áp thời hạn 120 giây cho báo cáo lớn. Không giới hạn tổng dòng/ô bởi ứng dụng; cột tuân theo giới hạn 16.384 cột của Excel. Báo cáo vượt 1.000.000 dòng được tự tách thành nhiều sheet, mỗi sheet có đầy đủ tiêu đề và chân báo cáo. Dùng SXSSFWorkbook streaming với cửa sổ 100 dòng, dọn tệp tạm sau khi xuất để giảm RAM khi báo cáo lớn.
 
 ```json
 {
@@ -33,9 +33,9 @@ Web attachmentApi.uploadAll chuyển sang uploadBatch cho tất cả luồng đa
 
 Thứ tự và số cột do `columns` quyết định; bỏ qua các key khác trong dữ liệu. `text` giữ số 0 đầu và mọi nội dung bắt đầu bằng `=` là chuỗi, không phải công thức. `number` ghi ô số khi giá trị là số JSON. `date` nhận chuỗi ngày đã định dạng hiển thị. Tiêu đề navy, tên đơn vị, mã/kỳ báo cáo, bảng, thông tin xuất và chữ ký tự giãn theo số cột. Tên người xuất lấy từ tài khoản và giờ xuất theo Asia/Ho_Chi_Minh.
 
-Web DataTable dùng các cột đang hiển thị/thứ tự ghim, loại cột thao tác, cho chọn lại các cột trước khi xuất. Nhãn và giá trị mặc định lấy từ nội dung đã định dạng của render. Có thể khai báo exportValue/exportType cho số hay dữ liệu đặc biệt. Các danh sách server đã nối nguồn toàn bộ trang theo bộ lọc: sinh viên, hồ sơ cư trú, phòng, tầng, tòa, tài sản, giường, bảo trì, trả/chuyển phòng, khoản thu, giao dịch, hóa đơn, đối soát, điện nước, đợt đăng ký, văn bản. Bảng không có nguồn lấy đủ trang ghi rõ xuất trang hiện tại; bảng client xuất toàn bộ rows đã lọc.
+Web DataTable xuất ngay khi bấm nút, không có popup cấu hình. Tự đặt tiêu đề theo loại bảng; xuất tất cả cột dữ liệu đã khai báo (bao gồm cột đang bị ẩn), giữ thứ tự khai báo và loại cột thao tác. Tên file tường minh như `DanhSachSinhVien_20261014_210000.xlsx`, `DanhSachPhong_20261014_210000.xlsx`, `BaoCaoCongNoSinhVien_20261014_210000.xlsx`; thời gian trong tên theo Asia/Ho_Chi_Minh. Nhãn và giá trị mặc định lấy từ nội dung đã định dạng của render. Có thể khai báo exportValue/exportType cho số hay dữ liệu đặc biệt. Các danh sách server đã nối nguồn toàn bộ trang theo bộ lọc: sinh viên, hồ sơ cư trú, phòng, tầng, tòa, tài sản, giường, bảo trì, trả/chuyển phòng, khoản thu, giao dịch, hóa đơn, đối soát, điện nước, đợt đăng ký, văn bản. Bảng client xuất toàn bộ rows đã lọc. Nếu bảng phân trang chưa nối nguồn lấy đủ dữ liệu, hiển thị lỗi thay vì âm thầm xuất thiếu trang. Nguồn xuất bổ sung cho phân quyền người dùng, thiết bị/sự cố IoT và thông báo cũng giữ bộ lọc hiện tại.
 
-Các nút CSV cũ ở báo cáo và điện nước, nút xuất sinh viên/phòng/tầng/tòa/tài sản gọi chung dialog. Endpoint xuất sinh viên cũ giữ tương thích client cũ.
+Các nút CSV cũ ở báo cáo và điện nước, nút xuất sinh viên/phòng/tầng/tòa/tài sản gọi chung tác vụ xuất trực tiếp. Nút hiện trạng thái đang xuất và chặn bấm lặp. Endpoint xuất sinh viên cũ giữ tương thích client cũ.
 
 ## Phạm vi dữ liệu hiện tại
 
@@ -44,3 +44,5 @@ Màn hình `/registrations/applications` đang là ComingSoonPage; luồng đăn
 ## Kiểm tra
 
 Backend: AttachmentServiceTests, DynamicReportExcelWriterTests và StudentExcelWriterTests (hợp đồng cũ). Web: build và lint các phần thay đổi. Mobile: typecheck và lint. Kiểm thử upload dùng mock storage/repository, không gửi tệp thực lên Cloudinary.
+
+Export lấy toàn bộ trang với size=100 để phù hợp API danh sách, không coi giới hạn mỗi trang là giới hạn tổng xuất. Không có dòng lỗi cạnh nút export. Bộ lọc không có dữ liệu thì gọi thông báo hệ thống dạng warning và không tạo file rỗng; lỗi kỹ thuật khác cũng đi qua thông báo hệ thống.

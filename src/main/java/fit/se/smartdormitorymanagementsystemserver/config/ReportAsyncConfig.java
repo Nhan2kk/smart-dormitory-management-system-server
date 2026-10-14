@@ -17,6 +17,6 @@ public class ReportAsyncConfig implements WebMvcConfigurer {
         return executor;
     }
     @Override public void configureAsyncSupport(AsyncSupportConfigurer configurer) {
-        configurer.setTaskExecutor(reportExecutor()); configurer.setDefaultTimeout(120000);
+        configurer.setTaskExecutor(reportExecutor()); configurer.setDefaultTimeout(0);
     }
 }
