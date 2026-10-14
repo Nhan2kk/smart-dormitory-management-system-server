@@ -24,4 +24,10 @@ public class AttachmentController {
     public ResponseEntity<AttachmentResponse> upload(@RequestParam("file") MultipartFile file) {
         return ResponseEntity.ok(attachmentService.upload(file));
     }
+
+    @PostMapping("/batch")
+    public java.util.concurrent.Callable<ResponseEntity<java.util.List<AttachmentResponse>>> uploadBatch(
+            @RequestParam("files") java.util.List<MultipartFile> files) {
+        return () -> ResponseEntity.ok(attachmentService.uploadBatch(files));
+    }
 }

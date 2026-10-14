@@ -38,6 +38,7 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                         .requestMatchers(
                                         HttpMethod.POST,
                                         "/auth/login",
@@ -58,7 +59,7 @@ public class SecurityConfig {
                         .requestMatchers("/chat-ai/**").authenticated()
                         .requestMatchers("/management/**").hasAnyRole("ADMIN", "EMPLOYEE")
                         .requestMatchers("/notifications", "/notifications/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/attachments").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/attachments", "/attachments/batch").authenticated()
                         .anyRequest().denyAll())
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)

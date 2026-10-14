@@ -22,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
  * vào filesystem của server nữa. */
 @Service
 public class AttachmentService {
+    private static final java.util.concurrent.Semaphore UPLOAD_SLOTS = new java.util.concurrent.Semaphore(8, true);
     private static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
 
     private final AttachmentRepository attachmentRepository;
@@ -42,42 +43,81 @@ public class AttachmentService {
 
     @Transactional
     public AttachmentResponse upload(MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "File đính kèm không được để trống");
+        return uploadBatch(java.util.Collections.singletonList(file)).getFirst();
+    }
+
+    /** Validate before any upload; wait for every worker before deciding to commit or clean up. */
+    @Transactional
+    public List<AttachmentResponse> uploadBatch(List<MultipartFile> files) {
+        if (files == null || files.isEmpty() || files.size() > 10) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Mỗi lần tải lên từ 1 đến 10 tệp");
         }
-        if (file.getSize() > MAX_FILE_SIZE_BYTES) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "File đính kèm vượt quá dung lượng cho phép (10MB)");
+        long total = 0;
+        for (MultipartFile file : files) {
+            if (file == null || file.isEmpty() || file.getSize() > MAX_FILE_SIZE_BYTES) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Tệp phải có nội dung và không vượt quá 10MB");
+            }
+            String mime = file.getContentType();
+            if (mime == null || !java.util.Set.of("image/jpeg", "image/png", "image/webp",
+                    "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                    .contains(mime.toLowerCase(java.util.Locale.ROOT))) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ hỗ trợ JPEG, PNG, WEBP, PDF và DOCX");
+            }
+            total += file.getSize();
         }
-
-        String originalName = sanitizeFileName(file.getOriginalFilename());
-        AttachmentKind kind = resolveKind(file.getContentType());
-        String resourceType = kind == AttachmentKind.IMAGE ? "image" : "raw";
-        String publicId = UUID.randomUUID().toString();
-
-        byte[] content;
-        try {
-            content = file.getBytes();
-        } catch (IOException exception) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Không đọc được file đính kèm");
+        if (total > 48L * 1024 * 1024) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Tổng dung lượng tệp không vượt quá 48MB");
         }
-
-        var stored = storage.upload(content, publicId, folder, resourceType);
-
-        Attachment attachment = new Attachment();
-        attachment.setOriginalName(originalName);
-        attachment.setCloudinaryPublicId(stored.publicId());
-        attachment.setCloudinaryUrl(stored.secureUrl());
-        attachment.setResourceType(resourceType);
-        attachment.setContentType(file.getContentType());
-        attachment.setSizeBytes(file.getSize());
-        attachment.setKind(kind);
-        attachment.setUploadedBy(currentUserService.getCurrentUserId());
-        try {
-            Attachment saved = attachmentRepository.save(attachment);
-            return AttachmentResponse.from(saved, saved.getCloudinaryUrl());
-        } catch (RuntimeException exception) {
-            storage.deleteQuietly(stored.publicId(), resourceType);
-            throw exception;
+        String owner = currentUserService.getCurrentUserId();
+        var uploaded = new java.util.concurrent.CopyOnWriteArrayList<CloudinaryStorageService.StoredFile>();
+        Runnable cleanup = () -> uploaded.forEach(f -> storage.deleteQuietly(f.publicId(), f.resourceType()));
+        // Covers transaction commit failures too, beyond saveAllAndFlush failures.
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCompletion(int status) {
+                        if (status != STATUS_COMMITTED) cleanup.run();
+                    }
+                });
+        }
+        // Virtual workers are capped per batch; a global semaphore also caps Cloudinary traffic.
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var futures = files.stream().map(file -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                boolean acquired = false;
+                try {
+                    UPLOAD_SLOTS.acquire();
+                    acquired = true;
+                    String resourceType = resolveKind(file.getContentType()) == AttachmentKind.IMAGE ? "image" : "raw";
+                    var stored = storage.upload(file.getBytes(), UUID.randomUUID().toString(), folder, resourceType);
+                    uploaded.add(stored);
+                    Attachment attachment = new Attachment();
+                    attachment.setOriginalName(sanitizeFileName(file.getOriginalFilename()));
+                    attachment.setCloudinaryPublicId(stored.publicId());
+                    attachment.setCloudinaryUrl(stored.secureUrl());
+                    attachment.setResourceType(resourceType);
+                    attachment.setContentType(file.getContentType());
+                    attachment.setSizeBytes(file.getSize());
+                    attachment.setKind(resolveKind(file.getContentType()));
+                    attachment.setUploadedBy(owner);
+                    return attachment;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Tải tệp bị gián đoạn", e);
+                } catch (IOException e) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "Không đọc được tệp đính kèm");
+                } finally {
+                    if (acquired) UPLOAD_SLOTS.release();
+                }
+            }, executor)).toList();
+            try {
+                java.util.concurrent.CompletableFuture.allOf(futures.toArray(java.util.concurrent.CompletableFuture[]::new)).join();
+                var saved = attachmentRepository.saveAllAndFlush(futures.stream().map(java.util.concurrent.CompletableFuture::join).toList());
+                return saved.stream().map(item -> AttachmentResponse.from(item, item.getCloudinaryUrl())).toList();
+            } catch (RuntimeException error) {
+                cleanup.run();
+                if (error instanceof java.util.concurrent.CompletionException && error.getCause() instanceof RuntimeException cause) throw cause;
+                throw error;
+            }
         }
     }
 
@@ -118,6 +158,8 @@ public class AttachmentService {
         if (name == null || name.isBlank()) {
             return "file";
         }
-        return java.nio.file.Path.of(name).getFileName().toString();
+        String clean = name.replace('\\', '/');
+        clean = clean.substring(clean.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}]", "_");
+        return clean.isBlank() ? "file" : clean.substring(0, Math.min(255, clean.length()));
     }
 }

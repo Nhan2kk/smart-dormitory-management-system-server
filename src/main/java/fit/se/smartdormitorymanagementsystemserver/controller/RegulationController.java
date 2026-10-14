@@ -60,6 +60,15 @@ public class RegulationController {
                 .body(service.upload(file, title, categoryId, published == null || Boolean.parseBoolean(published)));
     }
 
+    @PostMapping(value = "/batch", consumes = "multipart/form-data")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
+    public java.util.concurrent.Callable<java.util.List<fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult>> uploadBatch(
+            @RequestPart("files") java.util.List<MultipartFile> files,
+            @RequestPart String title, @RequestPart String categoryId,
+            @RequestPart(required = false) String published) {
+        return () -> service.uploadBatch(files, title, categoryId, published == null || Boolean.parseBoolean(published));
+    }
+
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public RegulationDocumentResponse update(

@@ -77,6 +77,31 @@ public class RegulationService {
         return RegulationDocumentResponse.from(findDocument(id));
     }
 
+    public java.util.List<fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult> uploadBatch(
+            java.util.List<MultipartFile> files, String title, String categoryId, boolean published) {
+        if (files == null || files.isEmpty() || files.size() > 10 || files.stream().mapToLong(MultipartFile::getSize).sum() > 48L * 1024 * 1024) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Tối đa 10 tệp và tổng dung lượng 48MB");
+        }
+        files.forEach(this::validateFile);
+        findCategory(categoryId);
+        if (title == null || title.isBlank() || title.length() > 255) throw new ApiException(HttpStatus.BAD_REQUEST, "Tiêu đề không hợp lệ");
+        var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, files.size()));
+             var executor = new org.springframework.security.concurrent.DelegatingSecurityContextExecutorService(workers, context)) {
+            var futures = files.stream().map(file -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    String name = files.size() == 1 ? title : file.getOriginalFilename();
+                    return new fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult(
+                        file.getOriginalFilename(), upload(file, name == null ? title : name, categoryId, published), null);
+                } catch (RuntimeException error) {
+                    return new fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult(
+                        file.getOriginalFilename(), null, error.getMessage());
+                }
+            }, executor)).toList();
+            return futures.stream().map(java.util.concurrent.CompletableFuture::join).toList();
+        }
+    }
+
     public RegulationDocumentResponse upload(
             MultipartFile file, String title, String categoryId, boolean published) {
         validateFile(file);
