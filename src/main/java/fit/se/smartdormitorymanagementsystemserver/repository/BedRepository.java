@@ -11,6 +11,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BedRepository extends JpaRepository<Bed, String> {
+    java.util.List<Bed> findByStudentIdAndStatus(String studentId, BedStatus status);
+
     List<Bed> findByRoomIdOrderByCodeAsc(String roomId);
 
     long countByRoomIdAndStatus(String roomId, BedStatus status);

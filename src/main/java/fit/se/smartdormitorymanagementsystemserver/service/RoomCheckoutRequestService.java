@@ -98,6 +98,9 @@ public class RoomCheckoutRequestService {
     private final RefundRecordingSupport refundRecordingSupport;
     private final AuditLogService auditLogService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private RoomUtilityService roomUtilities;
+
     public RoomCheckoutRequestService(
             RoomCheckoutRequestRepository requestRepository,
             RoomCheckoutAssetEvaluationRepository assetEvaluationRepository,
@@ -165,6 +168,8 @@ public class RoomCheckoutRequestService {
                 .findCurrent(student.getId())
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.BAD_REQUEST, "Sinh viên chưa có nơi ở hiện tại để yêu cầu trả phòng"));
+
+        roomUtilities.assertDeparture(current.getRoom().getId(), student.getId(), false);
 
         RoomCheckoutRequest request = new RoomCheckoutRequest();
         applyStudentSnapshot(request, student);
@@ -422,6 +427,7 @@ public class RoomCheckoutRequestService {
     public RoomCheckoutRequestResponse approve(String id, RoomCheckoutApproveRequest processRequest) {
         currentUserService.requireStaff();
         RoomCheckoutRequest request = findOrThrow(id);
+        roomUtilities.assertDeparture(request.getRoom().getId(), request.getStudentId(), true);
         User actor = currentUserService.getCurrentUser();
         if (request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT) {
             throw new ApiException(
@@ -517,6 +523,7 @@ public class RoomCheckoutRequestService {
     public RoomCheckoutRequestResponse forceComplete(String id, RoomCheckoutForceCompleteRequest processRequest) {
         currentUserService.requireStaff();
         RoomCheckoutRequest request = findOrThrow(id);
+        roomUtilities.assertDeparture(request.getRoom().getId(), request.getStudentId(), true);
         boolean waitingSettlement = request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT;
         boolean scheduledToLeave =
                 request.getStatus() == RoomCheckoutStatus.APPROVED && request.getVacatedAt() == null;
@@ -626,7 +633,8 @@ public class RoomCheckoutRequestService {
         boolean inspectedOrApproved = request.getStatus() == RoomCheckoutStatus.APPROVED
                 || request.getStatus() == RoomCheckoutStatus.INSPECTED
                 || request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT;
-        if (inspectedOrApproved && request.getVacatedAt() == null && isCheckoutDatePassed(request)) {
+        if (inspectedOrApproved && request.getVacatedAt() == null && isCheckoutDatePassed(request)
+                && roomUtilities.canDepart(request.getRoom().getId(),request.getStudentId())) {
             vacate(request, now, null);
             changed = true;
         }
@@ -663,11 +671,13 @@ public class RoomCheckoutRequestService {
     /** Sinh viên thật sự rời phòng: giải phóng giường, INACTIVE, ghi hồ sơ lưu trú, đóng biên bản nhận phòng còn treo.
      * `actor` null nghĩa là hệ thống tự thả giường (đến hạn). */
     private void vacate(RoomCheckoutRequest request, OffsetDateTime now, User actor) {
+        roomUtilities.assertDeparture(request.getRoom().getId(), request.getStudentId(), true);
         Bed bed = request.getBed();
         if (request.getStudentId().equals(bed.getStudentId())) {
             bed.setStatus(BedStatus.AVAILABLE);
             bed.setStudentId(null);
             bedRepository.save(bed);
+            roomUtilities.afterDeparture(request.getRoom().getId(),request.getStudentId());
         }
 
         // Đăng ký KTX đã duyệt hết hiệu lực khi sinh viên rời đi — nếu không sẽ chặn đăng ký lại.

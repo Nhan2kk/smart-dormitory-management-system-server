@@ -13,6 +13,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface RegistrationCampaignRepository
         extends JpaRepository<RegistrationCampaign, String>, JpaSpecificationExecutor<RegistrationCampaign> {
+    @org.springframework.data.jpa.repository.Query("select item.id,item.code,item.name from RegistrationCampaign item order by item.code")
+    java.util.List<Object[]> findRepresentativeFilterOptions();
+
     Optional<RegistrationCampaign> findByCode(String code);
 
     boolean existsByCode(String code);

@@ -31,6 +31,7 @@ public class SepayTransaction {
     @Column(name = "registration_id", length = 40) private String registrationId;
     /** Hoá đơn được trả bằng giao dịch này; null khi giao dịch trả phí đăng ký KTX. */
     @Column(name = "bill_id", length = 40) private String billId;
+    @Column(name = "room_utility_bill_id", length = 36) private String roomUtilityBillId;
     @Column(name = "received_at", nullable = false) private OffsetDateTime receivedAt;
     @Column(name = "resolved_by") private String resolvedBy;
     @Column(name = "resolved_at") private OffsetDateTime resolvedAt;

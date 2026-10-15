@@ -55,6 +55,11 @@ public class SepayReconciliationService {
     private final CurrentUserService currentUser;
     private final AuditLogService audit;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository roomAttempts;
+    @org.springframework.beans.factory.annotation.Autowired
+    private fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityBillRepository roomBills;
+
     public SepayReconciliationService(SepayTransactionRepository transactions,
             RegistrationPaymentAttemptRepository attempts, BillPaymentAttemptRepository billAttempts,
             RegistrationRepository registrations, BillRepository bills, StudentRepository students,
@@ -136,7 +141,8 @@ public class SepayReconciliationService {
                         cb.like(cb.lower(root.<String>get("content")), like),
                         cb.like(cb.lower(root.<String>get("referenceCode")), like),
                         cb.like(cb.lower(root.<String>get("registrationId")), like),
-                        cb.like(cb.lower(root.<String>get("billId")), like)));
+                        cb.like(cb.lower(root.<String>get("billId")), like),
+                        cb.like(cb.lower(root.<String>get("roomUtilityBillId")), like)));
                 if (keyword.trim().chars().allMatch(Character::isDigit)) {
                     any.add(cb.equal(root.get("id"), Long.parseLong(keyword.trim())));
                 }
@@ -169,6 +175,8 @@ public class SepayReconciliationService {
                 .forEach(attempt -> expectedByAttempt.put(attempt.getId(), attempt.getAmountVnd()));
         billAttempts.findAllById(attemptIds)
                 .forEach(attempt -> expectedByAttempt.put(attempt.getId(), attempt.getAmountVnd()));
+        if(roomAttempts!=null)roomAttempts.findAllById(attemptIds).forEach(a -> expectedByAttempt.put(a.getId(),a.getAmountVnd()));
+        var roomById = roomBills==null ? java.util.Map.<String,fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill>of() : roomBills.findAllById(rows.stream().map(SepayTransaction::getRoomUtilityBillId).filter(Objects::nonNull).distinct().toList()).stream().collect(Collectors.toMap(fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill::getId,Function.identity()));
         Map<String, Registration> registrationById = registrations.findAllById(
                         rows.stream().map(SepayTransaction::getRegistrationId).filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Registration::getId, Function.identity()));
@@ -183,6 +191,7 @@ public class SepayReconciliationService {
         Map<String, Registration> placements = directory.placements(
                 billById.values().stream().map(Bill::getStudentId).distinct().toList());
         return rows.stream().map(tx -> {
+            var roomBill=roomById.get(tx.getRoomUtilityBillId());
             Registration registration = registrationById.get(tx.getRegistrationId());
             Bill bill = billById.get(tx.getBillId());
             String studentId = registration != null ? registration.getStudentId()
@@ -204,13 +213,13 @@ public class SepayReconciliationService {
                     expectedByAttempt.get(tx.getAttemptId()),
                     tx.getProcessingStatus().name(),
                     tx.getReviewReason() == null ? null : tx.getReviewReason().name(),
-                    tx.getBillId() != null ? "BILL" : "REGISTRATION",
+                    roomBill!=null ? "ROOM_UTILITY" : tx.getBillId() != null ? "BILL" : "REGISTRATION",
                     tx.getRegistrationId(),
-                    tx.getBillId(),
-                    title,
+                    roomBill==null ? tx.getBillId() : roomBill.getId(),
+                    roomBill==null ? title : "Điện nước phòng "+roomBill.getRoomCode(),
                     student == null ? null : student.getStudentCode(),
                     student == null ? null : student.getFullName(),
-                    placement == null ? null : placement.getRoom().getCode(),
+                    roomBill!=null ? roomBill.getRoomCode() : placement == null ? null : placement.getRoom().getCode(),
                     placement == null ? null : placement.getBuilding().getName(),
                     tx.getResolvedBy(),
                     tx.getResolvedAt(),

@@ -54,6 +54,11 @@ public class SepayWebhookService {
         this.billPayments = billPayments;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository roomAttempts;
+    @org.springframework.beans.factory.annotation.Autowired
+    private fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService roomUtilities;
+
     @Transactional
     public void handle(byte[] rawBody) {
         SepayWebhookPayload payload;
@@ -68,7 +73,8 @@ public class SepayWebhookService {
         RegistrationPaymentAttempt attempt = code == null ? null : attempts.findByPaymentCode(code).orElse(null);
         BillPaymentAttempt billAttempt = code == null || attempt != null ? null
                 : billPayments.findAttempt(code).orElse(null);
-        if (attempt == null && billAttempt == null) {
+        var roomAttempt = code == null || attempt != null || billAttempt != null || roomAttempts == null ? null : roomAttempts.findByPaymentCode(code).orElse(null);
+        if (attempt == null && billAttempt == null && roomAttempt == null) {
             log.info("Skipped SePay transaction {} outside system scope", payload.id());
             return;
         }
@@ -85,6 +91,12 @@ public class SepayWebhookService {
                     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
                     .atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toOffsetDateTime()); }
             catch (Exception ignored) { /* Preserve raw payload for reconciliation. */ }
+        }
+        if (roomAttempt != null) {
+            tx.setAttemptId(roomAttempt.getId());tx.setRoomUtilityBillId(roomAttempt.getBillId());
+            SepayReviewReason reason=roomUtilities.settle(roomAttempt,payload.transferAmount(),payload.id());
+            if(reason!=null) { review(tx,reason);return; }
+            tx.setProcessingStatus(SepayTransactionStatus.MATCHED);transactions.saveAndFlush(tx);return;
         }
         if (billAttempt != null) {
             tx.setAttemptId(billAttempt.getId());

@@ -168,6 +168,21 @@ class SepayWebhookServiceTest {
         assertEquals(SepayReviewReason.AMOUNT_MISMATCH, saved.getValue().getReviewReason());
     }
 
+    @Test void roomUtilityCodeUsesOriginalRoomBillAndPersistsReviewLink() throws Exception {
+        var roomAttempts=mock(fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository.class);
+        var roomService=mock(fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService.class);
+        for(var entry:java.util.Map.of("roomAttempts",(Object)roomAttempts,"roomUtilities",(Object)roomService).entrySet()){
+            var field=SepayWebhookService.class.getDeclaredField(entry.getKey());field.setAccessible(true);field.set(service,entry.getValue());
+        }
+        var a=new fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityPaymentAttempt();a.setId("attempt-room");a.setBillId("room-bill");
+        when(roomAttempts.findByPaymentCode("KTX02345678")).thenReturn(Optional.of(a));
+        when(roomService.settle(a,1000,11L)).thenReturn(SepayReviewReason.AMOUNT_MISMATCH);
+        service.handle(payload(11,"KTX02345678",1000,"in"));
+        ArgumentCaptor<SepayTransaction> saved=ArgumentCaptor.forClass(SepayTransaction.class);verify(transactions).saveAndFlush(saved.capture());
+        assertEquals("room-bill",saved.getValue().getRoomUtilityBillId());assertEquals(SepayReviewReason.AMOUNT_MISMATCH,saved.getValue().getReviewReason());
+        verifyNoInteractions(registrationService);verify(billPayments,never()).settle(any(),anyLong(),anyLong());
+    }
+
     private byte[] payload(long id, String code, long amount, String type) {
         return ("{\"id\":" + id + ",\"code\":\"" + code + "\",\"content\":\"" + code
                 + "\",\"accountNumber\":\"123456789\",\"transferAmount\":" + amount

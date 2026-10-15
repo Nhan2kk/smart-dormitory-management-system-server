@@ -35,6 +35,9 @@ public class RoomService {
     private final BedRepository bedRepository;
     private final StudentRepository studentRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private RoomUtilityService roomUtilities;
+
     public RoomService(
             RoomRepository roomRepository,
             BuildingRepository buildingRepository,
@@ -107,6 +110,7 @@ public class RoomService {
             throw new ApiException(
                     HttpStatus.CONFLICT, "Không thể xóa phòng đang có sinh viên ở");
         }
+        roomUtilities.assertRoomDeletable(id);
         roomRepository.delete(room);
     }
 
@@ -119,6 +123,12 @@ public class RoomService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy giường"));
 
         BedStatus status = parseBedStatus(request.status());
+        String nextStudentId = status == BedStatus.OCCUPIED ? request.studentId() : null;
+        if (bed.getStatus() == BedStatus.OCCUPIED && bed.getStudentId() != null
+                && !java.util.Objects.equals(bed.getStudentId(), nextStudentId)) {
+            roomUtilities.assertDeparture(roomId,bed.getStudentId(),true);
+            roomUtilities.afterDeparture(roomId,bed.getStudentId());
+        }
         if (status == BedStatus.OCCUPIED) {
             String studentId = request.studentId();
             if (studentId == null || studentId.isBlank()) {

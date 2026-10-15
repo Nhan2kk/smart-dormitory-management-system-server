@@ -104,6 +104,9 @@ public class RoomTransferRequestService {
     private final RefundRecordingSupport refundRecordingSupport;
     private final long settlementDeadlineDays;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private RoomUtilityService roomUtilities;
+
     public RoomTransferRequestService(
             RoomTransferRequestRepository requestRepository,
             RoomTransferAssetEvaluationRepository assetEvaluationRepository,
@@ -286,6 +289,8 @@ public class RoomTransferRequestService {
                 .findCurrent(student.getId())
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.BAD_REQUEST, "Sinh viên chưa có nơi ở hiện tại để yêu cầu chuyển phòng"));
+
+        roomUtilities.assertDeparture(current.getRoom().getId(), student.getId(), false);
 
         // Khoản chênh lệch tiền phòng khác 0 → sinh viên phải xác nhận sẽ thanh toán/nhận trước khi gửi yêu cầu.
         BigDecimal priceDifference =
@@ -499,6 +504,7 @@ public class RoomTransferRequestService {
     public RoomTransferRequestResponse approve(String id, RoomTransferApproveRequest processRequest) {
         currentUserService.requireStaff();
         RoomTransferRequest request = findOrThrow(id);
+        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.getStudentId(), true);
         if (request.getStatus() != RoomTransferStatus.INSPECTED) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -678,6 +684,7 @@ public class RoomTransferRequestService {
     public RoomTransferRequestResponse forceComplete(String id, RoomTransferForceCompleteRequest processRequest) {
         currentUserService.requireStaff();
         RoomTransferRequest request = findOrThrow(id);
+        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.getStudentId(), true);
         if (request.getStatus() != RoomTransferStatus.AWAITING_SETTLEMENT
                 && request.getStatus() != RoomTransferStatus.EXPIRED) {
             throw new ApiException(
@@ -717,7 +724,8 @@ public class RoomTransferRequestService {
             return request;
         }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        if (isFinanciallyClear(request)) {
+        if (isFinanciallyClear(request) && !roomUtilities.canDepart(request.getCurrentRoom().getId(),request.getStudentId())) return request;
+        if (isFinanciallyClear(request) && roomUtilities.canDepart(request.getCurrentRoom().getId(),request.getStudentId())) {
             completeTransfer(request, now);
             request.setStatus(RoomTransferStatus.APPROVED);
             request.setSettledAt(now);
@@ -772,11 +780,13 @@ public class RoomTransferRequestService {
     /** Đổi giường thật + cập nhật hồ sơ lưu trú — chỉ gọi khi thực sự hoàn tất (không cần tất toán,
      * đã tất toán xong, hoặc BQL xác nhận hoàn tất ngoài quy trình). */
     private void completeTransfer(RoomTransferRequest request, OffsetDateTime now) {
+        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.getStudentId(), true);
         Bed oldBed = request.getCurrentBed();
         if (oldBed != null) {
             oldBed.setStatus(BedStatus.AVAILABLE);
             oldBed.setStudentId(null);
             bedRepository.save(oldBed);
+            roomUtilities.afterDeparture(request.getCurrentRoom().getId(),request.getStudentId());
         }
         Bed desiredBed = request.getDesiredBed();
         desiredBed.setStatus(BedStatus.OCCUPIED);
