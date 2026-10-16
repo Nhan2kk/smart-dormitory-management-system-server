@@ -2,10 +2,15 @@ package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityReport;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface RoomUtilityReportRepository extends JpaRepository<RoomUtilityReport, String> {
   List<RoomUtilityReport> findByBillIdOrderByCreatedAtAsc(String billId);
 
-  boolean existsByBillIdAndReporterId(String billId, String reporterId);
+  /** Báo cáo (duy nhất) của một người cho một hóa đơn. */
+  Optional<RoomUtilityReport> findByBillIdAndReporterId(String billId, String reporterId);
+
+  /** Tất cả báo cáo, mới nhất trước; BQL lọc theo trạng thái ở tầng service. */
+  List<RoomUtilityReport> findAllByOrderByCreatedAtDesc();
 }

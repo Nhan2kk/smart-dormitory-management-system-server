@@ -1,5 +1,7 @@
 # Hóa đơn điện nước theo phòng — triển khai task 34
 
+> Phần nhắc nhở, ân hạn, ghi lỗi, báo cáo tách trách nhiệm, tạm ngưng dịch vụ và kỷ luật đã được làm lại theo [PLAN_ROOM_UTILITY_VIOLATION_POLICY.md](PLAN_ROOM_UTILITY_VIOLATION_POLICY.md) (bản 3). Các mục về lịch chốt/hạn đóng và nhắc nhở bên dưới là mô tả của bản cũ; khi khác nhau thì theo plan bản 3.
+
 ## Phạm vi và nơi thao tác
 
 - **Cấu hình điện nước hiện có** (`/utilities/tariffs`): mở nhóm “Lịch chốt và hạn thanh toán điện nước”. Chọn ngày 1–31, giờ 0–23, số ngày được thanh toán 1–60, giờ hết hạn, thời điểm hiệu lực tương lai và bật/tắt tự động. Ngày vượt số ngày của tháng dùng ngày cuối tháng. Tất cả mốc tài chính dùng múi giờ `Asia/Ho_Chi_Minh`, lưu timestamp UTC.

@@ -3,18 +3,28 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityReportService;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityScheduleService;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityViolationService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * API điện nước phòng cho sinh viên. Quy ước: đọc dữ liệu dùng POST, đổi trạng thái dùng PATCH; không
+ * dùng GET.
+ */
 @RestController
 @RequestMapping("/student/room-utilities")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('STUDENT')")
 public class StudentRoomUtilityController {
   private final RoomUtilityService service;
+  private final RoomUtilityReportService reports;
+  private final RoomUtilityViolationService violations;
+  private final RoomUtilityScheduleService schedules;
 
   @PostMapping("/mine")
   public Account mine() {
@@ -66,20 +76,33 @@ public class StudentRoomUtilityController {
     return service.payment(r.id());
   }
 
-  /** Báo trưởng phòng đã thu tiền nhưng chưa đóng (khi hóa đơn đã quá hạn, trước mốc ghi lỗi). */
-  @PostMapping("/report")
-  public Report report(@Valid @RequestBody ReportInput r) {
-    return service.report(r);
+  /** Quy định đóng điện nước đang áp dụng và các mốc ví dụ của kỳ hiện tại. */
+  @PostMapping("/policy")
+  public PolicyView policy() {
+    return schedules.policy();
   }
 
+  /** Báo một người trong phòng (trưởng phòng hoặc thành viên) khi hóa đơn quá hạn, trước hết ân hạn. */
+  @PostMapping("/report")
+  public Report report(@Valid @RequestBody ReportInput r) {
+    return reports.submit(r);
+  }
+
+  /** Rút báo cáo khi BQL chưa xét. */
+  @PatchMapping("/report/withdraw")
+  public Report withdraw(@Valid @RequestBody Id r) {
+    return reports.withdraw(r.id());
+  }
+
+  /** Báo cáo mình đã gửi và báo cáo về mình của một hóa đơn. */
   @PostMapping("/reports")
   public List<Report> reports(@Valid @RequestBody Id r) {
-    return service.reports(r.id());
+    return reports.forBill(r.id());
   }
 
   /** Các lỗi vi phạm nội quy tài chính của chính sinh viên. */
   @PostMapping("/violations")
   public List<Violation> violations() {
-    return service.myViolations();
+    return violations.mine();
   }
 }

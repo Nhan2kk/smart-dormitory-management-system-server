@@ -2,12 +2,19 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityDisciplineService;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityReportService;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityViolationService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * API điện nước phòng cho BQL. Quy ước: đọc dữ liệu dùng POST (body chứa bộ lọc), đổi trạng thái
+ * dùng PATCH; không dùng GET.
+ */
 @RestController
 @RequestMapping("/management/room-utilities")
 @RequiredArgsConstructor
@@ -16,6 +23,9 @@ import org.springframework.web.bind.annotation.*;
         + " hasAuthority('hoa_don.quan_ly') or hasAuthority('iot.quan_ly'))")
 public class RoomUtilityManagementController {
   private final RoomUtilityService service;
+  private final RoomUtilityReportService reports;
+  private final RoomUtilityViolationService violations;
+  private final RoomUtilityDisciplineService discipline;
 
   @PostMapping("/rooms")
   public List<Account> rooms() {
@@ -57,9 +67,16 @@ public class RoomUtilityManagementController {
     return service.issue(r);
   }
 
+  /** Tìm hóa đơn: lọc phòng, quá hạn còn nợ, giai đoạn, trạng thái dịch vụ, còn báo cáo chờ xét. */
   @PostMapping("/search")
   public List<Bill> search(@RequestBody Search r) {
     return service.search(r);
+  }
+
+  /** Chi tiết một hóa đơn. */
+  @PostMapping("/bill")
+  public Bill bill(@Valid @RequestBody Id r) {
+    return service.bill(r.id());
   }
 
   /** Thu tiền mặt tại văn phòng BQL, kèm số biên lai và chứng từ đã upload qua /attachments. */
@@ -68,13 +85,69 @@ public class RoomUtilityManagementController {
     return service.cashPayment(r);
   }
 
+  // ── Báo cáo tách trách nhiệm ────────────────────────────────────────────────────────
+
+  /** Báo cáo của một hóa đơn. */
   @PostMapping("/reports")
   public List<Report> reports(@Valid @RequestBody Id r) {
-    return service.reports(r.id());
+    return reports.forBill(r.id());
   }
+
+  /** Hàng đợi báo cáo chờ xét, cũ nhất trước. */
+  @PostMapping("/reports/pending")
+  public List<Report> pendingReports() {
+    return reports.pending();
+  }
+
+  /** Chấp nhận hoặc bác bỏ một báo cáo (bắt buộc lý do). */
+  @PatchMapping("/reports/review")
+  public Report review(@Valid @RequestBody ReportReview r) {
+    return reports.review(r);
+  }
+
+  // ── Lỗi vi phạm ─────────────────────────────────────────────────────────────────────
 
   @PostMapping("/violations")
   public List<Violation> violations(@RequestBody(required = false) ViolationSearch r) {
-    return service.violations(r);
+    return violations.search(r);
+  }
+
+  /** Thu hồi một lỗi vi phạm (bắt buộc lý do). */
+  @PatchMapping("/violations/revoke")
+  public Violation revoke(@Valid @RequestBody ViolationRevoke r) {
+    return violations.revoke(r);
+  }
+
+  // ── Tạm ngưng dịch vụ: BQL thao tác ngoài thực tế rồi xác nhận ──────────────────────
+
+  /** Xác nhận đã tạm ngưng điện nước của phòng. */
+  @PatchMapping("/service/suspend")
+  public Bill suspend(@Valid @RequestBody ServiceAction r) {
+    return service.confirmSuspended(r);
+  }
+
+  /** Quyết định không tạm ngưng (bắt buộc lý do). */
+  @PatchMapping("/service/skip")
+  public Bill skip(@Valid @RequestBody ServiceAction r) {
+    return service.skipSuspension(r);
+  }
+
+  /** Xác nhận đã khôi phục điện nước sau khi phòng đóng tiền. */
+  @PatchMapping("/service/restore")
+  public Bill restore(@Valid @RequestBody ServiceAction r) {
+    return service.confirmRestored(r);
+  }
+
+  // ── Đề nghị kỷ luật ─────────────────────────────────────────────────────────────────
+
+  @PostMapping("/discipline-proposals")
+  public List<Discipline> disciplineProposals(@RequestBody(required = false) DisciplineSearch r) {
+    return discipline.search(r);
+  }
+
+  /** Đánh dấu đã xử lý một đề nghị kỷ luật, kèm ghi chú cách xử lý. */
+  @PatchMapping("/discipline-proposals/handle")
+  public Discipline handle(@Valid @RequestBody DisciplineHandle r) {
+    return discipline.handle(r);
   }
 }

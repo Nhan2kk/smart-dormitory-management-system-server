@@ -1,5 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.roomutility;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.*;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -27,51 +30,113 @@ public final class RoomUtilityDtos {
 
   public record Confirmation(@NotBlank String roomId, @NotBlank String note) {}
 
+  // ── Cấu hình lịch chốt và các mốc xử lý ─────────────────────────────────────────────
+
   /**
-   * Cấu hình kỳ thanh toán. Ngưỡng cảnh báo bỏ trống thì lấy mặc định: cảnh báo mức 1 trước hạn 72 giờ,
-   * mức 2 khi quá hạn 2 ngày, ghi lỗi khi quá hạn 4 ngày, mức 3 khi quá hạn 15 ngày hoặc 3 kỳ quá hạn
-   * trong 12 tháng.
+   * Cấu hình lịch chốt, hạn đóng và các mốc xử lý khi chậm đóng. Tất cả trường đều bắt buộc. Xem ý
+   * nghĩa từng trường ở RoomUtilitySchedule.
    */
   public record ScheduleInput(
-      @Min(1) @Max(28) int closeDay,
+      @Min(1) @Max(31) int closeDay,
       @Min(0) @Max(23) int closeHour,
-      @Min(1) @Max(60) int paymentDays,
+      @Min(1) @Max(31) int dueDayOfMonth,
       @Min(0) @Max(23) int dueHour,
+      @Min(0) @Max(59) int dueMinute,
+      @Min(1) @Max(15) int minPaymentDays,
+      @Min(1) @Max(720) int dueSoonWarningHours,
+      @Min(0) @Max(23) int dailyReminderHour,
+      @Min(1) @Max(30) int gracePeriodDays,
+      @Min(1) @Max(720) int finalWarningHoursBeforeGraceEnd,
+      boolean suspensionEnabled,
+      @Min(2) @Max(180) int disciplineOverdueDays,
+      @Min(2) @Max(12) int disciplineViolationCount,
+      @Min(1) @Max(24) int disciplineWindowMonths,
       boolean automaticIssue,
-      @NotNull Instant effectiveFrom,
-      @Min(1) @Max(1440) Integer warningHours,
-      @Min(1) @Max(60) Integer level2OverdueDays,
-      @Min(1) @Max(90) Integer violationOverdueDays,
-      @Min(1) @Max(180) Integer level3OverdueDays,
-      @Min(1) @Max(12) Integer level3OverdueCount) {}
+      /** Bắt buộc khi lưu; có thể trống khi chỉ xem trước. */
+      Instant effectiveFrom) {}
+
+  /** Xem trước các mốc của cấu hình cho một tháng mẫu (yyyy-MM, trống = tháng hiện tại). */
+  public record SchedulePreviewInput(
+      @NotNull @Valid ScheduleInput schedule,
+      @Pattern(regexp = "^$|^\\d{4}-(0[1-9]|1[0-2])$") String month) {}
 
   public record Schedule(
       String id,
       int closeDay,
       int closeHour,
-      int paymentDays,
+      /** Null ở cấu hình cũ: hạn = ngày chốt + paymentDays. */
+      Integer dueDayOfMonth,
       int dueHour,
+      int dueMinute,
+      int paymentDays,
+      int minPaymentDays,
+      int dueSoonWarningHours,
+      int dailyReminderHour,
+      int gracePeriodDays,
+      int finalWarningHoursBeforeGraceEnd,
+      boolean suspensionEnabled,
+      int disciplineOverdueDays,
+      int disciplineViolationCount,
+      int disciplineWindowMonths,
       boolean automaticIssue,
       Instant effectiveFrom,
-      int warningHours,
-      int level2OverdueDays,
-      int violationOverdueDays,
-      int level3OverdueDays,
-      int level3OverdueCount) {}
+      Instant createdAt) {}
 
-  /** Thành viên báo trưởng phòng đã thu tiền nhưng chưa đóng. */
+  /** Các mốc của một tháng mẫu theo cấu hình. */
+  public record SchedulePreview(
+      String month,
+      Instant closeAt,
+      Instant dueSoonAt,
+      Instant dueAt,
+      Instant firstDailyReminderAt,
+      Instant finalWarningAt,
+      Instant graceEndsAt,
+      Instant disciplineAt,
+      /** Số ngày từ lúc chốt tới hạn đóng. */
+      int paymentDays) {}
+
+  /** Quy định đang áp dụng (cho sinh viên) và các mốc của kỳ gần nhất làm ví dụ. */
+  public record PolicyView(Schedule schedule, SchedulePreview example) {}
+
+  // ── Báo cáo tách trách nhiệm ────────────────────────────────────────────────────────
+
+  /** Thành viên báo một người trong phòng (trưởng phòng hoặc thành viên khác). */
   public record ReportInput(
-      @NotBlank String billId, @NotBlank @Size(min = 10, max = 1000) String content) {}
+      @NotBlank String billId,
+      @NotBlank String accusedStudentId,
+      @NotBlank @Size(min = 10, max = 1000) String content) {}
+
+  /** BQL xét báo cáo: decision chỉ nhận ACCEPTED hoặc REJECTED. */
+  public record ReportReview(
+      @NotBlank String id,
+      @NotNull UtilityReportStatus decision,
+      @NotBlank @Size(min = 5, max = 1000) String note) {}
 
   public record Report(
       String id,
       String billId,
+      String roomId,
+      String roomCode,
+      UtilityReportType type,
+      UtilityReportStatus status,
+      /** Null khi người xem là người bị báo (giấu tên người báo). */
       String reporterId,
       String reporterName,
-      String representativeId,
-      String representativeName,
+      String accusedStudentId,
+      String accusedName,
       String content,
-      Instant createdAt) {}
+      Instant createdAt,
+      Instant reviewedAt,
+      String reviewedByName,
+      String reviewNote,
+      /** Hạn cuối gửi/xét trước khi ghi lỗi (= hết ân hạn). */
+      Instant reportDeadline,
+      /** Người xem là người gửi. */
+      boolean mine,
+      /** Người xem là người bị báo. */
+      boolean aboutMe) {}
+
+  // ── Lỗi vi phạm ─────────────────────────────────────────────────────────────────────
 
   public record Violation(
       String id,
@@ -81,12 +146,48 @@ public final class RoomUtilityDtos {
       String studentId,
       String studentName,
       String studentCode,
-      String reason,
+      ViolationReason reason,
+      ViolationStatus status,
       BigDecimal amount,
       int overdueDays,
-      Instant createdAt) {}
+      Instant createdAt,
+      Instant revokedAt,
+      String revokedByName,
+      String revokeReason) {}
 
   public record ViolationSearch(String roomId) {}
+
+  public record ViolationRevoke(@NotBlank String id, @NotBlank @Size(min = 10, max = 1000) String reason) {}
+
+  // ── Tạm ngưng dịch vụ ───────────────────────────────────────────────────────────────
+
+  /** BQL xác nhận một thao tác dịch vụ (tạm ngưng / không tạm ngưng / khôi phục). */
+  public record ServiceAction(@NotBlank String billId, @NotBlank @Size(min = 5, max = 1000) String note) {}
+
+  // ── Đề nghị kỷ luật ─────────────────────────────────────────────────────────────────
+
+  public record DisciplineSearch(DisciplineStatus status) {}
+
+  public record DisciplineHandle(@NotBlank String id, @NotBlank @Size(min = 5, max = 1000) String note) {}
+
+  public record Discipline(
+      String id,
+      String billId,
+      String roomId,
+      String roomCode,
+      /** Null nếu đề nghị theo phòng. */
+      String studentId,
+      String studentName,
+      String studentCode,
+      DisciplineReason reason,
+      Integer violationCount,
+      DisciplineStatus status,
+      Instant createdAt,
+      Instant handledAt,
+      String handledByName,
+      String handledNote) {}
+
+  // ── Thu tiền mặt ────────────────────────────────────────────────────────────────────
 
   /** BQL thu tiền mặt tại văn phòng; bắt buộc có số biên lai và ít nhất 1 chứng từ. */
   public record CashPayment(
@@ -95,6 +196,8 @@ public final class RoomUtilityDtos {
       String collectedFrom,
       @Size(max = 1000) String note,
       @NotEmpty @Size(max = 5) List<@NotBlank String> attachmentIds) {}
+
+  // ── Phòng và hóa đơn ────────────────────────────────────────────────────────────────
 
   public record Member(String id, String name) {}
 
@@ -113,7 +216,31 @@ public final class RoomUtilityDtos {
 
   public record Issue(@NotBlank String roomId, @NotNull Instant to, boolean finalSettlement) {}
 
-  public record Search(String roomId, boolean debtOnly) {}
+  /**
+   * Tìm hóa đơn. Các bộ lọc mới đều có thể bỏ trống.
+   *
+   * @param debtOnly chỉ hóa đơn chưa trả đã qua hạn
+   * @param stages chỉ các giai đoạn này
+   * @param serviceStates chỉ các trạng thái dịch vụ này
+   * @param pendingReportsOnly chỉ hóa đơn còn báo cáo chờ xét
+   */
+  public record Search(
+      String roomId,
+      boolean debtOnly,
+      List<RoomUtilityBillStage> stages,
+      List<RoomServiceState> serviceStates,
+      Boolean pendingReportsOnly) {
+    public Search(String roomId, boolean debtOnly) {
+      this(roomId, debtOnly, null, null, null);
+    }
+  }
+
+  /** Một mốc thời gian của hóa đơn; reached = đã tới mốc (theo giờ máy chủ). */
+  public record Milestone(BillMilestoneKey key, Instant at, boolean reached) {}
+
+  /** Sinh viên đã bị ghi lỗi trong hóa đơn. */
+  public record ViolatedStudent(
+      String id, String name, ViolationReason reason, ViolationStatus status) {}
 
   public record Bill(
       String id,
@@ -121,35 +248,63 @@ public final class RoomUtilityDtos {
       String roomCode,
       Instant periodFrom,
       Instant periodTo,
+      Instant issuedAt,
       Instant dueAt,
       String representativeId,
       String representativeName,
       BigDecimal electricityKwh,
       BigDecimal waterM3,
       BigDecimal amount,
+      /** PENDING | OVERDUE | PAID. */
       String status,
       Instant paidAt,
-      boolean canPay,
       String pricingSnapshot,
       boolean finalSettlement,
-      int warningLevel,
+      // Giai đoạn và mốc thời gian
+      RoomUtilityBillStage stage,
+      List<Milestone> milestones,
+      /** Mốc sắp tới gần nhất (null nếu đã đóng hoặc đã qua mọi mốc). */
+      Milestone nextMilestone,
       long overdueDays,
-      Instant level1WarnedAt,
-      Instant level2WarnedAt,
-      Instant violationRecordedAt,
-      String violationTarget,
-      Instant level3FlaggedAt,
-      Instant violationAt,
+      // Chia tiền tham khảo và quyền thanh toán
+      int memberCount,
+      /** Số tiền mỗi người (tham khảo, làm tròn lên 1.000 ₫). */
+      BigDecimal sharePerMember,
+      RoomUtilityPayer payableBy,
+      boolean canPay,
+      // Báo cáo
       boolean canReport,
-      boolean reported,
+      Instant reportDeadline,
+      List<Member> reportableMembers,
+      /** Báo cáo của người xem cho hóa đơn này (null nếu chưa gửi). */
+      Report myReport,
+      /** Người xem đang bị báo trong một báo cáo chưa bị bác bỏ. */
+      boolean reportedAgainstMe,
       int reportCount,
+      int pendingReportCount,
+      // Lỗi vi phạm
+      ViolationTarget violationTarget,
+      Instant violationRecordedAt,
+      Instant violationReviewHeldAt,
+      List<ViolatedStudent> violatedStudents,
+      // Dịch vụ
+      /** Cấu hình của kỳ có đề nghị tạm ngưng khi hết ân hạn hay không. */
+      boolean suspensionEnabled,
+      RoomServiceState serviceState,
+      Instant suspensionProposedAt,
+      Instant serviceSuspendedAt,
+      Instant restoreRequestedAt,
+      Instant serviceRestoredAt,
+      String serviceNote,
+      // Kỷ luật
+      Instant disciplineProposedAt,
+      // Thanh toán
       String paymentMethod,
       String paidBy,
       String paidByName,
       String cashReceiptNo,
       String cashNote,
-      List<fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse>
-          cashProofs) {}
+      List<AttachmentSummaryResponse> cashProofs) {}
 
   public record Preview(
       Account account,

@@ -1,13 +1,14 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
-import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityScheduleService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+/** Cấu hình lịch chốt, hạn đóng và các mốc xử lý khi chậm đóng điện nước. */
 @RestController
 @RequestMapping("/management/utility-tariffs/billing-schedule")
 @RequiredArgsConstructor
@@ -15,15 +16,23 @@ import org.springframework.web.bind.annotation.*;
     "(hasRole('ADMIN') or hasRole('EMPLOYEE')) and (hasRole('ADMIN') or"
         + " hasAuthority('gia_dien_nuoc.quan_ly'))")
 public class RoomUtilityScheduleController {
-  private final RoomUtilityService service;
+  private final RoomUtilityScheduleService service;
 
+  /** Lịch sử các phiên bản cấu hình, mới nhất trước. */
   @PostMapping("/search")
   public List<Schedule> search() {
     return service.schedules();
   }
 
+  /** Lưu một phiên bản cấu hình mới (có hiệu lực từ thời điểm tương lai). */
   @PostMapping("/configure")
   public Schedule configure(@Valid @RequestBody ScheduleInput r) {
     return service.configure(r);
+  }
+
+  /** Tính thử các mốc của cấu hình đang nhập cho một tháng mẫu. */
+  @PostMapping("/preview")
+  public SchedulePreview preview(@Valid @RequestBody SchedulePreviewInput r) {
+    return service.preview(r);
   }
 }

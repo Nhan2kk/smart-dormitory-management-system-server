@@ -28,7 +28,8 @@ class RoomUtilitySchemaTests {
           RoomUtilityHandover.class,
           RoomUtilityNotification.class,
           RoomUtilityReport.class,
-          RoomUtilityViolation.class
+          RoomUtilityViolation.class,
+          RoomUtilityDisciplineProposal.class
         }) cfg.addAnnotatedClass(c);
     cfg.setPhysicalNamingStrategy(
         new org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl());

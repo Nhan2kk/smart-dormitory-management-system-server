@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import fit.se.smartdormitorymanagementsystemserver.models.*;
@@ -15,7 +16,11 @@ class RoomUtilitySchedulerTests {
     var bills = mock(RoomUtilityBillRepository.class);
     var outbox = mock(RoomUtilityNotificationRepository.class);
     var delivery = mock(RoomUtilityNotificationService.class);
-    var scheduler = new RoomUtilityScheduler(service, rooms, bills, outbox, delivery);
+    var escalation =
+        mock(
+            fit.se.smartdormitorymanagementsystemserver.service.roomutility
+                .RoomUtilityEscalationService.class);
+    var scheduler = new RoomUtilityScheduler(service, rooms, bills, outbox, delivery, escalation);
     var first = new Room();
     first.setId("first");
     var second = new Room();
@@ -29,7 +34,7 @@ class RoomUtilitySchedulerTests {
     bill.setId("bill");
     when(bills.findByStatusInOrderByDueAtAsc(any())).thenReturn(List.of(bill));
     scheduler.scanReminders();
-    verify(service).remind("bill");
+    verify(escalation).advance(eq("bill"), any());
     var event = new RoomUtilityNotification();
     event.setId("event");
     when(outbox.findTop100ByDeliveredAtIsNullOrderByCreatedAtAsc()).thenReturn(List.of(event));
