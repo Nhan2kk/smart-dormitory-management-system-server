@@ -46,3 +46,5 @@ Màn hình `/registrations/applications` đang là ComingSoonPage; luồng đăn
 Backend: AttachmentServiceTests, DynamicReportExcelWriterTests và StudentExcelWriterTests (hợp đồng cũ). Web: build và lint các phần thay đổi. Mobile: typecheck và lint. Kiểm thử upload dùng mock storage/repository, không gửi tệp thực lên Cloudinary.
 
 Export lấy toàn bộ trang với size=100 để phù hợp API danh sách, không coi giới hạn mỗi trang là giới hạn tổng xuất. Không có dòng lỗi cạnh nút export. Bộ lọc không có dữ liệu thì gọi thông báo hệ thống dạng warning và không tạo file rỗng; lỗi kỹ thuật khác cũng đi qua thông báo hệ thống.
+
+DataTable không hiển thị nút hay dòng thông báo export trên lưới. Nút xuất nằm ở thanh công cụ của màn hình; ExportButton dùng trạng thái chung theo tableId để hiện spinner/Đang xuất và khóa bấm từ khi lấy dữ liệu cho đến khi tải file hoàn tất, kể cả khi thao tác thất bại hay không có dữ liệu.
