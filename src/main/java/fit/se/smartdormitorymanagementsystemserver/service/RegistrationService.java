@@ -40,12 +40,14 @@ import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.convert.DurationStyle;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -75,7 +77,8 @@ public class RegistrationService {
     private final DormSettlementService dormSettlementService;
     private final RegistrationCampaignBuildingQuotaRepository buildingQuotaRepository;
     private final StudentCohortResolver cohortResolver;
-    private final long paymentDeadlineHours;
+    /** Thời gian chờ thanh toán sau khi đăng ký, vd. 24h, 30m, 3m. */
+    private final Duration paymentDeadline;
     private final RegistrationPaymentAttemptRepository paymentAttempts;
     private final RegistrationPaymentPublisher paymentPublisher;
     private final SepayProperties sepayProperties;
@@ -102,7 +105,8 @@ public class RegistrationService {
             RegistrationPaymentPublisher paymentPublisher,
             SepayProperties sepayProperties,
             BedAvailabilityService bedAvailability,
-            @Value("${app.registration.payment-deadline-hours:24}") long paymentDeadlineHours) {
+            @Value("${app.registration.payment-deadline:${app.registration.payment-deadline-hours:24}h}")
+                    String paymentDeadline) {
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
         this.campaignAudienceRepository = campaignAudienceRepository;
@@ -119,7 +123,7 @@ public class RegistrationService {
         this.dormSettlementService = dormSettlementService;
         this.buildingQuotaRepository = buildingQuotaRepository;
         this.cohortResolver = cohortResolver;
-        this.paymentDeadlineHours = paymentDeadlineHours;
+        this.paymentDeadline = DurationStyle.detectAndParse(paymentDeadline);
         this.paymentAttempts = paymentAttempts;
         this.paymentPublisher = paymentPublisher;
         this.sepayProperties = sepayProperties;
@@ -204,7 +208,7 @@ public class RegistrationService {
         registration.setPricingPeriod(pricingPeriod);
         registration.setTotalAmount(computeTotalAmount(room, pricingPeriod));
         registration.setStatus(RegistrationStatus.PENDING_PAYMENT);
-        registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plusHours(paymentDeadlineHours));
+        registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plus(paymentDeadline));
         Registration saved = registrationRepository.save(registration);
         notifyStudent(saved, "SUBMITTED", "Đăng ký KTX đã được ghi nhận",
                 "Vui lòng thanh toán trước " + saved.getPaymentDeadline() + ".", NotifyKind.INFO);
@@ -303,7 +307,14 @@ public class RegistrationService {
         expirePaymentAttempts(registration);
         Registration saved = registrationRepository.save(registration);
         publishPaymentState(saved, "CANCELLED");
-        notifyStudent(saved, "CANCELLED", "Đăng ký KTX đã được hủy", "Bạn đã hủy đăng ký KTX.", NotifyKind.INFO);
+        String place = placeOf(saved);
+        notifyStudent(saved, "CANCELLED", "Đăng ký KTX đã được hủy",
+                "Bạn đã hủy đăng ký KTX (" + place + "). Giường đã được trả lại.", NotifyKind.INFO);
+        // Sinh viên tự hủy: báo cho ban quản lý (admin, nhân viên) để theo dõi chỗ trống.
+        notifier.staff("REGISTRATION", saved.getId(), "CANCELLED_BY_STUDENT", "Sinh viên hủy đăng ký KTX",
+                "Sinh viên " + student.getFullName() + " (" + student.getStudentCode() + ") đã hủy đăng ký "
+                        + place + ". Giường đã được trả lại.",
+                NotifyKind.WARNING, NotificationPriority.NORMAL, "/registrations/applications");
         auditRegistration(
                 "HUY_DANG_KY_KTX",
                 "Hủy đăng ký ký túc xá",
@@ -572,6 +583,12 @@ public class RegistrationService {
                 "bedId", registration.getBed().getId(),
                 "pricingPeriod", registration.getPricingPeriod().name(),
                 "totalAmount", registration.getTotalAmount());
+    }
+
+    /** Vd. "Tòa A · Phòng A102 · Giường 03". */
+    private static String placeOf(Registration registration) {
+        return registration.getBuilding().getName() + " · Phòng " + registration.getRoom().getCode()
+                + " · Giường " + registration.getBed().getCode();
     }
 
     private void releaseBed(Registration registration) {
