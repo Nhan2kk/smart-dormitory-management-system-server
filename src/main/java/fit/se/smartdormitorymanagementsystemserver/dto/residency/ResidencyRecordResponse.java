@@ -25,7 +25,11 @@ public record ResidencyRecordResponse(
         String roomTransferRequestId,
         String roomCheckoutRequestId,
         OffsetDateTime effectiveDate,
-        String endedReason) {
+        String endedReason,
+        /** Thời hạn đăng ký: 6months | 1year. */
+        String pricingPeriod,
+        /** Ngày kết thúc lưu trú dự kiến (ngày thanh toán + thời hạn đăng ký). */
+        OffsetDateTime expectedEndDate) {
 
     public static ResidencyRecordResponse from(ResidencyRecord record) {
         return from(record, null);
@@ -55,6 +59,8 @@ public record ResidencyRecordResponse(
                 record.getRoomTransferRequestId(),
                 record.getRoomCheckoutRequestId(),
                 record.getEffectiveDate(),
-                record.getEndedReason());
+                record.getEndedReason(),
+                record.getPricingPeriod() != null ? record.getPricingPeriod().toWireValue() : null,
+                record.getExpectedEndDate());
     }
 }

@@ -7,12 +7,16 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
+import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -36,13 +40,47 @@ import org.springframework.transaction.annotation.Transactional;
 public class ResidencyRecordService {
     private static final DateTimeFormatter CODE_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
+    /** Năm học nhập học bắt đầu từ tháng 8 (theo {@link StudentCohortResolver}). */
+    private static final int ACADEMIC_YEAR_START_MONTH = 8;
+
     private final ResidencyRecordRepository residencyRecordRepository;
     private final StudentRepository studentRepository;
+    private final RegistrationRepository registrationRepository;
 
     public ResidencyRecordService(
-            ResidencyRecordRepository residencyRecordRepository, StudentRepository studentRepository) {
+            ResidencyRecordRepository residencyRecordRepository,
+            StudentRepository studentRepository,
+            RegistrationRepository registrationRepository) {
         this.residencyRecordRepository = residencyRecordRepository;
         this.studentRepository = studentRepository;
+        this.registrationRepository = registrationRepository;
+    }
+
+    /**
+     * Ngày kết thúc lưu trú dự kiến của một đăng ký: tính từ ngày thanh toán (chưa có thì ngày duyệt, rồi
+     * {@code fallback}) cộng thời hạn đăng ký 6 tháng / 1 năm.
+     */
+    public static OffsetDateTime expectedEndOf(Registration registration, OffsetDateTime fallback) {
+        OffsetDateTime start = registration.getPaidAt() != null ? registration.getPaidAt()
+                : registration.getProcessedAt() != null ? registration.getProcessedAt()
+                : fallback;
+        if (start == null || registration.getPricingPeriod() == null) {
+            return null;
+        }
+        return start.plusMonths(registration.getPricingPeriod().getMonths());
+    }
+
+    /** Năm học hiện tại theo giờ Việt Nam, dạng "2026-2027". */
+    public static String currentSchoolYear() {
+        return StudentCohortResolver.academicYearOf(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")));
+    }
+
+    /** Lần ở hiện tại (hồ sơ mới nhất) của sinh viên: chuyển phòng/trả phòng giữ nguyên thời hạn đăng ký. */
+    private void inheritStayPeriod(ResidencyRecord record, String studentId) {
+        residencyRecordRepository.findFirstByStudentIdOrderByEffectiveDateDesc(studentId).ifPresent(previous -> {
+            record.setPricingPeriod(previous.getPricingPeriod());
+            record.setExpectedEndDate(previous.getExpectedEndDate());
+        });
     }
 
     @Transactional(readOnly = true)
@@ -70,6 +108,12 @@ public class ResidencyRecordService {
         record.setRoom(room);
         record.setBed(bed);
         record.setRegistrationId(registrationId);
+        if (registrationId != null) {
+            registrationRepository.findById(registrationId).ifPresent(registration -> {
+                record.setPricingPeriod(registration.getPricingPeriod());
+                record.setExpectedEndDate(expectedEndOf(registration, OffsetDateTime.now(ZoneOffset.UTC)));
+            });
+        }
         applyStudentAndCode(record, studentId);
         return residencyRecordRepository.save(record);
     }
@@ -98,6 +142,7 @@ public class ResidencyRecordService {
         record.setRoom(newRoom);
         record.setBed(newBed);
         record.setRoomTransferRequestId(roomTransferRequestId);
+        inheritStayPeriod(record, studentId);
         applyStudentAndCode(record, studentId);
         return residencyRecordRepository.save(record);
     }
@@ -120,6 +165,7 @@ public class ResidencyRecordService {
         record.setBed(bed);
         record.setRoomCheckoutRequestId(roomCheckoutRequestId);
         record.setEndedReason(endedReason);
+        inheritStayPeriod(record, studentId);
         applyStudentAndCode(record, studentId);
         return residencyRecordRepository.save(record);
     }
@@ -141,6 +187,18 @@ public class ResidencyRecordService {
     @Transactional(readOnly = true)
     public PageResponse<ResidencyRecordResponse> getRecords(
             int page, int size, String studentId, String keyword, String recordTypeValue) {
+        return getRecords(page, size, studentId, keyword, recordTypeValue, null);
+    }
+
+    /**
+     * {@code schoolYear} là niên khóa (khóa nhập học của sinh viên) dạng "2023-2024", "all" hoặc bỏ trống =
+     * mọi niên khóa. Khớp theo quy tắc {@link StudentCohortResolver#cohortOf(Student)}: ưu tiên
+     * {@code enrollmentDate} thuộc [01/08/startYear, 31/07/(startYear+1)], nếu không có thì đối chiếu trường
+     * {@code course}.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<ResidencyRecordResponse> getRecords(
+            int page, int size, String studentId, String keyword, String recordTypeValue, String schoolYear) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
@@ -157,10 +215,40 @@ public class ResidencyRecordService {
         if (recordType != null) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("recordType"), recordType));
         }
+        if (schoolYear != null && !schoolYear.isBlank() && !schoolYear.equalsIgnoreCase("all")) {
+            Integer startYear = StudentCohortResolver.startYear(schoolYear);
+            if (startYear == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Niên khóa không hợp lệ, định dạng đúng: 2025-2026");
+            }
+            specification = specification.and(cohortFilter(startYear));
+        }
         Page<ResidencyRecord> records = residencyRecordRepository.findAll(specification, pageable);
         Map<String, String> names = studentNames(records.getContent());
         return PageResponse.from(
                 records.map(record -> ResidencyRecordResponse.from(record, names.get(record.getStudentId()))));
+    }
+
+    /** Lọc hồ sơ lưu trú theo niên khóa (năm học nhập học) của sinh viên. */
+    private static Specification<ResidencyRecord> cohortFilter(int startYear) {
+        LocalDate cohortStart = LocalDate.of(startYear, ACADEMIC_YEAR_START_MONTH, 1);
+        LocalDate cohortEnd = cohortStart.plusYears(1);
+        String normalizedCohort = startYear + "-" + (startYear + 1);
+        String spacedCohort = startYear + " - " + (startYear + 1);
+        return (root, query, cb) -> {
+            Subquery<String> byCohort = query.subquery(String.class);
+            Root<Student> student = byCohort.from(Student.class);
+            byCohort.select(student.get("id"))
+                    .where(cb.or(
+                            cb.and(
+                                    cb.greaterThanOrEqualTo(student.get("enrollmentDate"), cohortStart),
+                                    cb.lessThan(student.get("enrollmentDate"), cohortEnd)),
+                            cb.and(
+                                    cb.isNull(student.get("enrollmentDate")),
+                                    cb.or(
+                                            cb.equal(cb.trim(student.get("course")), normalizedCohort),
+                                            cb.equal(cb.trim(student.get("course")), spacedCohort)))));
+            return root.get("studentId").in(byCohort);
+        };
     }
 
     /** Từ khóa khớp mã sinh viên, họ tên (không phân biệt hoa thường) hoặc đúng ID sinh viên. */

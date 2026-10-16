@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -92,6 +93,15 @@ public class ResidencyRecord {
 
     @Column(name = "ended_reason", columnDefinition = "TEXT")
     private String endedReason;
+
+    /** Thời hạn đăng ký của lần ở (6 tháng / 1 năm); chuyển phòng, trả phòng kế thừa từ hồ sơ trước. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pricing_period", length = 20)
+    private PricingPeriod pricingPeriod;
+
+    /** Ngày kết thúc lưu trú dự kiến = ngày thanh toán đăng ký + thời hạn đăng ký. */
+    @Column(name = "expected_end_date")
+    private OffsetDateTime expectedEndDate;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

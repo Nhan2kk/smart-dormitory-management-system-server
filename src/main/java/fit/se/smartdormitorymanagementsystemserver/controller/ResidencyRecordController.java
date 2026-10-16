@@ -26,7 +26,10 @@ public class ResidencyRecordController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String studentId,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String recordType) {
-        return ResponseEntity.ok(residencyRecordService.getRecords(page, size, studentId, keyword, recordType));
+            @RequestParam(required = false) String recordType,
+            // Niên khóa (khóa nhập học của sinh viên) dạng "2023-2024"; bỏ trống hoặc "all" = mọi niên khóa.
+            @RequestParam(required = false) String schoolYear) {
+        return ResponseEntity.ok(
+                residencyRecordService.getRecords(page, size, studentId, keyword, recordType, schoolYear));
     }
 }
