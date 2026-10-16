@@ -1,6 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilitySnapshot;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedHoldResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
@@ -10,6 +12,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
@@ -76,6 +79,7 @@ public class RegistrationService {
     private final RegistrationPaymentAttemptRepository paymentAttempts;
     private final RegistrationPaymentPublisher paymentPublisher;
     private final SepayProperties sepayProperties;
+    private final BedAvailabilityService bedAvailability;
 
     public RegistrationService(
             RegistrationRepository registrationRepository,
@@ -97,6 +101,7 @@ public class RegistrationService {
             RegistrationPaymentAttemptRepository paymentAttempts,
             RegistrationPaymentPublisher paymentPublisher,
             SepayProperties sepayProperties,
+            BedAvailabilityService bedAvailability,
             @Value("${app.registration.payment-deadline-hours:24}") long paymentDeadlineHours) {
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
@@ -118,6 +123,7 @@ public class RegistrationService {
         this.paymentAttempts = paymentAttempts;
         this.paymentPublisher = paymentPublisher;
         this.sepayProperties = sepayProperties;
+        this.bedAvailability = bedAvailability;
     }
 
     @Transactional
@@ -182,6 +188,9 @@ public class RegistrationService {
         if (bed.getStatus() != BedStatus.AVAILABLE) {
             throw new ApiException(HttpStatus.CONFLICT, "Giường đã được chọn bởi sinh viên khác");
         }
+        if (bedAvailability.heldByOther(bed.getId(), student.getId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Giường đang được sinh viên khác chọn", "BED_HELD", null);
+        }
         PricingPeriod pricingPeriod = parsePricingPeriod(requestDto.pricingPeriod());
 
         Registration registration = new Registration();
@@ -203,6 +212,7 @@ public class RegistrationService {
         bed.setStatus(BedStatus.RESERVED);
         bed.setStudentId(student.getId());
         bedRepository.save(bed);
+        bedAvailability.consume(student.getId(), bed.getId());
 
         auditRegistration(
                 "TAO_DANG_KY_KTX",
@@ -214,6 +224,35 @@ public class RegistrationService {
                 Map.of("studentId", student.getId()));
 
         return RegistrationResponse.from(saved);
+    }
+
+    /**
+     * Sinh viên bấm chọn giường: giữ tạm để người khác không chọn trùng (gọi lại để gia hạn). Chỉ giữ được giường
+     * còn trống, phòng không bảo trì, tầng đúng giới tính và khi sinh viên chưa có đăng ký đang hoạt động.
+     */
+    @Transactional(readOnly = true)
+    public BedHoldResponse holdBed(String bedId, boolean renew) {
+        Student student = currentUserService.getCurrentStudent();
+        if (!registrationRepository.findByStudentIdAndStatusIn(student.getId(), ACTIVE_STATUSES).isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Bạn đã có 1 đăng ký KTX đang hoạt động");
+        }
+        Bed bed = bedRepository.findById(bedId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy giường"));
+        if (bed.getStatus() != BedStatus.AVAILABLE || bed.getRoom().getStatus() == RoomStatus.MAINTENANCE) {
+            throw new ApiException(HttpStatus.CONFLICT, "Giường đã được chọn bởi sinh viên khác", "BED_TAKEN", null);
+        }
+        requireGenderMatch(student, bed.getRoom().getFloor());
+        return bedAvailability.hold(student.getId(), bed.getId(), renew);
+    }
+
+    public void releaseBedHold() {
+        bedAvailability.release(currentUserService.getCurrentStudent().getId());
+    }
+
+    @Transactional(readOnly = true)
+    public BedAvailabilitySnapshot availability() {
+        Student student = currentUserService.getCurrentStudent();
+        return bedAvailability.snapshot(student.getId(), cohortResolver.genderOf(student));
     }
 
     @Transactional

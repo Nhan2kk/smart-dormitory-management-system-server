@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
@@ -19,6 +20,7 @@ import lombok.Data;
 
 @Data
 @Entity
+@EntityListeners(BedChangeListener.class)
 @Table(name = "beds")
 public class Bed {
     @Id

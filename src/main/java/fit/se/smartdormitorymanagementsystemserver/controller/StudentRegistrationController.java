@@ -1,5 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilitySnapshot;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedHoldRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedHoldResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationService;
@@ -55,5 +58,23 @@ public class StudentRegistrationController {
     @PostMapping("/{id}/cancellation")
     public ResponseEntity<RegistrationResponse> cancel(@PathVariable String id) {
         return ResponseEntity.ok(service.cancel(id));
+    }
+
+    /** Số giường còn chọn được theo phòng/tầng/tòa + giường người khác đang giữ (cập nhật tiếp qua WebSocket). */
+    @PostMapping("/availability")
+    public ResponseEntity<BedAvailabilitySnapshot> availability() {
+        return ResponseEntity.ok(service.availability());
+    }
+
+    /** Giữ tạm giường vừa chọn (gọi lại định kỳ để gia hạn). */
+    @PostMapping("/bed-holds")
+    public ResponseEntity<BedHoldResponse> holdBed(@Valid @RequestBody BedHoldRequest request) {
+        return ResponseEntity.ok(service.holdBed(request.bedId(), Boolean.TRUE.equals(request.renew())));
+    }
+
+    @PostMapping("/bed-holds/release")
+    public ResponseEntity<Void> releaseBedHold() {
+        service.releaseBedHold();
+        return ResponseEntity.noContent().build();
     }
 }

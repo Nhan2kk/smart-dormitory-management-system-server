@@ -84,4 +84,28 @@ public interface BedRepository extends JpaRepository<Bed, String> {
     @Query("select bed.room.id, count(distinct bed.studentId) from Bed bed "
             + "where bed.status = :status and bed.studentId is not null group by bed.room.id")
     List<Object[]> countStudentsByRoom(@Param("status") BedStatus status);
+
+    /** Vị trí giường cho luồng chọn giường realtime: [bedId, bedStatus, roomId, floorId, buildingId, floorGender, roomStatus]. */
+    @Query("select bed.id, bed.status, room.id, floor.id, room.building.id, floor.gender, room.status "
+            + "from Bed bed join bed.room room join room.floor floor where bed.id in :ids")
+    List<Object[]> findLocations(@Param("ids") Collection<String> ids);
+
+    /** Giường còn trống theo phòng, bỏ phòng bảo trì: [roomId, floorId, buildingId, floorGender, count]. */
+    @Query("select room.id, floor.id, room.building.id, floor.gender, count(bed) from Bed bed "
+            + "join bed.room room join room.floor floor "
+            + "where bed.status = :status and room.status <> :excludedRoomStatus "
+            + "group by room.id, floor.id, room.building.id, floor.gender")
+    List<Object[]> countBedsByRoom(
+            @Param("status") BedStatus status,
+            @Param("excludedRoomStatus") RoomStatus excludedRoomStatus);
+
+    /** Như {@link #countBedsByRoom} nhưng chỉ trong một tòa. */
+    @Query("select room.id, floor.id, room.building.id, floor.gender, count(bed) from Bed bed "
+            + "join bed.room room join room.floor floor "
+            + "where bed.status = :status and room.status <> :excludedRoomStatus and room.building.id = :buildingId "
+            + "group by room.id, floor.id, room.building.id, floor.gender")
+    List<Object[]> countBedsByRoomInBuilding(
+            @Param("status") BedStatus status,
+            @Param("excludedRoomStatus") RoomStatus excludedRoomStatus,
+            @Param("buildingId") String buildingId);
 }

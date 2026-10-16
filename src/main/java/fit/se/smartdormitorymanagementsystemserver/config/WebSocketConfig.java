@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.config;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import fit.se.smartdormitorymanagementsystemserver.security.JwtService;
+import fit.se.smartdormitorymanagementsystemserver.service.BedAvailabilityService;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -84,6 +85,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 || "/user/queue/bill-payments".equals(destination)
                 || "/user/queue/iot/incidents".equals(destination)
                 || "/user/queue/iot/telemetry".equals(destination)) {
+            return;
+        }
+        // Chỗ trống giường khi đăng ký KTX: mọi tài khoản đăng nhập.
+        if (BedAvailabilityService.TOPIC.equals(destination)) {
             return;
         }
         // Kênh chung toàn hệ thống: chỉ quản lý.
