@@ -27,13 +27,23 @@ public final class RoomUtilityDtos {
 
   public record Confirmation(@NotBlank String roomId, @NotBlank String note) {}
 
+  /**
+   * Cấu hình kỳ thanh toán. Ngưỡng cảnh báo bỏ trống thì lấy mặc định: cảnh báo mức 1 trước hạn 72 giờ,
+   * mức 2 khi quá hạn 2 ngày, ghi lỗi khi quá hạn 4 ngày, mức 3 khi quá hạn 15 ngày hoặc 3 kỳ quá hạn
+   * trong 12 tháng.
+   */
   public record ScheduleInput(
-      @Min(1) @Max(31) int closeDay,
+      @Min(1) @Max(28) int closeDay,
       @Min(0) @Max(23) int closeHour,
       @Min(1) @Max(60) int paymentDays,
       @Min(0) @Max(23) int dueHour,
       boolean automaticIssue,
-      @NotNull Instant effectiveFrom) {}
+      @NotNull Instant effectiveFrom,
+      @Min(1) @Max(1440) Integer warningHours,
+      @Min(1) @Max(60) Integer level2OverdueDays,
+      @Min(1) @Max(90) Integer violationOverdueDays,
+      @Min(1) @Max(180) Integer level3OverdueDays,
+      @Min(1) @Max(12) Integer level3OverdueCount) {}
 
   public record Schedule(
       String id,
@@ -42,7 +52,49 @@ public final class RoomUtilityDtos {
       int paymentDays,
       int dueHour,
       boolean automaticIssue,
-      Instant effectiveFrom) {}
+      Instant effectiveFrom,
+      int warningHours,
+      int level2OverdueDays,
+      int violationOverdueDays,
+      int level3OverdueDays,
+      int level3OverdueCount) {}
+
+  /** Thành viên báo trưởng phòng đã thu tiền nhưng chưa đóng. */
+  public record ReportInput(
+      @NotBlank String billId, @NotBlank @Size(min = 10, max = 1000) String content) {}
+
+  public record Report(
+      String id,
+      String billId,
+      String reporterId,
+      String reporterName,
+      String representativeId,
+      String representativeName,
+      String content,
+      Instant createdAt) {}
+
+  public record Violation(
+      String id,
+      String billId,
+      String roomId,
+      String roomCode,
+      String studentId,
+      String studentName,
+      String studentCode,
+      String reason,
+      BigDecimal amount,
+      int overdueDays,
+      Instant createdAt) {}
+
+  public record ViolationSearch(String roomId) {}
+
+  /** BQL thu tiền mặt tại văn phòng; bắt buộc có số biên lai và ít nhất 1 chứng từ. */
+  public record CashPayment(
+      @NotBlank String billId,
+      @NotBlank @Size(max = 60) String receiptNo,
+      String collectedFrom,
+      @Size(max = 1000) String note,
+      @NotEmpty @Size(max = 5) List<@NotBlank String> attachmentIds) {}
 
   public record Member(String id, String name) {}
 
@@ -79,7 +131,25 @@ public final class RoomUtilityDtos {
       Instant paidAt,
       boolean canPay,
       String pricingSnapshot,
-      boolean finalSettlement) {}
+      boolean finalSettlement,
+      int warningLevel,
+      long overdueDays,
+      Instant level1WarnedAt,
+      Instant level2WarnedAt,
+      Instant violationRecordedAt,
+      String violationTarget,
+      Instant level3FlaggedAt,
+      Instant violationAt,
+      boolean canReport,
+      boolean reported,
+      int reportCount,
+      String paymentMethod,
+      String paidBy,
+      String paidByName,
+      String cashReceiptNo,
+      String cashNote,
+      List<fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse>
+          cashProofs) {}
 
   public record Preview(
       Account account,

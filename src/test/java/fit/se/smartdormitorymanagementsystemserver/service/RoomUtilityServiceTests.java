@@ -37,6 +37,9 @@ class RoomUtilityServiceTests {
   @Mock AuditLogService audit;
   @Mock PaymentCodeGenerator codes;
   @Mock VietQrUrlBuilder qr;
+  @Mock RoomUtilityReportRepository reports;
+  @Mock RoomUtilityViolationRepository violations;
+  @Mock AttachmentService attachments;
   RoomUtilityService service;
   RoomUtilityAccount account;
   Room room;
@@ -64,7 +67,10 @@ class RoomUtilityServiceTests {
             audit,
             config,
             codes,
-            qr);
+            qr,
+            reports,
+            violations,
+            attachments);
     room = new Room();
     room.setId("room");
     room.setCode("A101");
@@ -247,7 +253,8 @@ class RoomUtilityServiceTests {
     service.remind("bill");
     service.remind("bill");
     assertEquals("OVERDUE", b.getStatus());
-    verify(outbox, times(3)).save(any());
+    // Một thông báo cho phòng và một cho BQL; lần quét sau không gửi lại.
+    verify(outbox, times(2)).save(any());
   }
 
   @Test
@@ -257,8 +264,9 @@ class RoomUtilityServiceTests {
     when(bills.findLockedById("bill")).thenReturn(Optional.of(b));
     service.remind("bill");
     service.remind("bill");
-    assertNotNull(b.getMinuteReminderAt());
-    assertNull(b.getDayReminderAt());
+    // Trong 72 giờ cuối: chỉ một cảnh báo mức 1, không còn nhắc 1 ngày/15 phút như trước.
+    assertNotNull(b.getLevel1WarnedAt());
+    assertEquals(1, b.getWarningLevel());
     verify(outbox).save(any());
   }
 
@@ -445,5 +453,252 @@ class RoomUtilityServiceTests {
             service.issueInternal(new Issue("room", Instant.parse("2026-02-01T00:00:00Z"), false)));
     assertEquals(Instant.parse("2026-01-01T00:00:00Z"), account.getLastClosedAt());
     verify(bills, never()).save(any());
+  }
+
+  // ── Luồng cảnh báo / ghi lỗi / thu tiền mặt ──────────────────────────────
+
+  private static final Instant NOW = Instant.parse("2026-11-05T10:00:00Z");
+
+  private RoomUtilityBill dueIn(Duration untilDue) {
+    var b = bill();
+    b.setIssuedAt(NOW.minus(Duration.ofDays(10)));
+    b.setDueAt(NOW.plus(untilDue));
+    lenient().when(bills.findLockedById("bill")).thenReturn(Optional.of(b));
+    lenient().when(bills.findById("bill")).thenReturn(Optional.of(b));
+    return b;
+  }
+
+  private List<String> sentEvents() {
+    var capture = ArgumentCaptor.forClass(RoomUtilityNotification.class);
+    verify(outbox, atLeast(0)).save(capture.capture());
+    return capture.getAllValues().stream().map(RoomUtilityNotification::getId).toList();
+  }
+
+  @Test
+  void level1WarningStartsSeventyTwoHoursBeforeDeadline() {
+    var b = dueIn(Duration.ofHours(73));
+    service.escalate("bill", NOW);
+    assertNull(b.getLevel1WarnedAt());
+    verifyNoInteractions(outbox);
+
+    service.escalate("bill", NOW.plus(Duration.ofHours(2)));
+    assertNotNull(b.getLevel1WarnedAt());
+    assertEquals(1, b.getWarningLevel());
+    assertEquals("PENDING", b.getStatus());
+    assertEquals(List.of("ROOM_UTILITY:bill:LEVEL1"), sentEvents());
+  }
+
+  @Test
+  void overdueOpensPaymentToEveryMemberAndNotifiesStaff() {
+    var b = dueIn(Duration.ofMinutes(-1));
+    service.escalate("bill", NOW);
+    assertEquals("OVERDUE", b.getStatus());
+    assertEquals(1, b.getWarningLevel());
+    assertNull(b.getLevel2WarnedAt());
+    assertEquals(
+        List.of("ROOM_UTILITY:bill:OVERDUE", "ROOM_UTILITY:bill:STAFF_OVERDUE"), sentEvents());
+
+    actor.setId("s2");
+    when(codes.nextRoomUtility()).thenReturn("KTX00000002");
+    assertEquals(250000, service.payment("bill").amount());
+  }
+
+  @Test
+  void level2WarningAfterTwoOverdueDaysMentionsReportDeadline() {
+    var b = dueIn(Duration.ofDays(-2).minusMinutes(1));
+    service.escalate("bill", NOW);
+    assertEquals(2, b.getWarningLevel());
+    assertNotNull(b.getLevel2WarnedAt());
+    assertNull(b.getViolationRecordedAt());
+    verifyNoInteractions(violations);
+    var capture = ArgumentCaptor.forClass(RoomUtilityNotification.class);
+    verify(outbox, times(4)).save(capture.capture());
+    var level2 =
+        capture.getAllValues().stream()
+            .filter(n -> n.getId().equals("ROOM_UTILITY:bill:LEVEL2"))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(level2.getContent().contains("báo trên ứng dụng trước"));
+    assertTrue(level2.getRecipientIds().contains("s1"));
+    assertTrue(level2.getRecipientIds().contains("s2"));
+  }
+
+  @Test
+  void withoutReportEveryRoomMemberGetsViolationAfterFourDays() {
+    var b = dueIn(Duration.ofDays(-4).minusMinutes(1));
+    service.escalate("bill", NOW);
+    var capture = ArgumentCaptor.forClass(RoomUtilityViolation.class);
+    verify(violations, times(2)).save(capture.capture());
+    assertEquals(
+        Set.of("s1", "s2"),
+        capture.getAllValues().stream()
+            .map(RoomUtilityViolation::getStudentId)
+            .collect(java.util.stream.Collectors.toSet()));
+    assertTrue(capture.getAllValues().stream().allMatch(v -> "ROOM_UNPAID".equals(v.getReason())));
+    assertEquals("ROOM", b.getViolationTarget());
+    assertNotNull(b.getViolationRecordedAt());
+
+    // Quét lại không ghi lỗi trùng.
+    service.escalate("bill", NOW.plusSeconds(60));
+    verify(violations, times(2)).save(any());
+  }
+
+  @Test
+  void reportedRepresentativeIsTheOnlyOneRecorded() {
+    var b = dueIn(Duration.ofDays(-4).minusMinutes(1));
+    var report = new RoomUtilityReport();
+    report.setReporterId("s2");
+    report.setRepresentativeId("s1");
+    when(reports.findByBillIdOrderByCreatedAtAsc("bill")).thenReturn(List.of(report));
+    service.escalate("bill", NOW);
+    var capture = ArgumentCaptor.forClass(RoomUtilityViolation.class);
+    verify(violations).save(capture.capture());
+    assertEquals("s1", capture.getValue().getStudentId());
+    assertEquals("REPRESENTATIVE_COLLECTED", capture.getValue().getReason());
+    assertEquals("REPRESENTATIVE", b.getViolationTarget());
+    assertTrue(sentEvents().contains("ROOM_UTILITY:bill:VIOLATION_ROOM"));
+  }
+
+  @Test
+  void level3AfterFifteenDaysOrThirdOverduePeriod() {
+    var late = dueIn(Duration.ofDays(-15).minusMinutes(1));
+    service.escalate("bill", NOW);
+    assertEquals(3, late.getWarningLevel());
+    assertNotNull(late.getLevel3FlaggedAt());
+    assertTrue(sentEvents().contains("ROOM_UTILITY:bill:STAFF_LEVEL3"));
+  }
+
+  @Test
+  void thirdOverduePeriodInYearEscalatesImmediately() {
+    var b = dueIn(Duration.ofMinutes(-1));
+    when(bills.countByRoomIdAndOverdueNotifiedAtAfter(eq("room"), any())).thenReturn(3L);
+    service.escalate("bill", NOW);
+    assertEquals(3, b.getWarningLevel());
+    assertNull(b.getViolationRecordedAt());
+  }
+
+  @Test
+  void thresholdsComeFromScheduleActiveWhenBillWasIssued() {
+    var schedule = new RoomUtilitySchedule();
+    schedule.setWarningHours(24);
+    schedule.setLevel2OverdueDays(1);
+    schedule.setViolationOverdueDays(3);
+    when(schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(any()))
+        .thenReturn(List.of(schedule));
+    var b = dueIn(Duration.ofHours(30));
+    service.escalate("bill", NOW);
+    assertNull(b.getLevel1WarnedAt());
+    service.escalate("bill", NOW.plus(Duration.ofHours(7)));
+    assertNotNull(b.getLevel1WarnedAt());
+    service.escalate("bill", NOW.plus(Duration.ofHours(30)).plus(Duration.ofDays(1)));
+    assertEquals(2, b.getWarningLevel());
+    assertNull(b.getViolationRecordedAt());
+    service.escalate("bill", NOW.plus(Duration.ofHours(30)).plus(Duration.ofDays(3)));
+    assertNotNull(b.getViolationRecordedAt());
+  }
+
+  @Test
+  void paymentStopsEscalation() {
+    var b = dueIn(Duration.ofDays(-1));
+    b.setStatus("PAID");
+    service.escalate("bill", NOW.plus(Duration.ofDays(30)));
+    verifyNoInteractions(outbox, violations);
+    assertNull(b.getWarningLevel());
+  }
+
+  @Test
+  void onlyNonRepresentativeMemberMayReportOverdueBillBeforeViolation() {
+    var b = dueIn(Duration.ofHours(5));
+    actor.setId("s2");
+    var input = new ReportInput("bill", "Trưởng phòng đã thu 120.000đ mỗi người từ ngày 01/11");
+    assertThrows(ApiException.class, () -> service.report(input));
+
+    b.setStatus("OVERDUE");
+    actor.setId("s1");
+    assertThrows(ApiException.class, () -> service.report(input));
+
+    actor.setId("s2");
+    var saved = service.report(input);
+    assertEquals("s1", saved.representativeId());
+    verify(reports).save(any());
+
+    when(reports.existsByBillIdAndReporterId("bill", "s2")).thenReturn(true);
+    assertThrows(ApiException.class, () -> service.report(input));
+
+    b.setViolationRecordedAt(NOW);
+    assertThrows(ApiException.class, () -> service.report(input));
+  }
+
+  @Test
+  void studentSeesOnlyOwnReport() {
+    dueIn(Duration.ofDays(-1));
+    var mine = new RoomUtilityReport();
+    mine.setReporterId("s2");
+    mine.setRepresentativeId("s1");
+    var other = new RoomUtilityReport();
+    other.setReporterId("s3");
+    other.setRepresentativeId("s1");
+    when(reports.findByBillIdOrderByCreatedAtAsc("bill")).thenReturn(List.of(mine, other));
+    actor.setId("s2");
+    assertEquals(1, service.reports("bill").size());
+  }
+
+  @Test
+  void cashPaymentNeedsRoomPayerAndRecordsReceipt() {
+    var b = dueIn(Duration.ofDays(-3));
+    b.setStatus("OVERDUE");
+    actor.setId("staff");
+    actor.setRole(UserRole.ADMIN);
+    assertThrows(
+        ApiException.class,
+        () ->
+            service.cashPayment(
+                new CashPayment("bill", "BL-001", "outsider", null, List.of("proof"))));
+    assertEquals("OVERDUE", b.getStatus());
+
+    var result =
+        service.cashPayment(new CashPayment("bill", " BL-001 ", "s2", "Nộp tại văn phòng", List.of("proof")));
+    verify(attachments, atLeastOnce()).validateExists(List.of("proof"));
+    assertEquals("PAID", b.getStatus());
+    assertEquals("CASH", b.getPaymentMethod());
+    assertEquals("BL-001", b.getCashReceiptNo());
+    assertEquals("proof", b.getCashProofIds());
+    assertEquals("staff", b.getCashCollectedBy());
+    assertEquals("s2", b.getPaidBy());
+    assertEquals("PAID", result.status());
+    assertThrows(
+        ApiException.class,
+        () -> service.cashPayment(new CashPayment("bill", "BL-002", null, null, List.of("proof"))));
+  }
+
+  @Test
+  void configurationRejectsThresholdsOutOfOrder() {
+    Instant future = Instant.now().plus(Duration.ofDays(1));
+    assertThrows(
+        ApiException.class,
+        () -> service.configure(new ScheduleInput(25, 0, 10, 17, true, future, 72, 4, 4, 15, 3)));
+    assertThrows(
+        ApiException.class,
+        () -> service.configure(new ScheduleInput(25, 0, 2, 17, true, future, 72, 2, 4, 15, 3)));
+    assertThrows(
+        ApiException.class,
+        () -> service.configure(new ScheduleInput(25, 0, 10, 17, true, future, 72, 2, 4, 4, 3)));
+    var saved = service.configure(new ScheduleInput(25, 0, 10, 17, true, future, null, null, null, null, null));
+    assertEquals(72, saved.warningHours());
+    assertEquals(2, saved.level2OverdueDays());
+    assertEquals(4, saved.violationOverdueDays());
+    assertEquals(15, saved.level3OverdueDays());
+    assertEquals(3, saved.level3OverdueCount());
+  }
+
+  @Test
+  void billAlreadyMarkedOverdueByOlderVersionStillGetsLevelOne() {
+    var b = dueIn(Duration.ofDays(-1));
+    b.setStatus("OVERDUE");
+    b.setOverdueNotifiedAt(NOW.minus(Duration.ofHours(20)));
+    b.setWarningLevel(0);
+    service.escalate("bill", NOW);
+    assertEquals(1, b.getWarningLevel());
+    verifyNoInteractions(outbox);
   }
 }

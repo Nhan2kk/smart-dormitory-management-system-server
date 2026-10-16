@@ -65,4 +65,21 @@ public class StudentRoomUtilityController {
   public BillPaymentQrResponse payment(@Valid @RequestBody Id r) {
     return service.payment(r.id());
   }
+
+  /** Báo trưởng phòng đã thu tiền nhưng chưa đóng (khi hóa đơn đã quá hạn, trước mốc ghi lỗi). */
+  @PostMapping("/report")
+  public Report report(@Valid @RequestBody ReportInput r) {
+    return service.report(r);
+  }
+
+  @PostMapping("/reports")
+  public List<Report> reports(@Valid @RequestBody Id r) {
+    return service.reports(r.id());
+  }
+
+  /** Các lỗi vi phạm nội quy tài chính của chính sinh viên. */
+  @PostMapping("/violations")
+  public List<Violation> violations() {
+    return service.myViolations();
+  }
 }

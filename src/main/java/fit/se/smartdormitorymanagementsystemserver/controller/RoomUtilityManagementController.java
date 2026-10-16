@@ -61,4 +61,20 @@ public class RoomUtilityManagementController {
   public List<Bill> search(@RequestBody Search r) {
     return service.search(r);
   }
+
+  /** Thu tiền mặt tại văn phòng BQL, kèm số biên lai và chứng từ đã upload qua /attachments. */
+  @PostMapping("/cash-payment")
+  public Bill cashPayment(@Valid @RequestBody CashPayment r) {
+    return service.cashPayment(r);
+  }
+
+  @PostMapping("/reports")
+  public List<Report> reports(@Valid @RequestBody Id r) {
+    return service.reports(r.id());
+  }
+
+  @PostMapping("/violations")
+  public List<Violation> violations(@RequestBody(required = false) ViolationSearch r) {
+    return service.violations(r);
+  }
 }

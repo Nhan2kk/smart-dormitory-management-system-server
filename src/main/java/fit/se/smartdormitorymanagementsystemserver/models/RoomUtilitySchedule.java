@@ -16,6 +16,13 @@ public class RoomUtilitySchedule {
   private boolean automaticIssue;
   private Instant effectiveFrom;
 
+  // Ngưỡng cảnh báo/xử lý của kỳ thanh toán (null ở cấu hình cũ: dùng mặc định).
+  private Integer warningHours;
+  private Integer level2OverdueDays;
+  private Integer violationOverdueDays;
+  private Integer level3OverdueDays;
+  private Integer level3OverdueCount;
+
   @Column(length = 36)
   private String createdBy;
 

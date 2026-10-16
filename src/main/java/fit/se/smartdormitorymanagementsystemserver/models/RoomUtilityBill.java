@@ -72,5 +72,34 @@ public class RoomUtilityBill {
   private Instant minuteReminderAt;
   private Instant dueReminderAt;
   private Instant overdueNotifiedAt;
+
+  // Mức cảnh báo: 0 chưa cảnh báo, 1 sắp tới hạn, 2 quá hạn, 3 đề nghị kỷ luật.
+  private Integer warningLevel;
+  private Instant level1WarnedAt;
+  private Instant level2WarnedAt;
+  // Ghi lỗi vi phạm nội quy tài chính: ROOM (cả phòng) hoặc REPRESENTATIVE (trưởng phòng bị báo).
+  private Instant violationRecordedAt;
+
+  @Column(length = 20)
+  private String violationTarget;
+
+  private Instant level3FlaggedAt;
+
+  // SEPAY | CASH | ZERO
+  @Column(length = 10)
+  private String paymentMethod;
+
+  @Column(length = 60)
+  private String cashReceiptNo;
+
+  @Column(columnDefinition = "TEXT")
+  private String cashProofIds;
+
+  @Column(length = 36)
+  private String cashCollectedBy;
+
+  @Column(columnDefinition = "TEXT")
+  private String cashNote;
+
   @Version private long version;
 }
