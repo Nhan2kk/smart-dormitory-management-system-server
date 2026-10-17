@@ -7,6 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.AuditLog;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import fit.se.smartdormitorymanagementsystemserver.repository.AuditLogDocumentSanitizer;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
@@ -103,5 +104,39 @@ class AuditLogReadCompatibilityTests {
                     .append("id", "s1")
                     .append("warningHours", 72));
     assertThrows(RuntimeException.class, () -> converter.read(LegacyAuditLog.class, doc));
+  }
+
+  private final AuditLogDocumentSanitizer sanitizer = new AuditLogDocumentSanitizer();
+
+  @Test
+  void nestedClassOfChangedRecordIsStrippedBeforeReading() {
+    // Nhật ký cũ có danh sách/object con kèm _class của record đã đổi cấu trúc.
+    var nested =
+        new Document("_class", RoomUtilityDtos.Schedule.class.getName())
+            .append("id", "s1")
+            .append("warningHours", 72);
+    var doc =
+        new Document("_id", "log-3")
+            .append("afterData", new Document("items", List.of(nested)).append("one", nested));
+    assertThrows(RuntimeException.class, () -> converter.read(AuditLog.class, doc));
+
+    var log = converter.read(AuditLog.class, sanitizer.sanitize(doc));
+    var items = (List<?>) log.getAfterData().get("items");
+    assertEquals(Map.of("id", "s1", "warningHours", 72), items.get(0));
+    assertEquals(Map.of("id", "s1", "warningHours", 72), log.getAfterData().get("one"));
+  }
+
+  @Test
+  void legacyArrayAndStringPayloadsAreWrapped() {
+    var doc =
+        new Document("_id", "log-4")
+            .append("afterData", List.of("a", "b"))
+            .append("beforeData", "text")
+            .append("metadata", null);
+    assertThrows(RuntimeException.class, () -> converter.read(AuditLog.class, doc));
+
+    var log = converter.read(AuditLog.class, sanitizer.sanitize(doc));
+    assertEquals(List.of("a", "b"), log.getAfterData().get("value"));
+    assertEquals("text", log.getBeforeData().get("value"));
   }
 }
