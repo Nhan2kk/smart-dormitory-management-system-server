@@ -23,11 +23,12 @@ class RegistrationRepresentativeServiceTests {
   @InjectMocks RegistrationRepresentativeService service;
 
   @Test
-  void selectListsIncludeMasterDataWithoutRegistrations() {
-    when(campaigns.findRepresentativeFilterOptions())
-        .thenReturn(
-            java.util.Collections.singletonList(
-                new Object[] {"campaign-id", "DK2026", "Đợt 2026"}));
+  void selectListsUseCurrentCampaignsWithoutRegistrations() {
+    var campaign = new fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign();
+    campaign.setId("campaign-id");
+    campaign.setCode("DK2026");
+    campaign.setName("Đợt 2026");
+    when(campaigns.findOpen(any(java.time.OffsetDateTime.class))).thenReturn(List.of(campaign));
     when(rooms.findRepresentativeFilterOptions())
         .thenReturn(java.util.Collections.singletonList(new Object[] {"room-id", "A101"}));
     var result = service.options();
@@ -41,7 +42,7 @@ class RegistrationRepresentativeServiceTests {
 
   @Test
   void emptyMasterDataReturnsEmptyListsWithoutInventedChoices() {
-    when(campaigns.findRepresentativeFilterOptions()).thenReturn(List.of());
+    when(campaigns.findOpen(any(java.time.OffsetDateTime.class))).thenReturn(List.of());
     when(rooms.findRepresentativeFilterOptions()).thenReturn(List.of());
     var result = service.options();
     assertTrue(result.campaigns().isEmpty());

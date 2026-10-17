@@ -39,6 +39,10 @@ public class AuditLogService {
         return repository.findTop100ByOrderByOccurredAtDesc();
     }
 
+    public List<AuditLog> getLatestAccessControl() {
+        return repository.findTop100ByCategoryOrderByOccurredAtDesc(ACCESS_CONTROL_CATEGORY);
+    }
+
     public AuditLog recordSuccess(
             String category,
             String action,

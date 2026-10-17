@@ -6,6 +6,7 @@ import fit.se.smartdormitorymanagementsystemserver.service.StudentService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,6 +20,12 @@ public class StudentProfileController {
     public StudentProfileController(CurrentUserService currentUserService, StudentService studentService) {
         this.currentUserService = currentUserService;
         this.studentService = studentService;
+    }
+
+    /** POST cho web mới; giữ GET cũ trong giai đoạn các client đang deploy chuyển đổi. */
+    @PostMapping
+    public ResponseEntity<StudentResponse> readProfile() {
+        return getProfile();
     }
 
     @GetMapping

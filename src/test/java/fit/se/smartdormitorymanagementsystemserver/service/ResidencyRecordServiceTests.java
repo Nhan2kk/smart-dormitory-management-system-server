@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.Bed;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
@@ -96,5 +98,38 @@ class ResidencyRecordServiceTests {
         assertThrows(ApiException.class, () -> service.getRecords(0, 10, null, null, null, "2025-2027"));
         assertThrows(ApiException.class, () -> service.getRecords(0, 10, null, null, null, "2025"));
         assertTrue(ResidencyRecordService.currentSchoolYear().matches("\\d{4}-\\d{4}"));
+    }
+
+    /** Trang chủ lấy phòng/giường và hạn từ hồ sơ mới nhất, kể cả sau khi chuyển phòng. */
+    @Test
+    void currentResidenceReturnsLatestTransferredRoomAndActualExpiry() {
+        var room = new Room();
+        room.setId("room-a102");
+        room.setCode("A102");
+        var bed = new Bed();
+        bed.setId("bed-a102-01");
+        bed.setCode("A102-01");
+        var latest = new ResidencyRecord();
+        latest.setStudentId("s1");
+        latest.setRecordType(ResidencyRecordType.ROOM_TRANSFER);
+        latest.setRoom(room);
+        latest.setBed(bed);
+        latest.setExpectedEndDate(OffsetDateTime.parse("2026-03-10T00:00:00+07:00"));
+        when(records.findFirstByStudentIdOrderByEffectiveDateDesc("s1")).thenReturn(Optional.of(latest));
+
+        var result = service.getCurrentOrThrow("s1");
+        assertEquals("A102", result.roomCode());
+        assertEquals("A102-01", result.bedCode());
+        // Quá hạn không tự xóa hồ sơ đang ở; frontend phải hiển thị số ngày quá hạn.
+        assertEquals(latest.getExpectedEndDate(), result.expectedEndDate());
+    }
+
+    @Test
+    void latestCheckoutDoesNotExposeThePreviousRoomAsCurrentResidence() {
+        var latest = new ResidencyRecord();
+        latest.setRecordType(ResidencyRecordType.CHECKOUT);
+        when(records.findFirstByStudentIdOrderByEffectiveDateDesc("s1")).thenReturn(Optional.of(latest));
+        assertTrue(service.findCurrent("s1").isEmpty());
+        assertThrows(ApiException.class, () -> service.getCurrentOrThrow("s1"));
     }
 }

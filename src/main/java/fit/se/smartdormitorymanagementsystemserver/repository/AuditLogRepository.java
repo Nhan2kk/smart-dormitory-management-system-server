@@ -6,4 +6,6 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 
 public interface AuditLogRepository extends MongoRepository<AuditLog, String> {
     List<AuditLog> findTop100ByOrderByOccurredAtDesc();
+
+    List<AuditLog> findTop100ByCategoryOrderByOccurredAtDesc(String category);
 }

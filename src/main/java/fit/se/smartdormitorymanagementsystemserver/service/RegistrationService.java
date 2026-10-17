@@ -342,7 +342,10 @@ public class RegistrationService {
         validatePage(page, size);
         RegistrationStatus parsedStatus = parseStatusOrNull(status);
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Specification<Registration> specification = (root, query, cb) -> cb.conjunction();
+        var currentCampaignIds = campaignRepository.findOpen(OffsetDateTime.now(java.time.ZoneOffset.UTC))
+                .stream().map(RegistrationCampaign::getId).toList();
+        Specification<Registration> specification = (root, query, cb) -> currentCampaignIds.isEmpty()
+                ? cb.disjunction() : root.get("campaign").get("id").in(currentCampaignIds);
         if (parsedStatus != null) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("status"), parsedStatus));
         }

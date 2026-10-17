@@ -6,6 +6,7 @@ import fit.se.smartdormitorymanagementsystemserver.service.ResidencyRecordServic
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,6 +22,12 @@ public class StudentResidencyRecordController {
             ResidencyRecordService residencyRecordService) {
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;
+    }
+
+    /** POST cho web mới; không nhận studentId từ client. GET cũ còn giữ để tương thích mobile. */
+    @PostMapping
+    public ResponseEntity<ResidencyRecordResponse> readCurrentResidence() {
+        return getCurrentResidency();
     }
 
     @GetMapping

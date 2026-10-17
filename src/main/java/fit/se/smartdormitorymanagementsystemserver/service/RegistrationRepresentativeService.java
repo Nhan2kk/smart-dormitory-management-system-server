@@ -27,9 +27,13 @@ public class RegistrationRepresentativeService {
   @Transactional(readOnly = true)
   public PageResponse<Row> search(Search request) {
     current.requireStaff();
+    var currentCampaignIds = campaigns.findOpen(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC))
+        .stream().map(RegistrationCampaign::getId).toList();
     Specification<Registration> spec =
         (root, query, cb) -> {
           var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
+          predicates.add(currentCampaignIds.isEmpty() ? cb.disjunction()
+              : root.get("campaign").get("id").in(currentCampaignIds));
           if (has(request.studentName())) {
             var sub = query.subquery(String.class);
             var student = sub.from(Student.class);
@@ -94,8 +98,8 @@ public class RegistrationRepresentativeService {
   public FilterOptions options() {
     current.requireStaff();
     return new FilterOptions(
-        campaigns.findRepresentativeFilterOptions().stream()
-            .map(r -> new Option((String) r[0], r[1] + " · " + r[2]))
+        campaigns.findOpen(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)).stream()
+            .map(campaign -> new Option(campaign.getId(), campaign.getCode() + " · " + campaign.getName()))
             .toList(),
         rooms.findRepresentativeFilterOptions().stream()
             .map(r -> new Option((String) r[0], (String) r[1]))

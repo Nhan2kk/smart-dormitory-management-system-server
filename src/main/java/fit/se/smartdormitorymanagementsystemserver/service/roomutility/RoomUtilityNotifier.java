@@ -31,7 +31,7 @@ public class RoomUtilityNotifier {
   /** Đường dẫn mở khi bấm thông báo. */
   public static final String STUDENT_PATH = "/student/utilities";
 
-  public static final String STAFF_PATH = "/payments";
+  public static final String STAFF_PATH = "/utilities/room-bills";
 
   private final RoomUtilityNotificationRepository outbox;
   private final RoomUtilityDirectory directory;
