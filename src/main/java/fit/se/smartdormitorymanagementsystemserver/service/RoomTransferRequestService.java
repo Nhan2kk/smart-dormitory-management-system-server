@@ -419,13 +419,15 @@ public class RoomTransferRequestService {
             String toDate) {
         currentUserService.requireStaff();
         validatePage(page, size);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
+        var pageable = PageRequest.of(page, size);
         Specification<RoomTransferRequest> specification = buildSpecification(
                 normalize(keyword),
                 parseStatus(status),
                 normalize(currentBuildingId),
                 normalize(desiredBuildingId));
         specification = applyDateRange(specification, fromDate, toDate);
+        specification = specification.and(RequestStatusOrder.byPriority(
+                RoomTransferStatus.PENDING, RoomTransferStatus.INSPECTION_SCHEDULED, RoomTransferStatus.INSPECTED, RoomTransferStatus.AWAITING_SETTLEMENT, RoomTransferStatus.APPROVED, RoomTransferStatus.EXPIRED, RoomTransferStatus.REJECTED));
         return toPageResponse(requestRepository.findAll(specification, pageable).map(this::syncSettlement));
     }
 

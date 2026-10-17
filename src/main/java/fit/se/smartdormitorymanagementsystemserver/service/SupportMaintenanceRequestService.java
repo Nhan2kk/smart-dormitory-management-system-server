@@ -153,10 +153,12 @@ public class SupportMaintenanceRequestService {
             String buildingId) {
         currentUserService.requireStaff();
         validatePage(page, size);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
+        var pageable = PageRequest.of(page, size);
         Specification<SupportMaintenanceRequest> specification = buildSpecification(
                 normalize(keyword), parseStatus(status), parsePriorityOrNull(priority),
                 parseIssueTypeOrNull(issueType), normalize(buildingId));
+        specification = specification.and(RequestStatusOrder.byPriority(
+                SupportMaintenanceStatus.PENDING, SupportMaintenanceStatus.REOPENED, SupportMaintenanceStatus.RECEIVED, SupportMaintenanceStatus.REPAIRED, SupportMaintenanceStatus.COMPLETED, SupportMaintenanceStatus.REJECTED));
         return PageResponse.from(
                 requestRepository.findAll(specification, pageable).map(this::toResponseWithAutoConfirm));
     }

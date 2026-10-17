@@ -227,9 +227,11 @@ public class RoomCheckoutRequestService {
             int page, int size, String keyword, String status, String buildingId, String roomId) {
         currentUserService.requireStaff();
         validatePage(page, size);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
+        var pageable = PageRequest.of(page, size);
         Specification<RoomCheckoutRequest> specification =
                 buildSpecification(normalize(keyword), parseStatus(status), normalize(buildingId), normalize(roomId));
+        specification = specification.and(RequestStatusOrder.byPriority(
+                RoomCheckoutStatus.PENDING, RoomCheckoutStatus.INSPECTION_SCHEDULED, RoomCheckoutStatus.INSPECTED, RoomCheckoutStatus.AWAITING_SETTLEMENT, RoomCheckoutStatus.APPROVED, RoomCheckoutStatus.EXPIRED, RoomCheckoutStatus.REJECTED));
         return PageResponse.from(requestRepository
                 .findAll(specification, pageable)
                 .map(this::syncSettlement)
