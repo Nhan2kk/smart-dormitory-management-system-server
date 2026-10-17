@@ -6,7 +6,7 @@
 
 Giới hạn: 1–10 tệp; 10MB/tệp; 48MB nội dung/batch, request multipart 50MB. MIME hỗ trợ: JPEG, PNG, WEBP, PDF, DOCX. Endpoint batch chạy Callable ngoài luồng nhận request. Backend xác thực toàn bộ danh sách trước khi tải, chụp ID người tải trước khi chạy worker; tối đa 8 upload Cloudinary đồng thời trên một instance. Chờ tất cả worker, lưu tất cả bản ghi trong cùng transaction. Cleanup Cloudinary khi bất kỳ worker/DB flush/commit thất bại.
 
-Web attachmentApi.uploadAll chuyển sang uploadBatch cho tất cả luồng đang sử dụng adapter. MultiFileUpload hỗ trợ kéo thả, thumbnail, dung lượng, bỏ từng tệp trước khi tải, trạng thái tải bất định (không giả lập phần trăm), giữ tệp khi upload lỗi. Đã gắn vào báo hỏng sinh viên và kiểm tra tài sản trả phòng. Mobile chọn nhiều ảnh, quality 0.7, selectionLimit tối đa 10; gửi các ảnh chưa có ID trong một batch, giữ ảnh đã tải để không tải lại.
+Web attachmentApi.uploadAll chuyển sang uploadBatch cho tất cả luồng đang sử dụng adapter. MultiFileUpload hỗ trợ kéo thả, thumbnail, dung lượng, bỏ từng tệp trước khi tải, trạng thái tải bất định (không giả lập phần trăm), giữ tệp khi upload lỗi. Đã gắn vào báo hỏng sinh viên, kiểm tra tài sản trả phòng và biên bản báo cáo sự cố khi nhận phòng (tối đa 10 ảnh mỗi tài sản, khóa nút lưu trong lúc đang tải). Mobile chọn nhiều ảnh, quality 0.7, selectionLimit tối đa 10; gửi các ảnh chưa có ID trong một batch, giữ ảnh đã tải để không tải lại.
 
 ## Tài liệu quy định
 

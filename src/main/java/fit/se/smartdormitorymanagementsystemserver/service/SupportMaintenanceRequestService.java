@@ -35,6 +35,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -170,6 +171,11 @@ public class SupportMaintenanceRequestService {
         request.setStatus(SupportMaintenanceStatus.RECEIVED);
         request.setReceivedAt(OffsetDateTime.now(ZoneOffset.UTC));
         applyProcessing(request, processRequest);
+        // Báo cáo sự cố khi nhận phòng gắn với một tài sản: BQL tiếp nhận = xác nhận tài sản hư hao,
+        // tài sản chuyển sang Bảo trì.
+        if (request.getOriginCheckInAssetId() != null) {
+            assetService.markUnderMaintenance(request.getOriginCheckInAssetId());
+        }
         notifyStudent(request, "RECEIVED", "Yêu cầu đã được tiếp nhận", "Nhân viên đã tiếp nhận yêu cầu sửa chữa của bạn.", NotifyKind.INFO);
         return toResponse(requestRepository.save(request));
     }
@@ -275,10 +281,15 @@ public class SupportMaintenanceRequestService {
             request.setStatus(SupportMaintenanceStatus.COMPLETED);
             request.setCompletedAt(now);
             request.setCompletedBy(currentUserService.getCurrentUser().getUsername());
+            restoreAssetIfAny(request);
             notifyStaff(request, "COMPLETED", "Sinh viên đã xác nhận sửa chữa", "Sinh viên xác nhận sự cố đã được khắc phục.");
         } else {
             request.setStatus(SupportMaintenanceStatus.REOPENED);
             request.setReopenCount(request.getReopenCount() + 1);
+            // Chưa sửa xong: tài sản vẫn Bảo trì (đặt lại phòng khi BQL đã đổi tay trước đó).
+            if (request.getOriginCheckInAssetId() != null) {
+                assetService.markUnderMaintenance(request.getOriginCheckInAssetId());
+            }
             if (request.getProcessedBy() != null) {
                 notifier.staffMember("MAINTENANCE", request.getId(), "REOPENED:" + request.getReopenCount(),
                         request.getProcessedBy(), "Yêu cầu sửa chữa cần xử lý lại",
@@ -292,6 +303,27 @@ public class SupportMaintenanceRequestService {
         return toResponse(requestRepository.save(request));
     }
 
+    /** Yêu cầu gắn với tài sản (sự cố khi nhận phòng) đã hoàn tất: tài sản từ Bảo trì về Tốt. */
+    private void restoreAssetIfAny(SupportMaintenanceRequest request) {
+        if (request.getOriginCheckInAssetId() != null) {
+            assetService.markRepairedGood(request.getOriginCheckInAssetId());
+        }
+    }
+
+    /**
+     * Tự xác nhận các yêu cầu đã sửa xong quá {@code autoConfirmDays} ngày mà sinh viên chưa phản hồi,
+     * kể cả khi không ai mở xem yêu cầu (trước đây chỉ xác nhận lúc có người xem).
+     */
+    @Scheduled(fixedDelayString = "${app.support-maintenance.auto-confirm-scan-ms:3600000}")
+    @Transactional
+    public void autoConfirmDueRequests() {
+        OffsetDateTime cutoff = OffsetDateTime.now(ZoneOffset.UTC).minusDays(autoConfirmDays);
+        for (SupportMaintenanceRequest request :
+                requestRepository.findByStatusAndRepairedAtBefore(SupportMaintenanceStatus.REPAIRED, cutoff)) {
+            autoConfirmIfDue(request);
+        }
+    }
+
     private SupportMaintenanceRequestResponse toResponseWithAutoConfirm(SupportMaintenanceRequest request) {
         return toResponse(autoConfirmIfDue(request));
     }
@@ -303,6 +335,7 @@ public class SupportMaintenanceRequestService {
             request.setStatus(SupportMaintenanceStatus.COMPLETED);
             request.setCompletedAt(OffsetDateTime.now(ZoneOffset.UTC));
             request.setCompletedBy("system");
+            restoreAssetIfAny(request);
             notifyStaff(request, "AUTO_COMPLETED", "Yêu cầu sửa chữa tự hoàn tất", "Yêu cầu đã được tự động xác nhận sau thời hạn phản hồi.");
             notifyStudent(request, "AUTO_COMPLETED", "Yêu cầu sửa chữa tự hoàn tất",
                     "Yêu cầu đã được tự động xác nhận sau thời hạn phản hồi.", NotifyKind.INFO);

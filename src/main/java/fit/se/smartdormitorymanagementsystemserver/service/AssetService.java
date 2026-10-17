@@ -141,6 +141,37 @@ public class AssetService {
                 .toList();
     }
 
+    /**
+     * BQL tiếp nhận báo cáo tài sản hư hao (vd. sự cố khi nhận phòng): tài sản chuyển sang Bảo trì cho
+     * tới khi xử lý xong.
+     */
+    @Transactional
+    public void markUnderMaintenance(String assetId) {
+        Asset asset = findOrThrow(assetId);
+        if (asset.getCondition() == AssetCondition.MAINTENANCE) {
+            return;
+        }
+        asset.setCondition(AssetCondition.MAINTENANCE);
+        asset.setUpdatedBy(currentUsername());
+        assetRepository.save(asset);
+    }
+
+    /**
+     * Yêu cầu sửa chữa tài sản đã hoàn tất (sinh viên xác nhận hoặc hệ thống tự xác nhận): tài sản đang
+     * Bảo trì trở về Tốt. Tình trạng khác do BQL tự đặt (vd. Hư hỏng) thì giữ nguyên.
+     */
+    @Transactional
+    public void markRepairedGood(String assetId) {
+        Asset asset = findOrThrow(assetId);
+        if (asset.getCondition() != AssetCondition.MAINTENANCE) {
+            return;
+        }
+        asset.setCondition(AssetCondition.GOOD);
+        String username = currentUsername();
+        asset.setUpdatedBy(username != null ? username : "system");
+        assetRepository.save(asset);
+    }
+
     @Transactional
     public AssetMaintenanceRecordResponse addMaintenanceRecord(
             String assetId, AssetMaintenanceRecordRequest request) {

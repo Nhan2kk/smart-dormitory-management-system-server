@@ -10,4 +10,9 @@ public interface SupportMaintenanceRequestRepository
         extends JpaRepository<SupportMaintenanceRequest, String>,
                 JpaSpecificationExecutor<SupportMaintenanceRequest> {
     Page<SupportMaintenanceRequest> findByStudentId(String studentId, Pageable pageable);
+
+    /** Yêu cầu đã sửa xong nhưng sinh viên chưa phản hồi tới mốc tự xác nhận. */
+    java.util.List<SupportMaintenanceRequest> findByStatusAndRepairedAtBefore(
+            fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceStatus status,
+            java.time.OffsetDateTime repairedBefore);
 }
