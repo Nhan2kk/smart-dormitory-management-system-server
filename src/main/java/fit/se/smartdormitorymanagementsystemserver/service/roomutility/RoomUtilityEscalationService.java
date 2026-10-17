@@ -40,9 +40,14 @@ public class RoomUtilityEscalationService {
       b.refreshStage();
       return;
     }
-    var policy = schedules.policyAt(b.getIssuedAt());
+    // Quy tắc đúng phiên bản đã chụp lúc phát hành (scheduleId), không tra lại theo thời gian.
+    var policy = schedules.policyOfBill(b);
     // Hóa đơn phát hành trước bản 3 chưa có mốc: tính bổ sung từ hạn đóng sẵn có.
-    calculator.fillMissing(b, policy, b.getScheduleId());
+    // Đồng thời ghi snapshot để các lần quét sau đọc đúng phiên bản này.
+    calculator.fillMissing(
+        b,
+        policy,
+        b.getScheduleId() != null ? b.getScheduleId() : schedules.snapshotIdAt(b.getIssuedAt()));
     handleDueSoon(b, now);
     if (!now.isBefore(b.getDueAt())) {
       handleOverdue(b, now);

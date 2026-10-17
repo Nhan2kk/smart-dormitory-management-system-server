@@ -229,7 +229,58 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
     when(bills.findLockedById("bill")).thenReturn(Optional.of(b));
     escalation.advance("bill", vn("2026-11-11T09:00"));
     assertEquals(vn("2026-11-15T17:00"), b.getGraceEndsAt());
+    // Lúc phát hành chưa có cấu hình: ghi snapshot "dùng mặc định" để lần quét sau không tra lại.
+    assertEquals(RoomUtilityPolicy.DEFAULT_SCHEDULE_ID, b.getScheduleId());
     assertEquals(vn("2026-11-10T17:00"), b.getDueAt());
     assertEquals(RoomUtilityBillStage.OVERDUE_IN_GRACE, b.getStage());
+  }
+
+  @Test
+  void repeatThresholdComesFromTheBillsOwnScheduleSnapshot() {
+    // Hóa đơn chụp phiên bản "snapshot" (2 lỗi/12 tháng) lúc chốt. Phát hành trễ sau khi BQL đổi
+    // cấu hình sang 5 lỗi: vẫn phải dùng ngưỡng 2 lỗi của phiên bản đã chụp.
+    var snapshot = new RoomUtilitySchedule();
+    snapshot.setId("snapshot");
+    snapshot.setDisciplineViolationCount(2);
+    snapshot.setDisciplineWindowMonths(12);
+    var later = new RoomUtilitySchedule();
+    later.setId("later");
+    later.setDisciplineViolationCount(5);
+    when(schedules.findById("snapshot")).thenReturn(Optional.of(snapshot));
+    lenient()
+        .when(schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(any()))
+        .thenReturn(List.of(later));
+    var b = withMilestones(vn("2026-11-10T23:59"), RoomUtilityPolicy.DEFAULT);
+    b.setScheduleId("snapshot");
+    var active = new RoomUtilityViolation();
+    active.setStatus(ViolationStatus.ACTIVE);
+    when(violations.findByStudentIdAndCreatedAtAfter(any(), any()))
+        .thenReturn(List.of(active, active));
+    escalation.advance("bill", vn("2026-11-16T00:00"));
+    // Cả s1 và s2 đều có 2 lỗi = ngưỡng của phiên bản đã chụp.
+    verify(proposals, times(2)).save(any());
+  }
+
+  @Test
+  void billSnapshottedWithDefaultsIgnoresScheduleCreatedLater() {
+    // Lúc chốt chưa có cấu hình nên hóa đơn dùng mặc định (3 lỗi). Sau đó BQL tạo cấu hình 2 lỗi có
+    // hiệu lực trước ngày phát hành trễ: không được áp ngưỡng 2 lỗi cho hóa đơn này.
+    var later = new RoomUtilitySchedule();
+    later.setId("later");
+    later.setDisciplineViolationCount(2);
+    later.setDisciplineWindowMonths(12);
+    lenient()
+        .when(schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(any()))
+        .thenReturn(List.of(later));
+    var b = withMilestones(vn("2026-11-10T23:59"), RoomUtilityPolicy.DEFAULT);
+    b.setScheduleId(RoomUtilityPolicy.DEFAULT_SCHEDULE_ID);
+    var active = new RoomUtilityViolation();
+    active.setStatus(ViolationStatus.ACTIVE);
+    when(violations.findByStudentIdAndCreatedAtAfter(any(), any()))
+        .thenReturn(List.of(active, active));
+    escalation.advance("bill", vn("2026-11-16T00:00"));
+    assertNotNull(b.getViolationRecordedAt());
+    verify(proposals, never()).save(any());
+    verify(schedules, never()).findById(any());
   }
 }

@@ -430,7 +430,10 @@ public class RoomUtilityService {
     bill.setServiceState(RoomServiceState.NORMAL);
     // Chụp các mốc xử lý theo cấu hình có hiệu lực lúc chốt; đổi cấu hình sau này không ảnh hưởng.
     var schedule = schedules.activeAt(req.to()).orElse(null);
-    calculator.apply(bill, RoomUtilityPolicy.of(schedule), schedule == null ? null : schedule.getId());
+    calculator.apply(
+        bill,
+        RoomUtilityPolicy.of(schedule),
+        schedule == null ? RoomUtilityPolicy.DEFAULT_SCHEDULE_ID : schedule.getId());
     if (p.amount().signum() == 0) {
       bill.setPaidAt(Instant.now());
       bill.setPaymentMethod("ZERO");
@@ -471,7 +474,11 @@ public class RoomUtilityService {
         false);
   }
 
-  /** Tự động chốt các kỳ tới lịch; xử lý kỳ bị lỡ sớm nhất trước, không gộp nhiều tháng. */
+  /**
+   * Tự động chốt kỳ tới lịch. Mốc chốt kế tiếp được xác định theo từng phiên bản cấu hình (xem
+   * RoomUtilityScheduleService#nextCutoff); mỗi lần chỉ chốt một kỳ, các kỳ bị lỡ được chốt lần lượt ở
+   * các lượt quét sau, không gộp nhiều kỳ.
+   */
   public void automaticIssue(String roomId) {
     lock(roomId);
     var a = account(roomId);
@@ -479,22 +486,9 @@ public class RoomUtilityService {
     var now = Instant.now();
     var s = schedules.activeAt(now).orElse(null);
     if (s == null || !s.isAutomaticIssue()) return;
-    var month = YearMonth.from(a.getLastClosedAt().atZone(ZONE));
-    var currentMonth = YearMonth.from(now.atZone(ZONE));
-    while (!month.isAfter(currentMonth)) {
-      Instant cutoff = closeAt(month, s.getCloseDay(), s.getCloseHour());
-      var atCutoff = schedules.activeAt(cutoff).orElse(null);
-      if (atCutoff != null) {
-        cutoff = closeAt(month, atCutoff.getCloseDay(), atCutoff.getCloseHour());
-        if (cutoff.isAfter(a.getLastClosedAt())
-            && !cutoff.isAfter(now)
-            && !cutoff.isBefore(atCutoff.getEffectiveFrom())) {
-          issueInternal(new Issue(roomId, cutoff, false));
-          return;
-        }
-      }
-      month = month.plusMonths(1);
-    }
+    schedules
+        .nextCutoff(a.getLastClosedAt(), now)
+        .ifPresent(cutoff -> issueInternal(new Issue(roomId, cutoff, false)));
   }
 
   // ── Tìm kiếm và thanh toán ─────────────────────────────────────────────────────────

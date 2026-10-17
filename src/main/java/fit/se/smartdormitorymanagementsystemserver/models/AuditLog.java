@@ -53,9 +53,13 @@ public class AuditLog {
 
     private String targetName;
 
-    private Object beforeData;
+    /**
+     * Dữ liệu trước/sau dạng JSON thuần. Khai báo kiểu Map (không phải Object) để MongoDB không dựng lại
+     * lớp Java từ {@code _class} của nhật ký cũ: lớp đó có thể đã đổi cấu trúc và làm lỗi khi đọc.
+     */
+    private Map<String, Object> beforeData;
 
-    private Object afterData;
+    private Map<String, Object> afterData;
 
     private String httpMethod;
 

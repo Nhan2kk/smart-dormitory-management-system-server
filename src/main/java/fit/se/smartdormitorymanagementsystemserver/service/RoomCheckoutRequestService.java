@@ -1,5 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.service.refund.RefundEntry;
+
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
@@ -468,14 +470,8 @@ public class RoomCheckoutRequestService {
             request.setProcessedNote(
                     refundProofSupport.appendNote(request.getProcessedNote(), processRequest.refundNote()));
             // Ghi log HOAN_TIEN_TRA_PHONG (category REFUND) + thông báo "Hoàn tiền thành công".
-            refundRecordingSupport.record(
-                    RefundRecordingSupport.CHECKOUT_SOURCE,
-                    request.getId(),
-                    request.getStudentId(),
-                    refundPayout,
-                    refundProofIds.size(),
-                    actor,
-                    now);
+            refundRecordingSupport.record(RefundEntry.forCheckout(
+                    request, refundProofIds, processRequest.refundNote(), actor, now));
         }
         refreshTotals(request);
         request.setSettlementRequired(false);

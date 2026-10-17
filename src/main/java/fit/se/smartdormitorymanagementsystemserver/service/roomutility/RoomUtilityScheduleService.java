@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilitySchedule;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityScheduleRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
@@ -38,6 +39,72 @@ public class RoomUtilityScheduleService {
   /** Quy tắc có hiệu lực tại {@code at}; chưa có cấu hình nào thì dùng mặc định. */
   public RoomUtilityPolicy policyAt(Instant at) {
     return RoomUtilityPolicy.of(activeAt(at).orElse(null));
+  }
+
+  /**
+   * Quy tắc của một hóa đơn, đọc theo snapshot {@code scheduleId} đã lưu:
+   *
+   * <ul>
+   *   <li>{@link RoomUtilityPolicy#DEFAULT_SCHEDULE_ID}: lúc chốt chưa có cấu hình, dùng mặc định —
+   *       không tra lại theo thời gian dù sau này đã có cấu hình.
+   *   <li>ID phiên bản: đọc đúng phiên bản đó (phiên bản không bao giờ bị sửa hay xóa).
+   *   <li>null: hóa đơn cũ trước bản 3 chưa có snapshot, lấy phiên bản có hiệu lực lúc phát hành.
+   * </ul>
+   */
+  public RoomUtilityPolicy policyOfBill(RoomUtilityBill bill) {
+    String id = bill.getScheduleId();
+    if (id == null) return policyAt(bill.getIssuedAt());
+    if (RoomUtilityPolicy.DEFAULT_SCHEDULE_ID.equals(id)) return RoomUtilityPolicy.DEFAULT;
+    return schedules.findById(id).map(RoomUtilityPolicy::of).orElse(RoomUtilityPolicy.DEFAULT);
+  }
+
+  /**
+   * Giá trị snapshot cho hóa đơn chốt/phát hành theo cấu hình có hiệu lực tại {@code at}: ID phiên
+   * bản, hoặc {@link RoomUtilityPolicy#DEFAULT_SCHEDULE_ID} nếu lúc đó chưa có cấu hình.
+   */
+  public String snapshotIdAt(Instant at) {
+    return activeAt(at).map(RoomUtilitySchedule::getId).orElse(RoomUtilityPolicy.DEFAULT_SCHEDULE_ID);
+  }
+
+  /**
+   * Mốc chốt tự động kế tiếp sau {@code after} và không muộn hơn {@code now}, hoặc rỗng nếu chưa tới
+   * lịch.
+   *
+   * <p>Mỗi tháng có thể có nhiều mốc ứng viên (mỗi phiên bản cấu hình một ngày chốt). Một mốc chỉ hợp
+   * lệ khi chính phiên bản sinh ra nó đang có hiệu lực tại mốc đó. Nhờ vậy khi đổi lịch (ví dụ từ
+   * ngày 1 sang ngày 20), kỳ ngày 1 của lịch cũ vẫn được chốt riêng, không bị gộp vào kỳ ngày 20.
+   * Trả về mốc sớm nhất để các kỳ bị lỡ được chốt lần lượt từng kỳ.
+   */
+  public Optional<Instant> nextCutoff(Instant after, Instant now) {
+    var versions =
+        schedules.findAll().stream()
+            .sorted(Comparator.comparing(RoomUtilitySchedule::getEffectiveFrom))
+            .toList();
+    if (versions.isEmpty()) return Optional.empty();
+    YearMonth month = YearMonth.from(after.atZone(BillMilestoneCalculator.ZONE));
+    YearMonth last = YearMonth.from(now.atZone(BillMilestoneCalculator.ZONE));
+    for (; !month.isAfter(last); month = month.plusMonths(1)) {
+      Instant best = null;
+      for (var version : versions) {
+        Instant cutoff =
+            BillMilestoneCalculator.closeAt(month, version.getCloseDay(), version.getCloseHour());
+        if (!cutoff.isAfter(after) || cutoff.isAfter(now)) continue;
+        if (!version.getId().equals(activeIn(versions, cutoff))) continue;
+        if (best == null || cutoff.isBefore(best)) best = cutoff;
+      }
+      if (best != null) return Optional.of(best);
+    }
+    return Optional.empty();
+  }
+
+  /** ID phiên bản có hiệu lực tại {@code at} trong danh sách đã sắp xếp tăng dần theo hiệu lực. */
+  private static String activeIn(List<RoomUtilitySchedule> sortedVersions, Instant at) {
+    String id = null;
+    for (var v : sortedVersions) {
+      if (v.getEffectiveFrom().isAfter(at)) break;
+      id = v.getId();
+    }
+    return id;
   }
 
   /** Lịch sử các phiên bản, mới nhất trước. */

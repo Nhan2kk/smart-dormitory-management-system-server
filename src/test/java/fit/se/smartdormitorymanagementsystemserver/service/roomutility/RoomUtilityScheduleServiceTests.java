@@ -9,6 +9,7 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilitySchedule;
 import java.time.*;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -93,5 +94,71 @@ class RoomUtilityScheduleServiceTests extends RoomUtilityTestBase {
         example.dueAt().atZone(BillMilestoneCalculator.ZONE).plusDays(5).toInstant(),
         example.graceEndsAt());
     assertEquals(10, example.dueAt().atZone(BillMilestoneCalculator.ZONE).getDayOfMonth());
+  }
+
+  /** Phiên bản cấu hình chốt ngày {@code closeDay} lúc 0 giờ, hiệu lực từ {@code from} (giờ VN). */
+  private static RoomUtilitySchedule version(String id, int closeDay, String from) {
+    var s = new RoomUtilitySchedule();
+    s.setId(id);
+    s.setCloseDay(closeDay);
+    s.setCloseHour(0);
+    s.setEffectiveFrom(vn(from));
+    return s;
+  }
+
+  @Test
+  void switchingCloseDayStillClosesThePendingPeriodOfTheOldSchedule() {
+    // Lịch cũ chốt ngày 1; lịch mới chốt ngày 20, hiệu lực từ 05/11. Kỳ 01/11 chưa chốt được.
+    when(schedules.findAll())
+        .thenReturn(
+            List.of(version("old", 1, "2026-01-01T00:00"), version("new", 20, "2026-11-05T00:00")));
+    Instant now = vn("2026-11-25T10:00");
+    // Phải chốt kỳ 01/11 của lịch cũ trước, không nhảy thẳng tới 20/11.
+    assertEquals(
+        Optional.of(vn("2026-11-01T00:00")),
+        scheduleService.nextCutoff(vn("2026-10-01T00:00"), now));
+    assertEquals(
+        Optional.of(vn("2026-11-20T00:00")),
+        scheduleService.nextCutoff(vn("2026-11-01T00:00"), now));
+    assertEquals(Optional.empty(), scheduleService.nextCutoff(vn("2026-11-20T00:00"), now));
+  }
+
+  @Test
+  void cutoffOnlyCountsWhenItsOwnVersionIsInEffect() {
+    // Lịch mới (ngày 20) hiệu lực từ 25/11: 20/11 chưa thuộc lịch mới, 01/12 không còn thuộc lịch cũ.
+    when(schedules.findAll())
+        .thenReturn(
+            List.of(version("old", 1, "2026-01-01T00:00"), version("new", 20, "2026-11-25T00:00")));
+    assertEquals(
+        Optional.of(vn("2026-12-20T00:00")),
+        scheduleService.nextCutoff(vn("2026-11-01T00:00"), vn("2026-12-25T10:00")));
+    assertEquals(
+        Optional.empty(),
+        scheduleService.nextCutoff(vn("2026-11-01T00:00"), vn("2026-12-19T10:00")));
+  }
+
+  @Test
+  void automaticIssueUsesPerVersionCutoff() {
+    var old = version("old", 1, "2026-01-01T00:00");
+    old.setAutomaticIssue(true);
+    // Mốc nằm trong quá khứ so với giờ thật để automaticIssue (dùng giờ hệ thống) xét tới.
+    var next = version("new", 20, "2026-09-05T00:00");
+    next.setAutomaticIssue(true);
+    when(schedules.findAll()).thenReturn(List.of(old, next));
+    when(schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(any()))
+        .thenAnswer(
+            call -> {
+              Instant at = call.getArgument(0);
+              return java.util.stream.Stream.of(next, old)
+                  .filter(v -> !v.getEffectiveFrom().isAfter(at))
+                  .toList();
+            });
+    account.setLastClosedAt(vn("2026-08-01T00:00"));
+    when(telemetry.post(anyString(), any())).thenReturn("{\"complete\":false}");
+    // Kỳ kế tiếp là 01/09 (lịch cũ còn hiệu lực): phát hành thử và dừng vì thiếu dữ liệu công tơ.
+    assertThrows(ApiException.class, () -> service.automaticIssue("room"));
+    var body = ArgumentCaptor.forClass(Object.class);
+    verify(telemetry).post(eq("rooms/interval-usage"), (java.util.Map<String, Object>) body.capture());
+    assertEquals(vn("2026-09-01T00:00").toString(), ((java.util.Map<?, ?>) body.getValue()).get("to"));
   }
 }

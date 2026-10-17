@@ -41,6 +41,13 @@ public record RoomUtilityPolicy(
     int disciplineWindowMonths) {
 
   /**
+   * Giá trị {@code scheduleId} lưu trên hóa đơn khi lúc chốt chưa có phiên bản cấu hình nào: hóa đơn
+   * dùng {@link #DEFAULT}. Phân biệt với hóa đơn cũ trước bản 3 ({@code scheduleId = null}, chưa có
+   * snapshot).
+   */
+  public static final String DEFAULT_SCHEDULE_ID = "DEFAULT";
+
+  /**
    * Mặc định theo quy định KTX IUH: chốt 00:00 ngày 01, hạn hết 23:59 ngày 10, ân hạn 5 ngày (tới
    * ngày 15), nhắc trước hạn 72 giờ, cảnh báo cuối trước khi hết ân hạn 48 giờ, nhắc nợ 08:00 mỗi
    * ngày, đề nghị kỷ luật khi quá hạn 30 ngày hoặc sinh viên có 3 lỗi trong 12 tháng.

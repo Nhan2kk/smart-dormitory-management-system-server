@@ -1,7 +1,7 @@
 # Plan: Quy định chậm đóng điện nước và các bước xử lý (bản 3)
 
-> Trạng thái: **ĐÃ TRIỂN KHAI** (16/10/2026). Server: 186 test qua. Web: tsc + eslint sạch. Mobile: tsc + expo lint sạch.
-> Chưa kiểm tra trên môi trường chạy thật (cần DB staging): chạy `database/room_utility_violation_policy_schema.sql` trước khi deploy.
+> Trạng thái: **ĐÃ TRIỂN KHAI** (16/10/2026), **đã sửa theo review** (17/10/2026, xem mục 7). Server: 191 test qua. Web: tsc + eslint sạch. Mobile: tsc + expo lint sạch.
+> Đã deploy. Cần chạy `database/room_utility_violation_policy_schema.sql` một lần trên DB nếu chưa chạy.
 > Phạm vi: server (Spring), web BQL và sinh viên (React), mobile (React Native).
 > Dựa trên quy định của KTX IUH: đóng từ ngày 1 đến 10, ân hạn 3–5 ngày, xử lý sau ngày 15.
 
@@ -264,3 +264,23 @@ Code vẫn chạy được khi chưa chạy migration: giá trị null được 
 - `RoomUtilitySuspensionServiceTests`: đề nghị, tạm ngưng, đóng tiền yêu cầu khôi phục, nhiều hóa đơn, tắt tính năng.
 - Cập nhật `RoomUtilityServiceTests`, `RoomUtilitySchedulerTests`, `RoomUtilitySchemaTests`.
 - Web: build, lint. Mobile: typecheck, lint.
+
+---
+
+## 7. Sửa sau review (17/10/2026)
+
+| # | Vấn đề | Cách sửa | Test |
+|---|---|---|---|
+| R1 | Tự động chốt lấy ngày chốt của cấu hình **hiện tại** để đoán mốc. Đổi lịch (ngày 1 → ngày 20) khi kỳ ngày 1 chưa chốt thì kỳ đó bị bỏ qua và gộp vào kỳ ngày 20 | `RoomUtilityScheduleService.nextCutoff(after, now)`: mỗi tháng tính mốc theo **từng phiên bản**; mốc chỉ hợp lệ khi chính phiên bản đó có hiệu lực tại mốc; chọn mốc sớm nhất. `automaticIssue` dùng hàm này, mỗi lượt chốt một kỳ | `switchingCloseDayStillClosesThePendingPeriodOfTheOldSchedule`, `cutoffOnlyCountsWhenItsOwnVersionIsInEffect`, `automaticIssueUsesPerVersionCutoff` |
+| R2 | Ghi lỗi và xét tái phạm lấy cấu hình theo **ngày phát hành**, trong khi các mốc chụp theo **ngày chốt** | `policyOfBill(bill)` đọc đúng phiên bản theo `scheduleId` đã lưu | `repeatThresholdComesFromTheBillsOwnScheduleSnapshot` |
+| R3 | Hóa đơn chốt lúc chưa có cấu hình lưu `scheduleId = null`, bị hiểu nhầm là hóa đơn cũ và tra lại cấu hình theo ngày | `scheduleId = "DEFAULT"` (`RoomUtilityPolicy.DEFAULT_SCHEDULE_ID`) nghĩa là dùng mặc định cố định. `null` chỉ còn là hóa đơn trước bản 3; lần quét đầu ghi luôn snapshot cho hóa đơn đó | `billSnapshottedWithDefaultsIgnoresScheduleCreatedLater`, `legacyBillWithoutMilestonesIsFilledFromItsDueDate` |
+| R4 | Form cấu hình luôn mở bằng giá trị mặc định; sửa một ô rồi lưu làm các ô khác quay về mặc định | Form nạp phiên bản mới nhất (trừ thời điểm hiệu lực), hiện "Đang sửa từ phiên bản có hiệu lực từ … (đang áp dụng / sắp áp dụng)"; "Đặt lại" quay về phiên bản đó; cấu hình cũ chưa có hạn theo ngày thì nhắc kiểm tra | Web tsc + eslint (chưa kiểm tra trên trình duyệt) |
+
+Quy tắc đọc snapshot cấu hình của hóa đơn:
+
+| `scheduleId` | Nghĩa | Quy tắc dùng |
+|---|---|---|
+| `"DEFAULT"` | Lúc chốt chưa có cấu hình | `RoomUtilityPolicy.DEFAULT`, không tra lại |
+| ID phiên bản | Snapshot lúc chốt | Đúng phiên bản đó (phiên bản không bao giờ sửa/xóa) |
+| `null` | Hóa đơn trước bản 3 | Phiên bản có hiệu lực lúc phát hành; lần quét đầu ghi snapshot |
+

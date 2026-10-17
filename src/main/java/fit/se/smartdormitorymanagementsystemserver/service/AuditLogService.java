@@ -28,9 +28,11 @@ public class AuditLogService {
     public static final String STUDENT_CATEGORY = "STUDENT";
 
     private final AuditLogRepository repository;
+    private final AuditDataNormalizer normalizer;
 
-    public AuditLogService(AuditLogRepository repository) {
+    public AuditLogService(AuditLogRepository repository, AuditDataNormalizer normalizer) {
         this.repository = repository;
+        this.normalizer = normalizer;
     }
 
     public List<AuditLog> getLatest() {
@@ -130,8 +132,9 @@ public class AuditLogService {
         audit.setTargetType(targetType);
         audit.setTargetId(targetId);
         audit.setTargetName(targetName);
-        audit.setBeforeData(beforeData);
-        audit.setAfterData(afterData);
+        // Lưu dạng JSON thuần (không kèm tên lớp Java) để đổi DTO sau này không làm hỏng nhật ký cũ.
+        audit.setBeforeData(normalizer.toMap(beforeData));
+        audit.setAfterData(normalizer.toMap(afterData));
         HttpServletRequest request = currentRequest();
         if (request != null) {
             audit.setHttpMethod(request.getMethod());
@@ -141,7 +144,7 @@ public class AuditLogService {
         } else {
             audit.setHttpMethod("SYSTEM");
         }
-        audit.setMetadata(metadata == null ? Map.of() : metadata);
+        audit.setMetadata(metadata == null ? Map.of() : normalizer.toMap(metadata));
         return audit;
     }
 

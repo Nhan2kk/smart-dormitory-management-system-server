@@ -1,5 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.service.refund.RefundEntry;
+
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRoomTransferCreateRequest;
@@ -573,14 +575,13 @@ public class RoomTransferRequestService {
             request.setRefundConfirmed(true);
             request.setRefundConfirmedBy(staffUsername);
             request.setRefundConfirmedAt(now);
-            refundRecordingSupport.record(
-                    RefundRecordingSupport.TRANSFER_SOURCE,
-                    request.getId(),
-                    request.getStudentId(),
+            refundRecordingSupport.record(RefundEntry.forTransfer(
+                    request,
                     priceDifference.negate(),
-                    refundProofIds.size(),
+                    refundProofIds,
+                    processRequest != null ? processRequest.refundNote() : null,
                     currentUserService.getCurrentUser(),
-                    now);
+                    now));
         }
         if (compensationTotal.signum() > 0) {
             billService.createFromRoomTransferSettlement(
@@ -645,14 +646,8 @@ public class RoomTransferRequestService {
         request.setRefundConfirmedBy(actor.getUsername());
         request.setRefundConfirmedAt(refundedAt);
         appendRefundNote(request, processRequest.note());
-        refundRecordingSupport.record(
-                RefundRecordingSupport.TRANSFER_SOURCE,
-                request.getId(),
-                request.getStudentId(),
-                request.getRefundAmount(),
-                proofIds.size(),
-                actor,
-                refundedAt);
+        refundRecordingSupport.record(RefundEntry.forTransfer(
+                request, request.getRefundAmount(), proofIds, processRequest.note(), actor, refundedAt));
         RoomTransferRequest saved = requestRepository.save(request);
         notifyStudent(saved, "REFUNDED", "Đã hoàn trả tiền chênh lệch chuyển phòng",
                 "BQL đã hoàn trả khoản chênh lệch tiền phòng cho bạn.", NotifyKind.SUCCESS);
