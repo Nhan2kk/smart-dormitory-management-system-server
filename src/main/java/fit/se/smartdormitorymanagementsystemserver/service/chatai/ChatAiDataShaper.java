@@ -1,0 +1,90 @@
+package fit.se.smartdormitorymanagementsystemserver.service.chatai;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Thu gọn DTO nghiệp vụ thành JSON chỉ gồm các trường được liệt kê (danh sách trắng), để kết quả
+ * gửi cho model không bao giờ kèm CCCD, tài khoản ngân hàng, token hay trường nhạy cảm khác.
+ */
+@Component
+public class ChatAiDataShaper {
+    private final ObjectMapper objectMapper;
+
+    public ChatAiDataShaper(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
+    public ObjectNode object() {
+        return objectMapper.createObjectNode();
+    }
+
+    public ArrayNode array() {
+        return objectMapper.createArrayNode();
+    }
+
+    public JsonNode tree(Object value) {
+        return objectMapper.valueToTree(value);
+    }
+
+    public JsonNode readTree(String json) {
+        return objectMapper.readTree(json);
+    }
+
+    public ObjectNode pick(Object source, List<String> fields) {
+        ObjectNode result = objectMapper.createObjectNode();
+        if (source == null) return result;
+        JsonNode node = source instanceof JsonNode json ? json : objectMapper.valueToTree(source);
+        for (String field : fields) {
+            JsonNode value = node.get(field);
+            if (value != null && !value.isNull()) result.set(field, value);
+        }
+        return result;
+    }
+
+    public ArrayNode pickAll(Collection<?> sources, List<String> fields) {
+        ArrayNode result = objectMapper.createArrayNode();
+        sources.forEach(source -> result.add(pick(source, fields)));
+        return result;
+    }
+
+    /** Dòng bảng hiển thị cho người dùng, cùng thứ tự cột. */
+    public List<Map<String, Object>> rows(JsonNode array, List<String> keys) {
+        return array.valueStream().map(node -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            for (String key : keys) {
+                JsonNode value = node.get(key);
+                row.put(key, value == null || value.isNull() ? null : objectMapper.treeToValue(value, Object.class));
+            }
+            return row;
+        }).toList();
+    }
+
+    /** Bảng hiển thị dựng từ chính các dòng JSON đã gửi cho model. */
+    public ChatAiDataBlock table(
+            String titleKey, String scope, List<ChatAiDataBlock.Column> columns, JsonNode items, long totalRows) {
+        List<String> keys = columns.stream().map(ChatAiDataBlock.Column::key).toList();
+        return ChatAiDataBlock.table(titleKey, scope, columns, rows(items, keys), totalRows);
+    }
+
+    /** Che bớt giữa chuỗi (số điện thoại, email) khi cán bộ tra cứu sinh viên qua chat. */
+    public static String mask(String value) {
+        if (value == null || value.isBlank()) return null;
+        String trimmed = value.trim();
+        int at = trimmed.indexOf('@');
+        if (at > 0) {
+            String name = trimmed.substring(0, at);
+            return name.charAt(0) + "***" + trimmed.substring(at);
+        }
+        if (trimmed.length() <= 4) return "***";
+        return "***" + trimmed.substring(trimmed.length() - 3);
+    }
+}

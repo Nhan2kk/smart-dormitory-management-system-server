@@ -11,6 +11,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BedRepository extends JpaRepository<Bed, String> {
+    /**
+     * Số giường theo trạng thái của từng phòng, tính bằng một truy vấn gộp (không giới hạn số phòng).
+     * Mỗi dòng: [roomCode, buildingName, floorName, floorGender, roomType, roomPrice, count].
+     */
+    @Query("select room.code, building.name, floor.name, floor.gender, room.type, room.price, count(bed) "
+            + "from Bed bed join bed.room room join room.building building join room.floor floor "
+            + "where bed.status = :status "
+            + "group by room.id, room.code, building.name, floor.name, floor.gender, room.type, room.price")
+    List<Object[]> countBedsByRoomWithStatus(@Param("status") BedStatus status);
+
     java.util.List<Bed> findByStudentIdAndStatus(String studentId, BedStatus status);
 
     List<Bed> findByRoomIdOrderByCodeAsc(String roomId);

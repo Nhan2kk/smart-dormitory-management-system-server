@@ -1,0 +1,99 @@
+package fit.se.smartdormitorymanagementsystemserver.service.chatai;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Tham số đã kiểm tra theo khai báo của công cụ. Tham số lạ do model tự thêm (ví dụ
+ * {@code studentId}) bị bỏ hẳn, không bao giờ tới được service.
+ */
+public final class ChatAiToolArguments {
+    private final Map<String, Object> values;
+    private final String language;
+
+    private ChatAiToolArguments(Map<String, Object> values, String language) {
+        this.values = values;
+        this.language = "en".equals(language) ? "en" : "vi";
+    }
+
+    public static ChatAiToolArguments empty() {
+        return new ChatAiToolArguments(Map.of(), "vi");
+    }
+
+    public static ChatAiToolArguments validate(List<ChatAiToolParameter> parameters, Map<String, ?> raw) {
+        return validate(parameters, raw, "vi");
+    }
+
+    /** {@code language}: ngôn ngữ trả lời đã cấu hình, dùng cho câu số liệu chuẩn ({@link ChatAiFacts}). */
+    public static ChatAiToolArguments validate(
+            List<ChatAiToolParameter> parameters, Map<String, ?> raw, String language) {
+        Map<String, ?> input = raw == null ? Map.of() : raw;
+        Map<String, Object> values = new HashMap<>();
+        for (ChatAiToolParameter parameter : parameters) {
+            Object rawValue = input.get(parameter.name());
+            String text = rawValue == null ? null : rawValue.toString().trim();
+            if (text == null || text.isEmpty()) {
+                if (parameter.required()) {
+                    throw new ChatAiToolException("Thiếu tham số " + parameter.name() + ".");
+                }
+                continue;
+            }
+            values.put(parameter.name(), parse(parameter, text));
+        }
+        return new ChatAiToolArguments(Map.copyOf(values), language);
+    }
+
+    private static Object parse(ChatAiToolParameter parameter, String text) {
+        try {
+            return switch (parameter.type()) {
+                case ENUM -> {
+                    if (!parameter.allowedValues().contains(text)) {
+                        throw new ChatAiToolException("Giá trị " + parameter.name() + " không hợp lệ.");
+                    }
+                    yield text;
+                }
+                case TEXT -> {
+                    if (text.length() > parameter.maxLength()) {
+                        throw new ChatAiToolException("Tham số " + parameter.name() + " quá dài.");
+                    }
+                    yield text;
+                }
+                case MONTH -> checkYear(YearMonth.parse(text).getYear(), parameter, YearMonth.parse(text));
+                case DATE -> checkYear(LocalDate.parse(text).getYear(), parameter, LocalDate.parse(text));
+            };
+        } catch (DateTimeParseException exception) {
+            throw new ChatAiToolException("Tham số " + parameter.name() + " sai định dạng.");
+        }
+    }
+
+    private static Object checkYear(int year, ChatAiToolParameter parameter, Object value) {
+        if (year < 2000 || year > 2100) {
+            throw new ChatAiToolException("Tham số " + parameter.name() + " ngoài khoảng cho phép.");
+        }
+        return value;
+    }
+
+    public String text(String name) {
+        return (String) values.get(name);
+    }
+
+    public YearMonth month(String name) {
+        return (YearMonth) values.get(name);
+    }
+
+    public LocalDate date(String name) {
+        return (LocalDate) values.get(name);
+    }
+
+    public boolean isEmpty() {
+        return values.isEmpty();
+    }
+
+    public String language() {
+        return language;
+    }
+}
