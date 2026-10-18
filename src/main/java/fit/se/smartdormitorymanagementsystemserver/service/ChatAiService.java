@@ -7,27 +7,50 @@ import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageRespo
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.ChatAiConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiAgentRunner;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCaller;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCallerResolver;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiTool;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolRegistry;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ChatAiService {
+    private static final int MAX_DATA_QUICK_QUESTIONS = 4;
+
     private final ChatAiConfigurationService configurationService;
     private final CurrentUserService currentUserService;
     private final AiChatClient aiChatClient;
+    private final ChatAiToolRegistry toolRegistry;
+    private final ChatAiCallerResolver callerResolver;
+    private final ChatAiAgentRunner agentRunner;
 
     public ChatAiService(
             ChatAiConfigurationService configurationService,
             CurrentUserService currentUserService,
-            AiChatClient aiChatClient) {
+            AiChatClient aiChatClient,
+            ChatAiToolRegistry toolRegistry,
+            ChatAiCallerResolver callerResolver,
+            ChatAiAgentRunner agentRunner) {
         this.configurationService = configurationService;
         this.currentUserService = currentUserService;
         this.aiChatClient = aiChatClient;
+        this.toolRegistry = toolRegistry;
+        this.callerResolver = callerResolver;
+        this.agentRunner = agentRunner;
     }
 
     public ChatAiBootstrapResponse getChatBootstrap() {
         ChatAiConfiguration configuration = configurationService.getRuntimeConfiguration();
+        List<ChatAiTool> tools = toolRegistry.availableFor(callerResolver.current(), configuration);
+        List<String> dataQuestionKeys = tools.stream()
+                .flatMap(tool -> tool.suggestionKeys().stream())
+                .distinct()
+                .limit(MAX_DATA_QUICK_QUESTIONS)
+                .toList();
         return new ChatAiBootstrapResponse(
                 configuration.isEnabled(),
                 configuration.getWelcomeMessage(),
@@ -36,6 +59,11 @@ public class ChatAiService {
                 configuration.getQuickQuestions().stream()
                         .map(question -> new ChatAiBootstrapResponse.QuickQuestionResponse(
                                 question.getId(), question.getTextKey()))
+                        .toList(),
+                tools.isEmpty() ? null : tools.getFirst().scope().wireValue(),
+                IntStream.range(0, dataQuestionKeys.size())
+                        .mapToObj(index -> new ChatAiBootstrapResponse.QuickQuestionResponse(
+                                "data-" + (index + 1), dataQuestionKeys.get(index)))
                         .toList());
     }
 
@@ -48,6 +76,16 @@ public class ChatAiService {
 
         boolean regulationsEnabled = configuration.getDataSources().stream()
                 .anyMatch(source -> "regulations".equals(source.getId()) && source.isEnabled());
+
+        // Có công cụ dữ liệu (đã lọc theo vai trò, quyền và nguồn được bật): đi luồng tra cứu dữ liệu.
+        ChatAiCaller caller = callerResolver.current();
+        List<ChatAiTool> tools = toolRegistry.availableFor(caller, configuration);
+        if (!tools.isEmpty()) {
+            return agentRunner.ask(
+                    caller, tools, configuration, request.question().trim(), request.conversationId(),
+                    regulationsEnabled);
+        }
+
         if (!regulationsEnabled && !configuration.isAllowOutOfScope()) {
             return fallbackResponse(request.conversationId(), configuration.getFallbackMessage());
         }

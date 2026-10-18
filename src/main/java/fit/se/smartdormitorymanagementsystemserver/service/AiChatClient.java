@@ -2,18 +2,23 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageResponse;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiAgentStep;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolExecutor;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 @Service
@@ -104,28 +109,131 @@ public class AiChatClient {
         }
     }
 
+    /**
+     * Bắt đầu lượt hỏi có thể cần dữ liệu hệ thống. {@code tools} là khai báo công cụ đã lọc theo
+     * quyền của người hỏi; AI service chỉ đề nghị gọi, Spring Boot tự thực thi.
+     */
+    public ChatAiAgentStep startAgent(
+            String question,
+            String conversationId,
+            String userId,
+            String actorRole,
+            List<Map<String, Object>> tools,
+            String refusalMessage,
+            String responseTone,
+            String responseLanguage,
+            boolean allowOutOfScope,
+            boolean useRegulations) {
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("question", question);
+        payload.put("user_id", userId);
+        payload.put("actor_role", actorRole);
+        payload.set("tools", objectMapper.valueToTree(tools));
+        payload.put("refusal_message", refusalMessage);
+        payload.put("response_tone", responseTone);
+        payload.put("response_language", responseLanguage);
+        payload.put("allow_out_of_scope", allowOutOfScope);
+        payload.put("use_regulations", useRegulations);
+        if (conversationId != null && !conversationId.isBlank()) {
+            payload.put("conversation_id", conversationId);
+        }
+        return mapAgentStep(post("/chat/agent", payload));
+    }
+
+    /** Gửi kết quả công cụ (chỉ phần dữ liệu tối giản, không gồm khối hiển thị) để AI viết tiếp câu trả lời. */
+    public ChatAiAgentStep continueAgent(
+            String turnId, String userId, List<ChatAiToolExecutor.Execution> executions) {
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("turn_id", turnId);
+        payload.put("user_id", userId);
+        ArrayNode results = payload.putArray("tool_results");
+        for (ChatAiToolExecutor.Execution execution : executions) {
+            ObjectNode result = results.addObject();
+            result.put("id", execution.id());
+            result.put("name", execution.name());
+            result.put("ok", execution.ok());
+            if (execution.ok()) result.set("data", execution.data());
+            else result.put("error", execution.error());
+        }
+        return mapAgentStep(post("/chat/agent/continue", payload));
+    }
+
+    private JsonNode post(String path, ObjectNode payload) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .timeout(Duration.ofMinutes(2))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString()));
+        addServiceToken(request);
+        try {
+            HttpResponse<String> response =
+                    httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new ApiException(
+                        HttpStatus.BAD_GATEWAY, extractAiServiceErrorMessage(response.body()));
+            }
+            return objectMapper.readTree(response.body());
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Yêu cầu Chat AI bị gián đoạn");
+        } catch (IOException exception) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Không kết nối được dịch vụ Chat AI");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private ChatAiAgentStep mapAgentStep(JsonNode json) {
+        List<ChatAiToolExecutor.Call> calls = json.path("tool_calls").valueStream()
+                .map(call -> new ChatAiToolExecutor.Call(
+                        call.path("id").asText(),
+                        call.path("name").asText(),
+                        call.path("arguments").isObject()
+                                ? (Map<String, Object>) objectMapper.convertValue(call.path("arguments"), Map.class)
+                                : Map.<String, Object>of()))
+                .toList();
+        return new ChatAiAgentStep(
+                json.path("status").asText(),
+                json.path("conversation_id").asText(),
+                json.path("intent").asText(),
+                textOrNull(json.path("turn_id")),
+                calls,
+                textOrNull(json.path("answer")),
+                textOrNull(json.path("interaction_id")),
+                mapCitations(json.path("citations")),
+                json.path("grounded").asBoolean(),
+                json.path("out_of_scope_answer").asBoolean(),
+                json.path("data_answer").asBoolean());
+    }
+
+    private static String textOrNull(JsonNode node) {
+        return node.isMissingNode() || node.isNull() ? null : node.asText();
+    }
+
     private ChatAiMessageResponse mapChatResponse(JsonNode json) {
         return new ChatAiMessageResponse(
                 json.path("interaction_id").asText(),
                 json.path("conversation_id").asText(),
                 json.path("answer").asText(),
-                json.path("citations").valueStream()
-                        .map(citation -> new ChatAiMessageResponse.CitationResponse(
-                                citation.path("source_id").asText(),
-                                citation.path("document_id").asText(),
-                                citation.path("document_version").asInt(),
-                                citation.path("filename").asText(),
-                                citation.path("excerpt").asText(),
-                                citation.path("score").asDouble(),
-                                citation.path("page_number").isNull()
-                                        ? null
-                                        : citation.path("page_number").asInt(),
-                                citation.path("section").isNull()
-                                        ? null
-                                        : citation.path("section").asText()))
-                        .toList(),
+                mapCitations(json.path("citations")),
                 json.path("grounded").asBoolean(),
                 json.path("out_of_scope_answer").asBoolean());
+    }
+
+    private static List<ChatAiMessageResponse.CitationResponse> mapCitations(JsonNode citations) {
+        return citations.valueStream()
+                .map(citation -> new ChatAiMessageResponse.CitationResponse(
+                        citation.path("source_id").asText(),
+                        citation.path("document_id").asText(),
+                        citation.path("document_version").asInt(),
+                        citation.path("filename").asText(),
+                        citation.path("excerpt").asText(),
+                        citation.path("score").asDouble(),
+                        citation.path("page_number").isNull()
+                                ? null
+                                : citation.path("page_number").asInt(),
+                        citation.path("section").isNull()
+                                ? null
+                                : citation.path("section").asText()))
+                .toList();
     }
 
     private void addServiceToken(HttpRequest.Builder request) {
