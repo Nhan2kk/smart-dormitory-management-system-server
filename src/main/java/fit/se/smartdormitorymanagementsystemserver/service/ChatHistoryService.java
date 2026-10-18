@@ -5,11 +5,16 @@ import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiHistoryMessa
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageResponse;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.ChatAiConfiguration;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCallerResolver;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiTool;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolRegistry;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.bson.Document;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,18 +27,28 @@ import org.springframework.stereotype.Service;
 @Service
 public class ChatHistoryService {
     private static final int EXCERPT_LENGTH = 350;
+    static final String HIDDEN_DATA_ANSWER_VI =
+            "Câu trả lời này chứa dữ liệu mà tài khoản của bạn hiện không còn được xem.";
+    static final String HIDDEN_DATA_ANSWER_EN =
+            "This answer contains data your account is no longer allowed to view.";
 
     private final ChatHistoryRepository repository;
     private final CurrentUserService currentUserService;
     private final ChatAiConfigurationService configurationService;
+    private final ChatAiToolRegistry toolRegistry;
+    private final ChatAiCallerResolver callerResolver;
 
     public ChatHistoryService(
             ChatHistoryRepository repository,
             CurrentUserService currentUserService,
-            ChatAiConfigurationService configurationService) {
+            ChatAiConfigurationService configurationService,
+            ChatAiToolRegistry toolRegistry,
+            ChatAiCallerResolver callerResolver) {
         this.repository = repository;
         this.currentUserService = currentUserService;
         this.configurationService = configurationService;
+        this.toolRegistry = toolRegistry;
+        this.callerResolver = callerResolver;
     }
 
     public List<ChatAiConversationResponse> conversations() {
@@ -61,7 +76,18 @@ public class ChatHistoryService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList());
-        return interactions.stream().map(interaction -> toMessage(interaction, chunks, configuration)).toList();
+        // Câu trả lời dữ liệu chỉ hiện lại khi mọi công cụ tạo ra nó vẫn được phép ở thời điểm xem lịch sử.
+        var caller = callerResolver.current();
+        List<ChatAiTool> availableTools = toolRegistry.availableFor(caller, configuration);
+        Set<String> allowedTools = availableTools.stream()
+                .map(ChatAiTool::name)
+                .collect(Collectors.toSet());
+        Map<String, Set<String>> toolAuthorities = availableTools.stream().collect(Collectors.toMap(
+                ChatAiTool::name, tool -> tool.requiredAuthorities().stream()
+                        .filter(caller::has).collect(Collectors.toSet())));
+        return interactions.stream()
+                .map(interaction -> toMessage(interaction, chunks, configuration, allowedTools, toolAuthorities))
+                .toList();
     }
 
     public void delete(String conversationId) {
@@ -72,11 +98,23 @@ public class ChatHistoryService {
     }
 
     private ChatAiHistoryMessageResponse toMessage(
-            Document interaction, Map<String, Document> chunks, ChatAiConfiguration configuration) {
+            Document interaction,
+            Map<String, Document> chunks,
+            ChatAiConfiguration configuration,
+            Set<String> allowedTools,
+            Map<String, Set<String>> toolAuthorities) {
         boolean grounded = Boolean.TRUE.equals(interaction.getBoolean("grounded"));
-        String answer = grounded || configuration.isAllowOutOfScope()
-                ? interaction.getString("answer")
-                : configuration.getFallbackMessage();
+        // Câu trả lời luồng tra cứu dữ liệu đã được kiểm soát lúc trả lời (có dữ liệu hoặc câu từ chối chuẩn).
+        boolean dataIntent = "DATA".equals(interaction.getString("intent"));
+        String answer;
+        if (dataIntent && (!allowedTools.containsAll(toolsUsed(interaction))
+                || !historyPermissionsAllowed(interaction, toolAuthorities))) {
+            answer = "en".equals(configuration.getLanguage()) ? HIDDEN_DATA_ANSWER_EN : HIDDEN_DATA_ANSWER_VI;
+        } else {
+            answer = grounded || dataIntent || configuration.isAllowOutOfScope()
+                    ? interaction.getString("answer")
+                    : configuration.getFallbackMessage();
+        }
         List<ChatAiMessageResponse.CitationResponse> citations = context(interaction).stream()
                 .map(item -> citation(item, chunks.get(item.getString("chunk_id"))))
                 .filter(Objects::nonNull)
@@ -111,6 +149,28 @@ public class ChatHistoryService {
                 score == null ? 0 : score.doubleValue(),
                 page == null ? null : page.intValue(),
                 chunk.getString("section"));
+    }
+
+    private static boolean historyPermissionsAllowed(Document interaction, Map<String, Set<String>> current) {
+        Object raw = interaction.get("tool_authorities");
+        Map<?, ?> saved = raw instanceof Map<?, ?> map ? map : Map.of();
+        for (String tool : toolsUsed(interaction)) {
+            Object required = saved.get(tool);
+            if (Set.of("yeu_cau_dang_cho", "xem_yeu_cau_cua_toi").contains(tool)
+                    && (!(required instanceof List<?> list) || list.isEmpty())) {
+                return false;
+            }
+            if (required instanceof List<?> permissions
+                    && !current.getOrDefault(tool, Set.of()).containsAll(permissions)) return false;
+        }
+        return true;
+    }
+
+    private static List<String> toolsUsed(Document interaction) {
+        Object value = interaction.get("tools_used");
+        return value instanceof List<?> list
+                ? list.stream().filter(String.class::isInstance).map(String.class::cast).toList()
+                : List.of();
     }
 
     @SuppressWarnings("unchecked")

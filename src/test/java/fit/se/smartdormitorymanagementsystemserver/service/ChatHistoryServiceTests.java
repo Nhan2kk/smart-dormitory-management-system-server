@@ -10,11 +10,18 @@ import static org.mockito.Mockito.when;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiHistoryMessageResponse;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.ChatAiConfiguration;
+import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCaller;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCallerResolver;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiTool;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolRegistry;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolScope;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +31,11 @@ class ChatHistoryServiceTests {
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
     private final ChatAiConfigurationService configurationService = mock(ChatAiConfigurationService.class);
     private final ChatAiConfiguration configuration = new ChatAiConfiguration();
-    private final ChatHistoryService service = new ChatHistoryService(repository, currentUserService, configurationService);
+    private final ChatAiTool debtTool = mock(ChatAiTool.class);
+    private final ChatAiCallerResolver callerResolver = mock(ChatAiCallerResolver.class);
+    private final ChatHistoryService service = new ChatHistoryService(
+            repository, currentUserService, configurationService, new ChatAiToolRegistry(List.of(debtTool)),
+            callerResolver);
 
     @BeforeEach
     void setUp() {
@@ -34,6 +45,58 @@ class ChatHistoryServiceTests {
         configuration.setFallbackMessage("Liên hệ BQL");
         configuration.setAllowOutOfScope(false);
         when(configurationService.getRuntimeConfiguration()).thenReturn(configuration);
+        when(debtTool.name()).thenReturn("xem_cong_no");
+        when(debtTool.scope()).thenReturn(ChatAiToolScope.PERSONAL);
+        when(debtTool.allowedRoles()).thenReturn(Set.of(UserRole.STUDENT));
+        when(debtTool.requiredAuthorities()).thenReturn(Set.of("hoa_don.xem"));
+        when(callerResolver.current()).thenReturn(new ChatAiCaller("user-1", UserRole.STUDENT, Set.of("hoa_don.xem")));
+    }
+
+    private static Document dataInteraction(String answer) {
+        return new Document("interaction_id", "i-data")
+                .append("conversation_id", "conv-1")
+                .append("user_id", "user-1")
+                .append("question", "Tôi nợ bao nhiêu?")
+                .append("answer", answer)
+                .append("grounded", false)
+                .append("intent", "DATA")
+                .append("tools_used", List.of("xem_cong_no"))
+                .append("created_at", Date.from(Instant.parse("2026-10-09T03:00:00Z")));
+    }
+
+    @Test
+    void dataAnswerIsShownWhileToolIsStillAllowed() {
+        when(repository.messages("user-1", "conv-1")).thenReturn(List.of(dataInteraction("Bạn nợ 1.200.000 đ")));
+        when(repository.chunks(anyCollection())).thenReturn(Map.of());
+
+        assertEquals("Bạn nợ 1.200.000 đ", service.messages("conv-1").getFirst().answer());
+    }
+
+    @Test
+    void dataAnswerIsHiddenAfterPermissionIsRevoked() {
+        when(callerResolver.current()).thenReturn(new ChatAiCaller("user-1", UserRole.STUDENT, Set.of()));
+        when(repository.messages("user-1", "conv-1")).thenReturn(List.of(dataInteraction("Bạn nợ 1.200.000 đ")));
+        when(repository.chunks(anyCollection())).thenReturn(Map.of());
+
+        assertEquals(ChatHistoryService.HIDDEN_DATA_ANSWER_VI, service.messages("conv-1").getFirst().answer());
+    }
+
+    @Test
+    void groupedToolAnswerIsHiddenAfterPartialPermissionRevocation() {
+        when(debtTool.name()).thenReturn("yeu_cau_dang_cho");
+        when(debtTool.requiredAuthorities()).thenReturn(Set.of("tra_phong.xem", "bao_tri.xem"));
+        when(callerResolver.current()).thenReturn(new ChatAiCaller(
+                "user-1", UserRole.STUDENT, Set.of("bao_tri.xem")));
+        Document row = dataInteraction("Private checkout data")
+                .append("tools_used", List.of("yeu_cau_dang_cho"))
+                .append("tool_authorities", new Document("yeu_cau_dang_cho", List.of("tra_phong.xem")));
+        when(repository.messages("user-1", "conv-1")).thenReturn(List.of(row));
+        when(repository.chunks(anyCollection())).thenReturn(Map.of());
+        assertEquals(ChatHistoryService.HIDDEN_DATA_ANSWER_VI, service.messages("conv-1").getFirst().answer());
+        row.remove("tool_authorities");
+        assertEquals(ChatHistoryService.HIDDEN_DATA_ANSWER_VI, service.messages("conv-1").getFirst().answer());
+        row.append("tool_authorities", new Document("yeu_cau_dang_cho", List.of("bao_tri.xem")));
+        assertEquals("Private checkout data", service.messages("conv-1").getFirst().answer());
     }
 
     /** Dữ liệu đúng dạng AI service lưu trong collection `interactions`. */
