@@ -57,10 +57,13 @@ public class ResidencyRecordService {
     }
 
     /**
-     * Ngày kết thúc lưu trú dự kiến của một đăng ký: tính từ ngày thanh toán (chưa có thì ngày duyệt, rồi
-     * {@code fallback}) cộng thời hạn đăng ký 6 tháng / 1 năm.
+     * Ngày kết thúc lưu trú dự kiến của một đăng ký. Đơn theo kỳ lưu trú: ngày kết thúc kỳ (chung cả đợt). Đơn cũ:
+     * tính từ ngày thanh toán (chưa có thì ngày duyệt, rồi {@code fallback}) cộng thời hạn 6 tháng / 1 năm.
      */
     public static OffsetDateTime expectedEndOf(Registration registration, OffsetDateTime fallback) {
+        if (registration.hasStayTerm()) {
+            return registration.getStayEndDate().atStartOfDay(ZoneId.of("Asia/Ho_Chi_Minh")).toOffsetDateTime();
+        }
         OffsetDateTime start = registration.getPaidAt() != null ? registration.getPaidAt()
                 : registration.getProcessedAt() != null ? registration.getProcessedAt()
                 : fallback;
@@ -80,6 +83,8 @@ public class ResidencyRecordService {
         residencyRecordRepository.findFirstByStudentIdOrderByEffectiveDateDesc(studentId).ifPresent(previous -> {
             record.setPricingPeriod(previous.getPricingPeriod());
             record.setExpectedEndDate(previous.getExpectedEndDate());
+            record.setStayStartDate(previous.getStayStartDate());
+            record.setMonthlyPrice(previous.getMonthlyPrice());
         });
     }
 
@@ -112,6 +117,8 @@ public class ResidencyRecordService {
             registrationRepository.findById(registrationId).ifPresent(registration -> {
                 record.setPricingPeriod(registration.getPricingPeriod());
                 record.setExpectedEndDate(expectedEndOf(registration, OffsetDateTime.now(ZoneOffset.UTC)));
+                record.setStayStartDate(registration.getStayStartDate());
+                record.setMonthlyPrice(registration.getMonthlyPrice());
             });
         }
         applyStudentAndCode(record, studentId);
@@ -143,6 +150,10 @@ public class ResidencyRecordService {
         record.setBed(newBed);
         record.setRoomTransferRequestId(roomTransferRequestId);
         inheritStayPeriod(record, studentId);
+        // Giá tháng đang áp dụng := giá phòng mới tại thời điểm chuyển; ngày hết hạn ở giữ nguyên.
+        if (record.getMonthlyPrice() != null && newRoom != null && newRoom.getPrice() != null) {
+            record.setMonthlyPrice(newRoom.getPrice());
+        }
         applyStudentAndCode(record, studentId);
         return residencyRecordRepository.save(record);
     }

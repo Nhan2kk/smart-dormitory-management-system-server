@@ -23,6 +23,6 @@ public record RoomTransferPricePreviewResponse(
          * (không có hồ sơ đăng ký) — khi đó số tiền là 0. 0 nghĩa là đã hết kỳ. */
         BigDecimal remainingMonths,
         /** Tổng số tháng của kỳ đăng ký (6 hoặc 12). null nếu không có dữ liệu để prorate. */
-        Integer totalMonths,
+        BigDecimal totalMonths,
         /** Sinh viên nhận hoàn tiền + tài khoản ngân hàng (modal hoàn tiền khi phòng mới rẻ hơn). */
         RefundRecipientResponse recipient) {}

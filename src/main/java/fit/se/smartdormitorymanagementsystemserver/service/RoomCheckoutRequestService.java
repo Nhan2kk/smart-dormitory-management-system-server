@@ -28,6 +28,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutRequestType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
@@ -89,6 +90,7 @@ public class RoomCheckoutRequestService {
     private final BedRepository bedRepository;
     private final StudentRepository studentRepository;
     private final CheckInRecordRepository checkInRecordRepository;
+    private final StayBasisResolver stayBasisResolver;
     private final AssetRepository assetRepository;
     private final AssetService assetService;
     private final BillService billService;
@@ -122,7 +124,9 @@ public class RoomCheckoutRequestService {
             RegistrationRepository registrationRepository,
             DormSettlementService dormSettlementService,
             RefundRecordingSupport refundRecordingSupport,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            StayBasisResolver stayBasisResolver) {
+        this.stayBasisResolver = stayBasisResolver;
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
         this.roomTransferRequestRepository = roomTransferRequestRepository;
@@ -203,6 +207,61 @@ public class RoomCheckoutRequestService {
         return toResponse(saved);
     }
 
+    private static RoomCheckoutRequestType parseRequestType(String value) {
+        if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
+            return null;
+        }
+        try {
+            return RoomCheckoutRequestType.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Loại yêu cầu trả phòng không hợp lệ");
+        }
+    }
+
+    /**
+     * Tác vụ hệ thống (−14 ngày): tạo yêu cầu trả phòng loại Hết kỳ cho sinh viên đang ở của đợt. Ngày trả phòng dự
+     * kiến = ngày kết thúc kỳ, ngày đề xuất kiểm tra = ngày kết thúc kỳ − 1 (không kiểm tra ngày như sinh viên tự
+     * gửi). Bỏ qua sinh viên đã có yêu cầu trả phòng chưa hoàn tất. @return yêu cầu vừa tạo, null nếu bỏ qua.
+     */
+    @Transactional
+    public RoomCheckoutRequest createTermEnd(Student student, LocalDate stayEndDate) {
+        if (requestRepository.existsActiveByStudentId(student.getId())
+                || requestRepository.existsByStudentIdAndStatus(student.getId(), RoomCheckoutStatus.PENDING)) {
+            return null;
+        }
+        ResidencyRecord current = residencyRecordService.findCurrent(student.getId()).orElse(null);
+        if (current == null || current.getBed() == null) {
+            return null;
+        }
+        RoomCheckoutRequest request = new RoomCheckoutRequest();
+        applyStudentSnapshot(request, student);
+        request.setRequestType(RoomCheckoutRequestType.TERM_END);
+        request.setBuilding(current.getBuilding());
+        request.setFloor(current.getFloor());
+        request.setRoom(current.getRoom());
+        request.setBed(current.getBed());
+        request.setExpectedCheckoutDate(stayEndDate);
+        LocalDate inspection = stayEndDate.minusDays(1);
+        request.setPreferredInspectionDate(inspection.isBefore(today()) ? today() : inspection);
+        request.setReason("Hết kỳ lưu trú");
+        RoomCheckoutRequest saved = requestRepository.save(request);
+        auditActorOrSystem(null, saved, "TAO_YEU_CAU_TRA_PHONG_HET_KY", "Hệ thống tạo yêu cầu trả phòng do hết kỳ",
+                null, Map.of("status", "pending", "requestType", "term_end"),
+                Map.of("expectedCheckoutDate", stayEndDate.toString(),
+                        "preferredInspectionDate", saved.getPreferredInspectionDate().toString()));
+        String end = stayEndDate.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String inspect = saved.getPreferredInspectionDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        notifyStudent(saved, "TERM_END_CREATED", "Sắp hết kỳ lưu trú",
+                "Kỳ lưu trú của bạn kết thúc ngày " + end + ". Hệ thống đã tạo yêu cầu trả phòng, ngày kiểm tra phòng đề xuất "
+                        + inspect + ". Nếu đã đăng ký kỳ sau ở giường khác, vẫn cần trả giường hiện tại.",
+                NotifyKind.WARNING);
+        notifyStaffKind(saved, "TERM_END_CREATED", "Yêu cầu trả phòng Hết kỳ",
+                "Đã tạo yêu cầu trả phòng Hết kỳ cho sinh viên " + saved.getStudentCode() + ", trả ngày " + end
+                        + ", đề xuất kiểm tra ngày " + inspect + ".",
+                NotifyKind.INFO);
+        return saved;
+    }
+
     @Transactional
     public PageResponse<RoomCheckoutRequestResponse> getMine(int page, int size) {
         validatePage(page, size);
@@ -225,11 +284,22 @@ public class RoomCheckoutRequestService {
     @Transactional
     public PageResponse<RoomCheckoutRequestResponse> search(
             int page, int size, String keyword, String status, String buildingId, String roomId) {
+        return search(page, size, keyword, status, buildingId, roomId, null);
+    }
+
+    /** {@code requestType}: normal | term_end | all/null. */
+    @Transactional
+    public PageResponse<RoomCheckoutRequestResponse> search(
+            int page, int size, String keyword, String status, String buildingId, String roomId, String requestType) {
         currentUserService.requireStaff();
         validatePage(page, size);
         var pageable = PageRequest.of(page, size);
         Specification<RoomCheckoutRequest> specification =
                 buildSpecification(normalize(keyword), parseStatus(status), normalize(buildingId), normalize(roomId));
+        RoomCheckoutRequestType type = parseRequestType(requestType);
+        if (type != null) {
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("requestType"), type));
+        }
         specification = specification.and(RequestStatusOrder.byPriority(
                 RoomCheckoutStatus.PENDING, RoomCheckoutStatus.INSPECTION_SCHEDULED, RoomCheckoutStatus.INSPECTED, RoomCheckoutStatus.AWAITING_SETTLEMENT, RoomCheckoutStatus.APPROVED, RoomCheckoutStatus.EXPIRED, RoomCheckoutStatus.REJECTED));
         return PageResponse.from(requestRepository
@@ -610,7 +680,8 @@ public class RoomCheckoutRequestService {
         boolean notProcessedYet = request.getStatus() == RoomCheckoutStatus.PENDING
                 || request.getStatus() == RoomCheckoutStatus.INSPECTION_SCHEDULED;
         if (notProcessedYet) {
-            if (!isCheckoutDatePassed(request)) {
+            // Yêu cầu Hết kỳ không tự hết hạn: BQL vẫn phải kiểm tra (bảng điều khiển cảnh báo).
+            if (!isCheckoutDatePassed(request) || request.getRequestType() == RoomCheckoutRequestType.TERM_END) {
                 return request;
             }
             expire(request);
@@ -661,6 +732,15 @@ public class RoomCheckoutRequestService {
         }
     }
 
+    /** Đơn kỳ sau ở giường khác, bắt đầu sau ngày trả phòng (hoặc đã được bàn giao): sinh viên ở tiếp KTX. */
+    private static boolean continuesAfter(Registration registration, RoomCheckoutRequest request) {
+        if (!registration.hasStayTerm() || registration.getBed().getId().equals(request.getBed().getId())) {
+            return false;
+        }
+        return registration.getStayStartDate().isAfter(request.getExpectedCheckoutDate())
+                || registration.getBedHandedOverAt() != null;
+    }
+
     /** Giường được giữ đến HẾT ngày trả phòng dự kiến → chỉ được giải phóng khi hôm nay đã qua ngày đó. */
     private boolean isCheckoutDatePassed(RoomCheckoutRequest request) {
         return today().isAfter(request.getExpectedCheckoutDate());
@@ -678,11 +758,32 @@ public class RoomCheckoutRequestService {
             roomUtilities.afterDeparture(request.getRoom().getId(),request.getStudentId());
         }
 
-        // Đăng ký KTX đã duyệt hết hiệu lực khi sinh viên rời đi — nếu không sẽ chặn đăng ký lại.
+        // Đăng ký KTX đã duyệt hết hiệu lực khi sinh viên rời đi — nếu không sẽ chặn đăng ký lại. Đơn kỳ sau ở giường
+        // khác (gia hạn đổi giường) vẫn còn hiệu lực: sinh viên chỉ trả giường cũ, không rời KTX.
         List<Registration> approvedRegistrations = registrationRepository.findByStudentIdAndStatusIn(
                 request.getStudentId(), List.of(RegistrationStatus.APPROVED));
-        approvedRegistrations.forEach(registration -> registration.setStatus(RegistrationStatus.COMPLETED));
+        List<Registration> continuing = approvedRegistrations.stream()
+                .filter(registration -> continuesAfter(registration, request))
+                .toList();
+        approvedRegistrations.stream()
+                .filter(registration -> !continuing.contains(registration))
+                .forEach(registration -> registration.setStatus(RegistrationStatus.COMPLETED));
         registrationRepository.saveAll(approvedRegistrations);
+        if (!continuing.isEmpty()) {
+            List<CheckInRecord> oldBedCheckIns =
+                    checkInRecordRepository.findByStudentIdAndStatus(request.getStudentId(), CheckInStatus.PENDING)
+                            .stream()
+                            .filter(checkIn -> checkIn.getBed().getId().equals(request.getBed().getId()))
+                            .toList();
+            oldBedCheckIns.forEach(checkIn -> checkIn.setStatus(CheckInStatus.CANCELLED));
+            checkInRecordRepository.saveAll(oldBedCheckIns);
+            request.setVacatedAt(now);
+            auditActorOrSystem(actor, request, "THA_GIUONG_TRA_PHONG", "Giải phóng giường cũ, sinh viên ở tiếp kỳ sau",
+                    null, Map.of("vacatedAt", now.toString()), Map.of("continuingRegistrationId", continuing.get(0).getId()));
+            notifyStudent(request, "VACATED", "Đã trả giường cũ",
+                    "Giường cũ đã được giải phóng. Bạn nhận phòng ở giường mới theo đơn kỳ sau.", NotifyKind.SUCCESS);
+            return;
+        }
 
         boolean[] unsettled = {false};
         studentRepository.findById(request.getStudentId()).ifPresent(student -> {
@@ -832,29 +933,31 @@ public class RoomCheckoutRequestService {
      * remainingMonths = totalMonths - usedMonths
      * refund          = giá phòng 1 tháng x remainingMonths (làm tròn HALF_UP về đồng)
      * </pre>
-     * Dùng giá phòng đang ở (sau các lần chuyển phòng phần chênh lệch đã được tất toán). Không có biên bản đăng ký để tính
-     * thì không hoàn (0, các thành phần null). */
+     * Đơn theo kỳ lưu trú: totalMonths = N của kỳ, mốc = ngày bắt đầu kỳ, giá = giá tháng đang áp dụng đã lưu (BQL đổi
+     * giá phòng giữa kỳ không làm sai tiền hoàn); tiền hoàn không vượt số đã đóng. Đơn cũ 6/12 tháng: mốc = ngày bắt
+     * đầu ở của biên bản đăng ký, giá = giá phòng đang ở. Yêu cầu Hết kỳ hoàn 0. Không có căn cứ thì không hoàn. */
     private RentRefund calculateRentRefund(RoomCheckoutRequest request) {
-        BigDecimal monthlyPrice = request.getRoom().getPrice() != null ? request.getRoom().getPrice() : BigDecimal.ZERO;
+        var basis = stayBasisResolver.resolve(request.getStudentId());
+        BigDecimal monthlyPrice = basis.map(StayBasisResolver.StayBasis::monthlyPrice)
+                .orElse(request.getRoom().getPrice() != null ? request.getRoom().getPrice() : BigDecimal.ZERO);
         RentRefund noData = new RentRefund(BigDecimal.ZERO, monthlyPrice, null, null, null);
-        return checkInRecordRepository
-                .findFirstByStudentIdAndCheckInTypeOrderByCreatedAtDesc(request.getStudentId(), CheckInType.REGISTRATION)
-                .map(checkIn -> {
-                    Registration registration = checkIn.getRegistration();
-                    LocalDate periodStart = checkIn.getStayStartDate();
-                    if (registration == null || registration.getPricingPeriod() == null || periodStart == null) {
-                        return noData;
-                    }
-                    long totalMonths = registration.getPricingPeriod().getMonths();
-                    if (totalMonths <= 0) {
-                        return noData;
-                    }
+        return basis
+                .filter(stay -> stay.totalMonths() != null && stay.totalMonths().signum() > 0)
+                .map(stay -> {
+                    BigDecimal totalMonths = stay.totalMonths();
                     // Giường được giữ đến hết ngày trả phòng dự kiến => ngày đó cũng tính là đã ở.
                     BigDecimal usedMonths = StayPeriodCalculator.usedMonths(
-                            periodStart, request.getExpectedCheckoutDate().plusDays(1), totalMonths);
+                            stay.periodStart(), request.getExpectedCheckoutDate().plusDays(1), totalMonths);
                     BigDecimal remainingMonths = StayPeriodCalculator.remainingMonths(usedMonths, totalMonths);
+                    if (request.getRequestType() == RoomCheckoutRequestType.TERM_END) {
+                        remainingMonths = BigDecimal.ZERO.setScale(1);
+                    }
                     BigDecimal amount = monthlyPrice.multiply(remainingMonths).setScale(0, RoundingMode.HALF_UP);
-                    return new RentRefund(amount, monthlyPrice, usedMonths, remainingMonths, (int) totalMonths);
+                    Registration registration = stay.registration();
+                    if (stay.fixedTerm() && registration.getTotalAmount() != null) {
+                        amount = amount.min(registration.getTotalAmount().setScale(0, RoundingMode.HALF_UP));
+                    }
+                    return new RentRefund(amount, monthlyPrice, usedMonths, remainingMonths, totalMonths);
                 })
                 .orElse(noData);
     }
@@ -864,7 +967,7 @@ public class RoomCheckoutRequestService {
             BigDecimal monthlyPrice,
             BigDecimal usedMonths,
             BigDecimal remainingMonths,
-            Integer totalMonths) {}
+            BigDecimal totalMonths) {}
 
     /** Kết quả kiểm tra tài sản: các đánh giá CHƯA lưu + tổng đền bù sinh viên phải chịu. */
     private record Inspection(List<RoomCheckoutAssetEvaluation> evaluations, BigDecimal compensationTotal) {}

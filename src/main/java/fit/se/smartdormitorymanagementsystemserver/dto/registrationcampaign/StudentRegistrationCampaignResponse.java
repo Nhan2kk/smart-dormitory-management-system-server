@@ -1,6 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -15,4 +17,7 @@ public record StudentRegistrationCampaignResponse(
         List<String> selectedBuildingIds,
         List<StudentRegistrationCampaignAudienceResponse> audiences,
         String description,
-        int totalQuota) {}
+        int totalQuota,
+        LocalDate stayStartDate,
+        LocalDate stayEndDate,
+        BigDecimal stayMonths) {}

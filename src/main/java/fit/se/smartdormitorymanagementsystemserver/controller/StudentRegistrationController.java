@@ -1,9 +1,13 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilityRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilitySnapshot;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedHoldRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedHoldResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationPricePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRequest;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import org.springframework.http.HttpStatus;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationService;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.RegistrationPaymentService;
@@ -62,14 +66,26 @@ public class StudentRegistrationController {
 
     /** Số giường còn chọn được theo phòng/tầng/tòa + giường người khác đang giữ (cập nhật tiếp qua WebSocket). */
     @PostMapping("/availability")
-    public ResponseEntity<BedAvailabilitySnapshot> availability() {
-        return ResponseEntity.ok(service.availability());
+    public ResponseEntity<BedAvailabilitySnapshot> availability(
+            @RequestBody(required = false) BedAvailabilityRequest request) {
+        return ResponseEntity.ok(service.availability(request != null ? request.campaignId() : null));
+    }
+
+    /** Xem trước kỳ lưu trú, số tháng phải đóng, cách tính và số tiền trước khi gửi đăng ký. */
+    @PostMapping("/price-preview")
+    public ResponseEntity<RegistrationPricePreviewResponse> pricePreview(
+            @RequestBody RegistrationPricePreviewResponse.Request request) {
+        if (request == null || request.campaignId() == null || request.roomId() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thiếu đợt đăng ký hoặc phòng");
+        }
+        return ResponseEntity.ok(service.previewPrice(request.campaignId(), request.roomId()));
     }
 
     /** Giữ tạm giường vừa chọn (gọi lại định kỳ để gia hạn). */
     @PostMapping("/bed-holds")
     public ResponseEntity<BedHoldResponse> holdBed(@Valid @RequestBody BedHoldRequest request) {
-        return ResponseEntity.ok(service.holdBed(request.bedId(), Boolean.TRUE.equals(request.renew())));
+        return ResponseEntity.ok(
+                service.holdBed(request.bedId(), Boolean.TRUE.equals(request.renew()), request.campaignId()));
     }
 
     @PostMapping("/bed-holds/release")

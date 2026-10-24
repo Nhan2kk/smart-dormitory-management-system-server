@@ -10,6 +10,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.checkin.HandoverAssetResp
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferLocationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
+import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
@@ -23,7 +25,10 @@ import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequ
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferRequestRepository;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CheckInService {
+    private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final CheckInRecordRepository checkInRecordRepository;
     private final CheckInAssetEvaluationRepository evaluationRepository;
     private final CurrentUserService currentUserService;
@@ -82,6 +88,7 @@ public class CheckInService {
             String checkInId, String assetId, AssetEvaluationUpdateRequest requestDto) {
         CheckInRecord record = findOwnedOrThrow(checkInId);
         ensureNotLocked(record);
+        ensureStarted(record);
         CheckInAssetEvaluation evaluation = evaluationRepository
                 .findByCheckInRecordIdAndAssetId(checkInId, assetId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tài sản trong biên bản"));
@@ -109,6 +116,7 @@ public class CheckInService {
     public CheckInSubmitResponse submit(String checkInId, CheckInSubmitRequest requestDto) {
         CheckInRecord record = findOwnedOrThrow(checkInId);
         ensureNotLocked(record);
+        ensureStarted(record);
         if (requestDto.hasSignature() == null || !requestDto.hasSignature()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng xác nhận chữ ký điện tử");
         }
@@ -188,7 +196,11 @@ public class CheckInService {
                                 request.getCurrentRoom(),
                                 request.getCurrentBed()))
                         .orElse(null);
-        return CheckInRecordResponse.from(record, assets, previousLocation);
+        LocalDate from = availableFrom(record);
+        boolean notStarted = from != null && LocalDate.now(VIETNAM_ZONE).isBefore(from);
+        boolean handoverPending = from != null && !notStarted && record.getRegistration().getBedHandedOverAt() == null;
+        return CheckInRecordResponse.from(record, assets, previousLocation)
+                .withAvailability(from, !notStarted && !handoverPending, handoverPending);
     }
 
     private CheckInRecord findOwnedOrThrow(String id) {
@@ -200,6 +212,32 @@ public class CheckInService {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy biên bản nhận phòng");
         }
         return record;
+    }
+
+    /** Ngày được bắt đầu nhận phòng của biên bản đơn theo kỳ (= ngày bắt đầu ở); null nếu không giới hạn. */
+    static LocalDate availableFrom(CheckInRecord record) {
+        Registration registration = record.getRegistration();
+        if (record.getCheckInType() != CheckInType.REGISTRATION || registration == null || !registration.hasStayTerm()) {
+            return null;
+        }
+        return registration.getStayStartDate();
+    }
+
+    /** Đơn theo kỳ: chỉ cho gửi biên bản từ ngày bắt đầu ở và khi giường đã được bàn giao. */
+    private void ensureStarted(CheckInRecord record) {
+        LocalDate from = availableFrom(record);
+        if (from == null) {
+            return;
+        }
+        if (LocalDate.now(VIETNAM_ZONE).isBefore(from)) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Nhận phòng từ ngày " + from.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+                    "CHECK_IN_NOT_STARTED", null);
+        }
+        if (record.getRegistration().getBedHandedOverAt() == null) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Giường chưa được bàn giao, vui lòng chờ BQL xử lý", "BED_HANDOVER_PENDING", null);
+        }
     }
 
     private void ensureNotLocked(CheckInRecord record) {

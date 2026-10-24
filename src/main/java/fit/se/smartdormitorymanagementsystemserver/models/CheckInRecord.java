@@ -81,6 +81,10 @@ public class CheckInRecord {
     @Column(name = "has_signature", nullable = false)
     private boolean hasSignature;
 
+    /** Đã nhắc "chưa nhận phòng sau 7 ngày" (chỉ nhắc một lần). */
+    @Column(name = "reminded_at")
+    private OffsetDateTime remindedAt;
+
     @Column(name = "locked_at")
     private OffsetDateTime lockedAt;
 

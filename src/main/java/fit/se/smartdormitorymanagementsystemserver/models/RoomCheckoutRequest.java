@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutRequestType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -161,8 +162,13 @@ public class RoomCheckoutRequest {
     @Column(name = "remaining_months", precision = 4, scale = 1)
     private BigDecimal remainingMonths;
 
-    @Column(name = "total_months")
-    private Integer totalMonths;
+    @Column(name = "total_months", precision = 4, scale = 1)
+    private BigDecimal totalMonths;
+
+    /** NORMAL: sinh viên tự gửi; TERM_END: hệ thống tạo trước khi hết kỳ 14 ngày, không tự hết hạn. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "request_type", nullable = false, length = 20, columnDefinition = "varchar(20) default 'NORMAL'")
+    private RoomCheckoutRequestType requestType = RoomCheckoutRequestType.NORMAL;
 
     /** Tổng đền bù tài sản hư hao mà sinh viên phải chịu (đã sinh hoá đơn). */
     @Column(name = "compensation_amount", precision = 14, scale = 2)

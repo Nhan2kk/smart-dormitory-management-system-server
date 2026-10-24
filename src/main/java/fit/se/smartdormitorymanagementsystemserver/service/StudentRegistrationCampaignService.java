@@ -178,6 +178,7 @@ public class StudentRegistrationCampaignService {
                 campaign.getCheckInInstructions(), campaign.getScopeType(),
                 campaign.getSelectedBuildings().stream().map(Building::getId).toList(),
                 audiences.stream().map(StudentRegistrationCampaignService::toAudience).toList(),
-                campaign.getDescription(), campaign.getTotalQuota());
+                campaign.getDescription(), campaign.getTotalQuota(),
+                campaign.getStayStartDate(), campaign.getStayEndDate(), campaign.getStayMonths());
     }
 }

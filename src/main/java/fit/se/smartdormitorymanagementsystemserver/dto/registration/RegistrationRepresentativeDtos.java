@@ -31,5 +31,12 @@ public final class RegistrationRepresentativeDtos {
       OffsetDateTime createdAt,
       String representativeId,
       String representativeName,
-      boolean currentResident) {}
+      boolean currentResident,
+      /** Kỳ lưu trú của đơn (null với đơn cũ 6/12 tháng). */
+      java.time.LocalDate stayStartDate,
+      java.time.LocalDate stayEndDate,
+      java.math.BigDecimal billedMonths,
+      java.math.BigDecimal totalMonths,
+      /** Tới ngày bắt đầu ở nhưng giường còn người cũ. */
+      boolean bedHandoverPending) {}
 }

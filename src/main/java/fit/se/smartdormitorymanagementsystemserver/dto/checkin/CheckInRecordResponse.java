@@ -30,7 +30,19 @@ public record CheckInRecordResponse(
         OffsetDateTime lockedAt,
         String checkInType,
         String roomTransferRequestId,
-        RoomTransferLocationResponse previousLocation) {
+        RoomTransferLocationResponse previousLocation,
+        /** Đơn theo kỳ: nhận phòng từ ngày này (= ngày bắt đầu ở); null nếu không giới hạn. */
+        LocalDate availableFrom,
+        /** false khi chưa tới ngày bắt đầu ở hoặc giường chưa bàn giao — khóa nút gửi. */
+        boolean canSubmit,
+        boolean bedHandoverPending) {
+
+    public CheckInRecordResponse withAvailability(LocalDate from, boolean submit, boolean handoverPending) {
+        return new CheckInRecordResponse(id, registrationId, studentId, roomId, roomCode, bedId, bedCode, building,
+                floor, roomType, expectedCheckInDate, actualCheckInDate, stayStartDate, status, assets,
+                initialElectricity, initialWater, depositPaid, hasSignature, lockedAt, checkInType,
+                roomTransferRequestId, previousLocation, from, submit, handoverPending);
+    }
 
     public static CheckInRecordResponse from(
             CheckInRecord record, List<HandoverAssetResponse> assets, RoomTransferLocationResponse previousLocation) {
@@ -57,6 +69,9 @@ public record CheckInRecordResponse(
                 record.getLockedAt(),
                 record.getCheckInType().name().toLowerCase(),
                 record.getRoomTransferRequestId(),
-                previousLocation);
+                previousLocation,
+                null,
+                true,
+                false);
     }
 }

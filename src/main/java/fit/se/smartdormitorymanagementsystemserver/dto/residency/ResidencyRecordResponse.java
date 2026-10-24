@@ -28,8 +28,12 @@ public record ResidencyRecordResponse(
         String endedReason,
         /** Thời hạn đăng ký: 6months | 1year. */
         String pricingPeriod,
-        /** Ngày kết thúc lưu trú dự kiến (ngày thanh toán + thời hạn đăng ký). */
-        OffsetDateTime expectedEndDate) {
+        /** Ngày hết hạn ở: ngày kết thúc kỳ (đơn theo kỳ) hoặc ngày thanh toán + thời hạn đăng ký (đơn cũ). */
+        OffsetDateTime expectedEndDate,
+        /** Ngày bắt đầu ở của lần ở (đơn theo kỳ). */
+        java.time.LocalDate stayStartDate,
+        /** Giá tháng đang áp dụng. */
+        java.math.BigDecimal monthlyPrice) {
 
     public static ResidencyRecordResponse from(ResidencyRecord record) {
         return from(record, null);
@@ -61,6 +65,8 @@ public record ResidencyRecordResponse(
                 record.getEffectiveDate(),
                 record.getEndedReason(),
                 record.getPricingPeriod() != null ? record.getPricingPeriod().toWireValue() : null,
-                record.getExpectedEndDate());
+                record.getExpectedEndDate(),
+                record.getStayStartDate(),
+                record.getMonthlyPrice());
     }
 }

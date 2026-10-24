@@ -39,4 +39,32 @@ public interface RegistrationCampaignRepository
             order by campaign.registrationStart asc
             """)
     List<RegistrationCampaign> findUpcoming(@Param("now") OffsetDateTime now);
+
+    /** Đợt chưa hủy có kỳ lưu trú giao với [start, end] (dùng cho RB04, lọc phạm vi tòa ở service). */
+    @Query("""
+            select campaign from RegistrationCampaign campaign
+            where campaign.cancelledAt is null
+              and campaign.stayStartDate is not null and campaign.stayEndDate is not null
+              and campaign.stayStartDate <= :end and campaign.stayEndDate >= :start
+            """)
+    List<RegistrationCampaign> findStayTermOverlapping(
+            @Param("start") java.time.LocalDate start, @Param("end") java.time.LocalDate end);
+
+    /** Đợt chưa hủy có kỳ bắt đầu từ ngày {@code from} trở đi (ứng viên "đợt kế tiếp"). */
+    @Query("""
+            select campaign from RegistrationCampaign campaign
+            where campaign.cancelledAt is null
+              and campaign.stayStartDate is not null and campaign.stayStartDate >= :from
+            """)
+    List<RegistrationCampaign> findStayTermStartingFrom(@Param("from") java.time.LocalDate from);
+
+    /** Đợt chưa hủy có ngày kết thúc kỳ trong [from, to]. */
+    @Query("""
+            select campaign from RegistrationCampaign campaign
+            where campaign.cancelledAt is null
+              and campaign.stayEndDate is not null and campaign.stayEndDate between :from and :to
+            order by campaign.stayEndDate asc
+            """)
+    List<RegistrationCampaign> findStayTermEndingBetween(
+            @Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
 }

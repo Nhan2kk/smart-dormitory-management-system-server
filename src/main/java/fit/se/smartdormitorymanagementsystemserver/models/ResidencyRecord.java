@@ -12,6 +12,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -102,6 +104,14 @@ public class ResidencyRecord {
     /** Ngày kết thúc lưu trú dự kiến = ngày thanh toán đăng ký + thời hạn đăng ký. */
     @Column(name = "expected_end_date")
     private OffsetDateTime expectedEndDate;
+
+    /** Ngày bắt đầu ở của lần ở (đơn theo kỳ lưu trú); chuyển phòng, trả phòng kế thừa. */
+    @Column(name = "stay_start_date")
+    private LocalDate stayStartDate;
+
+    /** Giá tháng đang áp dụng: giá phòng lúc đăng ký, cập nhật thành giá phòng mới khi chuyển phòng. */
+    @Column(name = "monthly_price", precision = 15, scale = 0)
+    private BigDecimal monthlyPrice;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

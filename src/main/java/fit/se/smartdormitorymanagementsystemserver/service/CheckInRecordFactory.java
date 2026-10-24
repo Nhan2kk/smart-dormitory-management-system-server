@@ -58,7 +58,15 @@ public class CheckInRecordFactory {
         record.setStudentId(registration.getStudentId());
         record.setRoom(registration.getRoom());
         record.setBed(registration.getBed());
-        // Theo khung nhận phòng của khóa trong đợt (nếu có): chưa tới ngày nhận phòng thì hẹn đúng ngày bắt đầu.
+        if (registration.hasStayTerm()) {
+            // Đơn theo kỳ lưu trú: nhận phòng từ ngày bắt đầu ở, không có hạn chót, không còn nhánh hôm nay/ngày mai.
+            record.setExpectedCheckInDate(registration.getStayStartDate());
+            record.setStayStartDate(registration.getStayStartDate());
+            record.setStatus(CheckInStatus.PENDING);
+            record.setHasSignature(false);
+            return saveWithEvaluations(record);
+        }
+        // Đơn cũ: theo khung nhận phòng của khóa (nếu có): chưa tới ngày nhận phòng thì hẹn đúng ngày bắt đầu.
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
         LocalDate checkInStart = checkInStartOf(registration);
         boolean later = checkInStart != null && checkInStart.isAfter(today);
@@ -102,7 +110,7 @@ public class CheckInRecordFactory {
                     request.getStudentId());
             return null;
         }
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(VIETNAM_ZONE);
         CheckInRecord record = new CheckInRecord();
         record.setCheckInType(CheckInType.ROOM_TRANSFER);
         record.setRoomTransferRequestId(request.getId());

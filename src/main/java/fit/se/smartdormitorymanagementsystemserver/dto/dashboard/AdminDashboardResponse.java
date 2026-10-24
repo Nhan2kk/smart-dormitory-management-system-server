@@ -26,7 +26,23 @@ public record AdminDashboardResponse(
         List<PendingTask> pendingTasks,
         Payments payments,
         long openIncidentCount,
-        List<Incident> incidents) {
+        List<Incident> incidents,
+        /** Cảnh báo kỳ lưu trú: kỳ sắp kết thúc chưa có đợt kế tiếp, yêu cầu Hết kỳ chưa kiểm tra. */
+        TermAlerts termAlerts) {
+
+    public record TermAlerts(
+            List<EndingTerm> endingWithoutNextCampaign,
+            long uninspectedTermEndCount,
+            long overdueTermEndCount) {
+        public static TermAlerts empty() {
+            return new TermAlerts(List.of(), 0, 0);
+        }
+    }
+
+    /** Kỳ còn ≤ 45 ngày kết thúc mà chưa có đợt kế tiếp — thẻ có nút "Tạo đợt kỳ sau". */
+    public record EndingTerm(
+            String campaignId, String code, String name, java.time.LocalDate stayEndDate, long daysLeft) {
+    }
 
     public record Campaign(String id, String name, OffsetDateTime endsAt) {
     }

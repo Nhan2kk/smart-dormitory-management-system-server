@@ -64,7 +64,7 @@ public record RoomCheckoutRequestResponse(
         BigDecimal monthlyRentPrice,
         BigDecimal usedMonths,
         BigDecimal remainingMonths,
-        Integer totalMonths,
+        BigDecimal totalMonths,
         boolean refundConfirmed,
         String refundConfirmedBy,
         OffsetDateTime refundConfirmedAt,
@@ -80,7 +80,9 @@ public record RoomCheckoutRequestResponse(
         /** Trang công nợ để frontend gắn nút dẫn sinh viên đi thanh toán; chỉ có khi settlementMessage != null. */
         String settlementActionPath,
         /** Sinh viên nhận hoàn tiền + tài khoản ngân hàng (modal hoàn tiền, nút copy số tài khoản). */
-        RefundRecipientResponse refundRecipient) {
+        RefundRecipientResponse refundRecipient,
+        /** "normal" | "term_end" (Hết kỳ — hệ thống tạo, không tự hết hạn). */
+        String requestType) {
 
     public static RoomCheckoutRequestResponse from(
             RoomCheckoutRequest request,
@@ -148,7 +150,8 @@ public record RoomCheckoutRequestResponse(
                 request.getVacatedAt(),
                 awaitingDebt ? "Chưa hoàn tất công nợ" : null,
                 awaitingDebt ? "/student/debts" : null,
-                refundRecipient);
+                refundRecipient,
+                request.getRequestType() != null ? request.getRequestType().name().toLowerCase() : "normal");
     }
 
     private static List<RequestTimelineItem> buildHistory(RoomCheckoutRequest request) {

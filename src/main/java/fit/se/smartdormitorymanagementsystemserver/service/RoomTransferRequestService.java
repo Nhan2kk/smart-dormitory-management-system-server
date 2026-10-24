@@ -99,6 +99,7 @@ public class RoomTransferRequestService {
     private final BillService billService;
     private final CheckInRecordRepository checkInRecordRepository;
     private final CheckInRecordFactory checkInRecordFactory;
+    private final StayBasisResolver stayBasisResolver;
     private final AssetChecklistBuilder assetChecklistBuilder;
     private final RefundProofSupport refundProofSupport;
     private final RoomCheckoutRequestRepository roomCheckoutRequestRepository;
@@ -125,6 +126,7 @@ public class RoomTransferRequestService {
             BillService billService,
             CheckInRecordRepository checkInRecordRepository,
             CheckInRecordFactory checkInRecordFactory,
+            StayBasisResolver stayBasisResolver,
             AssetChecklistBuilder assetChecklistBuilder,
             RefundProofSupport refundProofSupport,
             RoomCheckoutRequestRepository roomCheckoutRequestRepository,
@@ -146,6 +148,7 @@ public class RoomTransferRequestService {
         this.billService = billService;
         this.checkInRecordRepository = checkInRecordRepository;
         this.checkInRecordFactory = checkInRecordFactory;
+        this.stayBasisResolver = stayBasisResolver;
         this.assetChecklistBuilder = assetChecklistBuilder;
         this.refundProofSupport = refundProofSupport;
         this.roomCheckoutRequestRepository = roomCheckoutRequestRepository;
@@ -912,37 +915,33 @@ public class RoomTransferRequestService {
             BigDecimal newMonthlyPrice,
             BigDecimal monthlyDifference,
             BigDecimal remainingMonths,
-            Integer totalMonths) {}
+            BigDecimal totalMonths) {}
 
+    /** Đơn theo kỳ lưu trú: tổng = N của kỳ, mốc = ngày bắt đầu kỳ, giá cũ = giá tháng đang áp dụng đã lưu. Đơn cũ
+     * 6/12 tháng: mốc = ngày bắt đầu ở của biên bản đăng ký, giá cũ = giá hiện tại của phòng. "Hôm nay" theo giờ
+     * Việt Nam; ngày chuyển tính cho phòng mới (đã ở = Tính(mốc, hôm qua)). */
     private PriceBreakdown calculatePriceBreakdown(String studentId, Room oldRoom, Room newRoom) {
         if (oldRoom == null || newRoom == null) {
             return new PriceBreakdown(BigDecimal.ZERO, null, null, null, null, null);
         }
-        BigDecimal oldPrice = oldRoom.getPrice() != null ? oldRoom.getPrice() : BigDecimal.ZERO;
+        var basis = stayBasisResolver.resolve(studentId);
+        BigDecimal oldPrice = basis.map(StayBasisResolver.StayBasis::monthlyPrice)
+                .orElse(oldRoom.getPrice() != null ? oldRoom.getPrice() : BigDecimal.ZERO);
         BigDecimal newPrice = newRoom.getPrice() != null ? newRoom.getPrice() : BigDecimal.ZERO;
         BigDecimal monthlyDifference = newPrice.subtract(oldPrice);
 
-        // Không có dữ liệu để prorate (chưa có biên bản đăng ký, thiếu kỳ hoặc ngày bắt đầu ở).
+        // Không có dữ liệu để prorate (chưa có đơn đăng ký, thiếu kỳ hoặc ngày bắt đầu ở).
         PriceBreakdown noData = new PriceBreakdown(BigDecimal.ZERO, oldPrice, newPrice, monthlyDifference, null, null);
-        return checkInRecordRepository
-                .findFirstByStudentIdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
-                .map(checkIn -> {
-                    Registration registration = checkIn.getRegistration();
-                    LocalDate periodStart = checkIn.getStayStartDate();
-                    if (registration == null || registration.getPricingPeriod() == null || periodStart == null) {
-                        return noData;
-                    }
-                    long totalPeriod = registration.getPricingPeriod().getMonths();
-                    if (totalPeriod <= 0) {
-                        return noData;
-                    }
-                    BigDecimal usedMonths = StayPeriodCalculator.usedMonths(periodStart, LocalDate.now(), totalPeriod);
-                    BigDecimal remainingMonths = StayPeriodCalculator.remainingMonths(usedMonths, totalPeriod);
-                    // Giá cả kỳ chênh nhau (newPrice - oldPrice) x totalPeriod, prorate theo remaining/total
-                    // => tương đương monthlyDifference x remainingMonths, làm tròn HALF_UP về đồng.
+        return basis
+                .filter(stay -> stay.totalMonths() != null && stay.totalMonths().signum() > 0)
+                .map(stay -> {
+                    BigDecimal usedMonths = StayPeriodCalculator.usedMonths(
+                            stay.periodStart(), LocalDate.now(VN_ZONE), stay.totalMonths());
+                    BigDecimal remainingMonths = StayPeriodCalculator.remainingMonths(usedMonths, stay.totalMonths());
+                    // Chênh lệch = (giá mới - giá đang áp dụng) x số tháng còn lại, làm tròn HALF_UP về đồng.
                     BigDecimal amount = monthlyDifference.multiply(remainingMonths).setScale(0, RoundingMode.HALF_UP);
                     return new PriceBreakdown(
-                            amount, oldPrice, newPrice, monthlyDifference, remainingMonths, (int) totalPeriod);
+                            amount, oldPrice, newPrice, monthlyDifference, remainingMonths, stay.totalMonths());
                 })
                 .orElse(noData);
     }

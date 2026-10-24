@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.NextCampaignSuggestionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignDetailsRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignSaveRequest;
@@ -58,6 +59,12 @@ public class RegistrationCampaignController {
     @PostMapping("/{id}/stats")
     public ResponseEntity<RegistrationCampaignStatsResponse> stats(@PathVariable String id) {
         return ResponseEntity.ok(service.stats(id));
+    }
+
+    /** Tham số gợi ý để điền sẵn form "Tạo đợt kỳ sau" (không lưu). */
+    @PostMapping("/{id}/next-suggestion")
+    public ResponseEntity<NextCampaignSuggestionResponse> nextSuggestion(@PathVariable String id) {
+        return ResponseEntity.ok(service.nextSuggestion(id));
     }
 
     @PostMapping("/{id}/close")

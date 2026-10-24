@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -9,6 +10,7 @@ import java.util.List;
  * "2026-2027") hoặc "ALL" (mọi khóa), kèm khung giờ đăng ký/nhận phòng và chỉ tiêu riêng của khóa.
  * buildingQuotas: chỉ tiêu theo tòa, bắt buộc khi scopeType = SELECTED_BUILDINGS (selectedBuildingIds có thể bỏ
  * trống — BE lấy theo buildingQuotas).
+ * stayStartDate/stayEndDate: kỳ lưu trú cố định của đợt (ngày kết thúc kỳ tính là ngày ở); số tháng N do BE tự tính.
  */
 public record RegistrationCampaignSaveRequest(
         String name,
@@ -21,4 +23,6 @@ public record RegistrationCampaignSaveRequest(
         List<RegistrationCampaignAudienceRequest> audiences,
         String description,
         Long version,
-        List<RegistrationCampaignBuildingQuotaRequest> buildingQuotas) {}
+        List<RegistrationCampaignBuildingQuotaRequest> buildingQuotas,
+        LocalDate stayStartDate,
+        LocalDate stayEndDate) {}

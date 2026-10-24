@@ -64,6 +64,6 @@ class DormOverviewToolTests {
                 OffsetDateTime.now(), "2026-09-01", "2026-09-30", "day", null,
                 new AdminDashboardResponse.Snapshot(800, 960, 130, 30, BigDecimal.ZERO, 0),
                 payments.paid(), BigDecimal.valueOf(398_000_000), false, List.of(), List.of(), List.of(),
-                payments, 0, List.of());
+                payments, 0, List.of(), AdminDashboardResponse.TermAlerts.empty());
     }
 }

@@ -14,6 +14,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -60,12 +61,41 @@ public class Registration {
     @JoinColumn(name = "bed_id", nullable = false)
     private Bed bed;
 
+    /** Thời hạn 6 tháng / 1 năm của đơn cũ; null với đơn của đợt có kỳ lưu trú cố định. */
     @Enumerated(EnumType.STRING)
-    @Column(name = "pricing_period", nullable = false, length = 20)
+    @Column(name = "pricing_period", length = 20)
     private PricingPeriod pricingPeriod;
 
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal totalAmount;
+
+    /** Ngày bắt đầu ở = max(ngày bắt đầu kỳ, ngày đăng ký). null với đơn cũ. */
+    @Column(name = "stay_start_date")
+    private LocalDate stayStartDate;
+
+    /** Ngày hết hạn ở = ngày kết thúc kỳ của đợt. null với đơn cũ. */
+    @Column(name = "stay_end_date")
+    private LocalDate stayEndDate;
+
+    /** Số tháng của kỳ (N) tại thời điểm đăng ký. */
+    @Column(name = "total_months", precision = 4, scale = 1)
+    private BigDecimal totalMonths;
+
+    /** Số tháng phải đóng, chốt lúc gửi đăng ký. */
+    @Column(name = "billed_months", precision = 4, scale = 1)
+    private BigDecimal billedMonths;
+
+    /** Giá tháng của phòng lúc đăng ký (giá tháng đang áp dụng ban đầu). */
+    @Column(name = "monthly_price", precision = 15, scale = 0)
+    private BigDecimal monthlyPrice;
+
+    /** Đã tới ngày bắt đầu ở nhưng giường còn người cũ: chờ BQL bàn giao giường. */
+    @Column(name = "bed_handover_pending", nullable = false, columnDefinition = "boolean default false")
+    private boolean bedHandoverPending;
+
+    /** Thời điểm giường được bàn giao (chuyển Đang sử dụng) cho đơn theo kỳ; null = chưa bàn giao. */
+    @Column(name = "bed_handed_over_at")
+    private OffsetDateTime bedHandedOverAt;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -91,6 +121,11 @@ public class Registration {
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
+
+    /** Đơn theo kỳ lưu trú cố định (mô hình mới); false với đơn cũ chọn 6 tháng / 1 năm. */
+    public boolean hasStayTerm() {
+        return pricingPeriod == null && stayEndDate != null && totalMonths != null;
+    }
 
     @PrePersist
     void onCreate() {

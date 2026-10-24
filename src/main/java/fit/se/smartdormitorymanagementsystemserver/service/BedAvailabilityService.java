@@ -222,8 +222,21 @@ public class BedAvailabilityService {
     // ── Ảnh chụp số chỗ ────────────────────────────────────────────────────
 
     public BedAvailabilitySnapshot snapshot(String studentId, Gender studentGender) {
+        return snapshot(studentId, studentGender, Map.of());
+    }
+
+    /** Như {@link #snapshot(String, Gender)} và cộng thêm giường đặt trước được của đợt theo kỳ. */
+    public BedAvailabilitySnapshot snapshot(
+            String studentId, Gender studentGender, Map<String, java.time.LocalDate> preBookable) {
         OffsetDateTime now = now();
-        List<Object[]> rows = bedRepository.countBedsByRoom(BedStatus.AVAILABLE, RoomStatus.MAINTENANCE);
+        List<Object[]> rows = new ArrayList<>(bedRepository.countBedsByRoom(BedStatus.AVAILABLE, RoomStatus.MAINTENANCE));
+        if (!preBookable.isEmpty()) {
+            for (Object[] row : bedRepository.findLocations(preBookable.keySet())) {
+                Location location = toLocation(row);
+                rows.add(new Object[] {
+                    location.roomId(), location.floorId(), location.buildingId(), location.floorGender(), 1L});
+            }
+        }
         List<Hold> others = new ArrayList<>();
         BedHoldResponse mine = null;
         for (Map.Entry<String, Hold> entry : holds.entrySet()) {
@@ -248,7 +261,7 @@ public class BedAvailabilityService {
         });
         return new BedAvailabilitySnapshot(
                 others.stream().map(hold -> hold.location().bedId()).toList(), mine,
-                positive(counts.byRoom), positive(counts.byFloor), buildings, now);
+                positive(counts.byRoom), positive(counts.byFloor), buildings, now, Map.copyOf(preBookable));
     }
 
     // ── Phát realtime ──────────────────────────────────────────────────────

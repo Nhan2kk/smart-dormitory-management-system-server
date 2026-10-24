@@ -16,6 +16,8 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -44,6 +46,18 @@ public class RegistrationCampaign {
 
     @Column(name = "registration_end")
     private OffsetDateTime registrationEnd;
+
+    /** Ngày bắt đầu kỳ lưu trú chung của cả đợt (= bắt đầu nhận phòng, bắt đầu tính tiền). null với đợt cũ. */
+    @Column(name = "stay_start_date")
+    private LocalDate stayStartDate;
+
+    /** Ngày kết thúc kỳ = ngày hết hạn ở chung của mọi sinh viên trong đợt, tính là ngày ở. null với đợt cũ. */
+    @Column(name = "stay_end_date")
+    private LocalDate stayEndDate;
+
+    /** Số tháng của kỳ (N) theo quy tắc 15 ngày, hệ thống tự tính. */
+    @Column(name = "stay_months", precision = 4, scale = 1)
+    private BigDecimal stayMonths;
 
     @Column(name = "check_in_instructions", columnDefinition = "TEXT")
     private String checkInInstructions;
@@ -87,6 +101,11 @@ public class RegistrationCampaign {
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
+
+    /** Đợt theo kỳ lưu trú cố định (mô hình mới); false với đợt cũ chọn 6 tháng / 1 năm. */
+    public boolean hasStayTerm() {
+        return stayStartDate != null && stayEndDate != null;
+    }
 
     @PrePersist
     void onCreate() {

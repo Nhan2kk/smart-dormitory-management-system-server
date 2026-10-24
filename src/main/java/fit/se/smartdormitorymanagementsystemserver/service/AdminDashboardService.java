@@ -128,7 +128,15 @@ public class AdminDashboardService {
                         .map(incident -> new AdminDashboardResponse.Incident(
                                 incident.getId(), incident.getType(), incident.getSeverity(),
                                 incident.getRoomCode(), incident.getLastDetectedAt()))
-                        .toList());
+                        .toList(),
+                stayTermAlerts != null ? stayTermAlerts.build(today) : AdminDashboardResponse.TermAlerts.empty());
+    }
+
+    private StayTermAlerts stayTermAlerts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStayTermAlerts(StayTermAlerts stayTermAlerts) {
+        this.stayTermAlerts = stayTermAlerts;
     }
 
     private AdminDashboardResponse.Snapshot buildSnapshot(OffsetDateTime now) {

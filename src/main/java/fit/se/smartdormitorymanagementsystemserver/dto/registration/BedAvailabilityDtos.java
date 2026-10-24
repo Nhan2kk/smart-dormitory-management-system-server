@@ -10,7 +10,11 @@ public final class BedAvailabilityDtos {
     private BedAvailabilityDtos() {}
 
     /** {@code renew}: client tự gia hạn lượt đang giữ (không tạo lượt mới khi lượt cũ đã hết). */
-    public record BedHoldRequest(@NotBlank(message = "bedId không được để trống") String bedId, Boolean renew) {}
+    public record BedHoldRequest(
+            @NotBlank(message = "bedId không được để trống") String bedId, Boolean renew, String campaignId) {}
+
+    /** {@code campaignId}: đợt đang đăng ký — đợt theo kỳ trả thêm giường đặt trước được. */
+    public record BedAvailabilityRequest(String campaignId) {}
 
     /**
      * Giường sinh viên đang giữ tạm (chưa tạo đăng ký). {@code expiresAt}: hạn nếu ngừng gia hạn;
@@ -30,7 +34,9 @@ public final class BedAvailabilityDtos {
             Map<String, Long> rooms,
             Map<String, Long> floors,
             Map<String, Long> buildings,
-            OffsetDateTime at) {}
+            OffsetDateTime at,
+            /** Giường đang có người nhưng đặt trước được cho kỳ của đợt: [bedId → ngày trống "yyyy-MM-dd"]. */
+            Map<String, java.time.LocalDate> preBookableBeds) {}
 
     /**
      * Phát lên {@code /topic/registration/beds} mỗi khi một giường đổi trạng thái hoặc được giữ/nhả.

@@ -18,7 +18,7 @@ public record RoomCheckoutRefundPreviewResponse(
         /** Số tháng còn lại được hoàn tiền, có thể lẻ nửa tháng. null nếu không có dữ liệu. */
         BigDecimal remainingMonths,
         /** Tổng số tháng của kỳ đăng ký (6 hoặc 12). null nếu không có dữ liệu. */
-        Integer totalMonths,
+        BigDecimal totalMonths,
         LocalDate expectedCheckoutDate,
         /** Tổng hoá đơn sinh viên còn nợ (pending/failed) tại thời điểm xem (chưa gồm đền bù BQL sẽ nhập lúc duyệt). */
         BigDecimal outstandingDebt,

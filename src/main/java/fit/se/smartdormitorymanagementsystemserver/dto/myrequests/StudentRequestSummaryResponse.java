@@ -9,4 +9,5 @@ public record StudentRequestSummaryResponse(
         OffsetDateTime submittedAt,
         String status,
         String billId,
-        String billStatus) {}
+        String billStatus,
+        String requestType) {}

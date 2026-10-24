@@ -45,8 +45,9 @@ public class RoomCheckoutRequestController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String building,
-            @RequestParam(required = false) String room) {
-        return ResponseEntity.ok(service.search(page, size, keyword, status, building, room));
+            @RequestParam(required = false) String room,
+            @RequestParam(required = false) String requestType) {
+        return ResponseEntity.ok(service.search(page, size, keyword, status, building, room, requestType));
     }
 
     @GetMapping("/{id}/asset-checklist")

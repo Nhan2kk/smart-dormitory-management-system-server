@@ -103,7 +103,8 @@ public class MyRequestsService {
                 request.getSubmittedAt(),
                 request.getStatus().name().toLowerCase(),
                 bill != null ? bill.id() : null,
-                bill != null ? bill.status() : null);
+                bill != null ? bill.status() : null,
+                null);
     }
 
     private StudentRequestSummaryResponse toSummary(RoomCheckoutRequest request) {
@@ -116,7 +117,8 @@ public class MyRequestsService {
                 request.getSubmittedAt(),
                 request.getStatus().name().toLowerCase(),
                 bill != null ? bill.id() : null,
-                bill != null ? bill.status() : null);
+                bill != null ? bill.status() : null,
+                request.getRequestType() != null ? request.getRequestType().name().toLowerCase(java.util.Locale.ROOT) : "normal");
     }
 
     private StudentRequestSummaryResponse toSummary(SupportMaintenanceRequest request) {
@@ -128,7 +130,8 @@ public class MyRequestsService {
                 request.getSubmittedAt(),
                 request.getStatus().name().toLowerCase(),
                 bill != null ? bill.id() : null,
-                bill != null ? bill.status() : null);
+                bill != null ? bill.status() : null,
+                null);
     }
 
     private OffsetDateTime parseStart(String value) {

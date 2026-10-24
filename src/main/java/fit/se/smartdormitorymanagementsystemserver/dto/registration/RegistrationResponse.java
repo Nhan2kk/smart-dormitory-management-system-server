@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.registration;
 
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 public record RegistrationResponse(
@@ -28,7 +29,19 @@ public record RegistrationResponse(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
         /** Khóa mà đơn chiếm suất trong đợt (vd "2026-2027" hoặc "ALL"); null với đơn cũ. */
-        String cohort) {
+        String cohort,
+        /** Kỳ lưu trú của đợt (null với đơn cũ 6/12 tháng). */
+        LocalDate termStartDate,
+        LocalDate termEndDate,
+        /** Ngày bắt đầu ở = max(ngày bắt đầu kỳ, ngày đăng ký); ngày hết hạn ở = ngày kết thúc kỳ. */
+        LocalDate stayStartDate,
+        LocalDate stayEndDate,
+        BigDecimal totalMonths,
+        BigDecimal billedMonths,
+        BigDecimal monthlyPrice,
+        /** Tới ngày bắt đầu ở nhưng giường còn người cũ. */
+        boolean bedHandoverPending,
+        OffsetDateTime bedHandedOverAt) {
 
     public static RegistrationResponse from(Registration registration) {
         return new RegistrationResponse(
@@ -44,7 +57,7 @@ public record RegistrationResponse(
                 registration.getRoom().getCode(),
                 registration.getBed().getId(),
                 registration.getBed().getCode(),
-                registration.getPricingPeriod().toWireValue(),
+                registration.getPricingPeriod() != null ? registration.getPricingPeriod().toWireValue() : null,
                 registration.getTotalAmount(),
                 registration.getStatus().name().toLowerCase(),
                 registration.getPaymentDeadline(),
@@ -54,6 +67,15 @@ public record RegistrationResponse(
                 registration.getProcessedAt(),
                 registration.getCreatedAt(),
                 registration.getUpdatedAt(),
-                registration.getCohort());
+                registration.getCohort(),
+                registration.getCampaign() != null ? registration.getCampaign().getStayStartDate() : null,
+                registration.getCampaign() != null ? registration.getCampaign().getStayEndDate() : null,
+                registration.getStayStartDate(),
+                registration.getStayEndDate(),
+                registration.getTotalMonths(),
+                registration.getBilledMonths(),
+                registration.getMonthlyPrice(),
+                registration.isBedHandoverPending(),
+                registration.getBedHandedOverAt());
     }
 }

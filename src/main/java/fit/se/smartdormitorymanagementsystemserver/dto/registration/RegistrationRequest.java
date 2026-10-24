@@ -8,4 +8,5 @@ public record RegistrationRequest(
         @NotBlank(message = "floorId không được để trống") String floorId,
         @NotBlank(message = "roomId không được để trống") String roomId,
         @NotBlank(message = "bedId không được để trống") String bedId,
-        @NotBlank(message = "pricingPeriod không được để trống") String pricingPeriod) {}
+        /** Chỉ dùng cho đợt cũ (6months | 1year); đợt theo kỳ lưu trú bỏ trống. */
+        String pricingPeriod) {}

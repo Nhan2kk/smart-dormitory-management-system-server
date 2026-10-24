@@ -26,6 +26,20 @@ public interface RegistrationRepository
 
     boolean existsByBedIdAndStatusIn(String bedId, List<RegistrationStatus> statuses);
 
+    /** Ràng buộc 1 đơn / giường / đợt (gọi khi đang giữ khóa bản ghi đợt). */
+    boolean existsByBedIdAndCampaignIdAndStatusIn(String bedId, String campaignId, List<RegistrationStatus> statuses);
+
+    List<Registration> findByBedIdAndStatusIn(String bedId, List<RegistrationStatus> statuses);
+
+    List<Registration> findByCampaignIdAndStatusIn(String campaignId, List<RegistrationStatus> statuses);
+
+    /** Đơn theo kỳ đã duyệt, tới ngày bắt đầu ở nhưng chưa bàn giao giường. */
+    @Query("select registration from Registration registration where registration.status = :status "
+            + "and registration.pricingPeriod is null and registration.stayStartDate is not null "
+            + "and registration.stayStartDate <= :today and registration.bedHandedOverAt is null")
+    List<Registration> findDueForBedHandover(
+            @Param("status") RegistrationStatus status, @Param("today") java.time.LocalDate today);
+
     boolean existsByCampaignId(String campaignId);
 
     long countByCampaignIdAndStatusIn(String campaignId, List<RegistrationStatus> statuses);

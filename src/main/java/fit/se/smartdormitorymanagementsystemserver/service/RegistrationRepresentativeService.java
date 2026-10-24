@@ -90,7 +90,12 @@ public class RegistrationRepresentativeService {
                           .findById(representative)
                           .map(User::getFullName)
                           .orElse(representative),
-                  resident);
+                  resident,
+                  r.getStayStartDate(),
+                  r.getStayEndDate(),
+                  r.getBilledMonths(),
+                  r.getTotalMonths(),
+                  r.isBedHandoverPending());
             }));
   }
 

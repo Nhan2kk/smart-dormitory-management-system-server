@@ -31,4 +31,16 @@ public interface RoomCheckoutRequestRepository
             + "(r.status = fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.APPROVED "
             + "and r.vacatedAt is null))")
     boolean existsActiveByStudentId(@Param("studentId") String studentId);
+
+    boolean existsByStudentIdAndRequestTypeAndExpectedCheckoutDate(
+            String studentId, fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutRequestType requestType,
+            java.time.LocalDate expectedCheckoutDate);
+
+    /** Yêu cầu Hết kỳ đã tới/quá ngày trả phòng mà BQL chưa kiểm tra (chờ tiếp nhận / đã hẹn kiểm tra). */
+    @Query("select r from RoomCheckoutRequest r where r.requestType = "
+            + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutRequestType.TERM_END "
+            + "and r.status in (fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.PENDING, "
+            + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.INSPECTION_SCHEDULED) "
+            + "and r.expectedCheckoutDate <= :date order by r.expectedCheckoutDate asc")
+    List<RoomCheckoutRequest> findUninspectedTermEndDueBy(@Param("date") java.time.LocalDate date);
 }

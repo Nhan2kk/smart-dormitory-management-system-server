@@ -61,6 +61,16 @@ public interface BedRepository extends JpaRepository<Bed, String> {
             @Param("excludedRoomStatus") RoomStatus excludedRoomStatus,
             @Param("buildingIds") Collection<String> buildingIds);
 
+    /** Giường dùng được (giường và phòng không bảo trì) theo tòa, bất kể đang có người hay không — sức chứa của một
+     * kỳ lưu trú. Mỗi dòng: [buildingId, count]. */
+    @Query("select room.building.id, count(bed) from Bed bed join bed.room room "
+            + "where bed.status <> :excludedBedStatus and room.status <> :excludedRoomStatus "
+            + "and room.building.id in :buildingIds group by room.building.id")
+    List<Object[]> countCapacityByBuilding(
+            @Param("excludedBedStatus") BedStatus excludedBedStatus,
+            @Param("excludedRoomStatus") RoomStatus excludedRoomStatus,
+            @Param("buildingIds") Collection<String> buildingIds);
+
     // Người đang ở = giường có trạng thái OCCUPIED và đã gán sinh viên (cập nhật khi nhận phòng,
     // chuyển phòng, trả phòng). Dùng để gửi thông báo đúng người đang ở tòa/tầng/phòng.
     @Query("select distinct bed.studentId from Bed bed join bed.room room "
