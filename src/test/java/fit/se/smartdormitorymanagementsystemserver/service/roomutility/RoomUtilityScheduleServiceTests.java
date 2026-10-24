@@ -6,6 +6,8 @@ import static org.mockito.Mockito.*;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityNotification;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilitySchedule;
 import java.time.*;
 import java.util.List;
@@ -60,6 +62,31 @@ class RoomUtilityScheduleServiceTests extends RoomUtilityTestBase {
     assertEquals(12, s.getDisciplineWindowMonths());
     assertTrue(s.getPaymentDays() >= 9);
     assertEquals(10, saved.dueDayOfMonth());
+  }
+
+  @Test
+  void configureAnnouncesOldAndNewScheduleToResidents() {
+    loginStaff();
+    var old = new RoomUtilitySchedule();
+    old.setId("old");
+    old.setCloseDay(24);
+    old.setCloseHour(14);
+    old.setDueDayOfMonth(24);
+    old.setDueHour(23);
+    old.setDueMinute(59);
+    when(schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(any())).thenReturn(List.of(old));
+    when(beds.findStudentIdsByStatus(BedStatus.OCCUPIED)).thenReturn(List.of("s1", "s2"));
+
+    scheduleService.configure(iuh());
+
+    var sent = ArgumentCaptor.forClass(RoomUtilityNotification.class);
+    verify(outbox).save(sent.capture());
+    var n = sent.getValue();
+    assertEquals("s1,s2", n.getRecipientIds());
+    assertEquals("Thay đổi lịch chốt điện nước", n.getTitle());
+    assertTrue(n.getContent().contains("Lịch cũ: chốt chỉ số 14:00 ngày 24 hằng tháng"));
+    assertTrue(n.getContent().contains("Lịch mới: chốt chỉ số 00:00 ngày 1 hằng tháng"));
+    assertTrue(n.getContent().contains("kỳ chốt đầu tiên theo lịch mới"));
   }
 
   @Test

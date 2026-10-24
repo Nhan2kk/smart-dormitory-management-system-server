@@ -30,4 +30,7 @@ public interface CheckInRecordRepository extends JpaRepository<CheckInRecord, St
             String studentId, CheckInType type, CheckInStatus status);
 
     List<CheckInRecord> findByStudentIdAndStatus(String studentId, CheckInStatus status);
+
+    /** Các biên bản nhận phòng của một phòng theo trạng thái (dùng để xác định mốc đầu kỳ điện nước). */
+    List<CheckInRecord> findByRoomIdAndStatus(String roomId, CheckInStatus status);
 }

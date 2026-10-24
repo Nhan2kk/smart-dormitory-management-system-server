@@ -52,6 +52,18 @@ public class RoomUtilityManagementController {
     return service.initialize(r);
   }
 
+  /** Khởi tạo mốc đầu kỳ cho nhiều phòng (sau khi BQL xem gợi ý ở màn trạng thái). */
+  @PostMapping("/initialize-many")
+  public List<Account> initializeMany(@Valid @RequestBody InitializeMany r) {
+    return service.initializeMany(r.rooms());
+  }
+
+  /** Trạng thái chốt của từng phòng: sẵn sàng hay còn thiếu điều kiện gì. */
+  @PostMapping("/closing-status")
+  public List<ClosingStatus> closingStatus() {
+    return service.closingStatuses();
+  }
+
   @PostMapping("/history")
   public List<Handover> history(@Valid @RequestBody RoomId r) {
     return service.history(r.roomId());

@@ -214,6 +214,27 @@ public final class RoomUtilityDtos {
 
   public record Initialize(@NotBlank String roomId, @NotNull Instant from) {}
 
+  /** Khởi tạo mốc đầu kỳ cho nhiều phòng một lần. */
+  public record InitializeMany(@NotEmpty List<@Valid Initialize> rooms) {}
+
+  /**
+   * Trạng thái chốt của một phòng. {@code issue} là mã lý do (ROOM_UTILITY_READY khi sẵn sàng),
+   * {@code message} là câu mô tả tiếng Việt; {@code suggestedStart} chỉ có khi phòng chưa có mốc mà đã
+   * có sinh viên nhận phòng; {@code nextCutoff} là kỳ chốt kế tiếp tính từ mốc đầu kỳ.
+   */
+  public record ClosingStatus(
+      String roomId,
+      String roomCode,
+      int memberCount,
+      int checkedInCount,
+      String representativeId,
+      String representativeName,
+      Instant lastClosedAt,
+      Instant suggestedStart,
+      Instant nextCutoff,
+      String issue,
+      String message) {}
+
   public record Issue(@NotBlank String roomId, @NotNull Instant to, boolean finalSettlement) {}
 
   /**

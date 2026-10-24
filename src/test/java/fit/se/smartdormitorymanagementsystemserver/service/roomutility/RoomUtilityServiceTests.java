@@ -307,7 +307,7 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
         .thenReturn("{\"complete\":true,\"electricityKwh\":100,\"waterM3\":5}");
     var tariff = new UtilityTariffVersion();
     tariff.setId("tariff");
-    when(pricing.tariffAt(anyString(), any())).thenReturn(tariff);
+    when(pricing.tariffForPeriod(anyString(), any())).thenReturn(tariff);
     when(pricing.calculate(any(), any()))
         .thenAnswer(
             call -> {

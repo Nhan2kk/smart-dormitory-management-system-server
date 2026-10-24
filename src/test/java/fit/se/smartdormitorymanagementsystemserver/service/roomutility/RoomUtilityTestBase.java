@@ -46,6 +46,7 @@ abstract class RoomUtilityTestBase {
   @Mock RoomUtilityViolationRepository violations;
   @Mock RoomUtilityDisciplineProposalRepository proposals;
   @Mock AttachmentService attachments;
+  @Mock CheckInRecordRepository checkIns;
 
   BillMilestoneCalculator calculator;
   RoomUtilityClock clock;
@@ -72,7 +73,7 @@ abstract class RoomUtilityTestBase {
     clock = new RoomUtilityClock();
     directory = new RoomUtilityDirectory(beds, users, accounts);
     notifier = new RoomUtilityNotifier(outbox, directory, audit, current);
-    scheduleService = new RoomUtilityScheduleService(schedules, calculator, current, notifier);
+    scheduleService = new RoomUtilityScheduleService(schedules, calculator, current, notifier, directory);
     discipline = new RoomUtilityDisciplineService(proposals, violations, directory, notifier, current);
     suspension = new RoomUtilitySuspensionService(bills, rooms, notifier, current);
     violationService =
@@ -115,7 +116,8 @@ abstract class RoomUtilityTestBase {
             calculator,
             scheduleService,
             suspension,
-            assembler);
+            assembler,
+            checkIns);
 
     room = new Room();
     room.setId("room");

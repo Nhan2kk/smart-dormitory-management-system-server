@@ -42,6 +42,7 @@ public class CheckInService {
     private final RoomTransferRequestService roomTransferRequestService;
     private final RoomTransferRequestRepository roomTransferRequestRepository;
     private final BusinessNotifier notifier;
+    private final RoomUtilityService roomUtilityService;
 
     public CheckInService(
             CheckInRecordRepository checkInRecordRepository,
@@ -52,7 +53,8 @@ public class CheckInService {
             SupportMaintenanceRequestService supportMaintenanceRequestService,
             RoomTransferRequestService roomTransferRequestService,
             RoomTransferRequestRepository roomTransferRequestRepository,
-            BusinessNotifier notifier) {
+            BusinessNotifier notifier,
+            RoomUtilityService roomUtilityService) {
         this.checkInRecordRepository = checkInRecordRepository;
         this.evaluationRepository = evaluationRepository;
         this.currentUserService = currentUserService;
@@ -62,6 +64,7 @@ public class CheckInService {
         this.roomTransferRequestService = roomTransferRequestService;
         this.roomTransferRequestRepository = roomTransferRequestRepository;
         this.notifier = notifier;
+        this.roomUtilityService = roomUtilityService;
     }
 
     @Transactional(readOnly = true)
@@ -121,6 +124,8 @@ public class CheckInService {
         record.setStatus(CheckInStatus.COMPLETED);
         record.setLockedAt(now);
         checkInRecordRepository.save(record);
+        // Nhận phòng là mốc đầu kỳ điện nước của phòng (nếu phòng chưa có kỳ đang chạy).
+        roomUtilityService.startOnCheckIn(record.getRoom().getId(), record.getStudentId(), now.toInstant());
         notifier.staff("CHECKIN", record.getId(), "COMPLETED", "Sinh viên đã nhận phòng",
                 "Sinh viên đã hoàn tất biên bản nhận phòng.", NotifyKind.SUCCESS,
                 NotificationPriority.NORMAL, "/records");

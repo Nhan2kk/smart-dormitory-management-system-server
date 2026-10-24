@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResp
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityAccount;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
@@ -56,6 +57,7 @@ public class RoomUtilityService {
   private final RoomUtilityScheduleService schedules;
   private final RoomUtilitySuspensionService suspension;
   private final RoomUtilityBillAssembler assembler;
+  private final CheckInRecordRepository checkIns;
 
   private ApiException conflict(String text) {
     return new ApiException(HttpStatus.CONFLICT, text);
@@ -303,7 +305,118 @@ public class RoomUtilityService {
     validateHour(req.from());
     if (req.from().isAfter(Instant.now())) throw conflict("Mốc bắt đầu không được ở tương lai");
     a.setLastClosedAt(req.from());
+    notifier.audit(
+        "INITIALIZE_ROOM_UTILITY_START", room.getId(), Map.of("roomCode", room.getCode(), "from", req.from()));
     return accountDto(room, a);
+  }
+
+  /**
+   * Khởi tạo mốc đầu kỳ cho nhiều phòng một lần (BQL đã xem gợi ý ở màn trạng thái và xác nhận). Tất
+   * cả cùng một transaction: một phòng lỗi thì không phòng nào được ghi, tránh khởi tạo dở dang.
+   */
+  public List<Account> initializeMany(List<Initialize> requests) {
+    current.requireStaff();
+    if (requests == null || requests.isEmpty()) throw conflict("Chọn ít nhất một phòng để khởi tạo");
+    return requests.stream().map(this::initialize).toList();
+  }
+
+  /**
+   * Mốc đầu kỳ khi sinh viên hoàn tất nhận phòng (làm tròn xuống giờ chẵn vì công tơ chốt theo giờ).
+   *
+   * <ul>
+   *   <li>Phòng chưa có mốc: lấy giờ nhận phòng làm mốc đầu kỳ.
+   *   <li>Phòng đã có mốc nhưng không còn ai khác đã nhận phòng (phòng trống rồi có người mới vào):
+   *       dời mốc tới giờ nhận phòng để khoảng phòng trống không bị tính vào hóa đơn của người mới.
+   *   <li>Phòng đang có người khác ở: giữ mốc, người mới vào chung kỳ đang chạy.
+   * </ul>
+   */
+  public void startOnCheckIn(String roomId, String studentId, Instant checkedInAt) {
+    var room = lock(roomId);
+    var a = account(roomId);
+    Instant start = checkedInAt.truncatedTo(java.time.temporal.ChronoUnit.HOURS);
+    boolean othersCheckedIn =
+        checkedInMembers(roomId).stream().anyMatch(record -> !record.getStudentId().equals(studentId));
+    Instant previous = a.getLastClosedAt();
+    if (previous != null && (othersCheckedIn || !previous.isBefore(start))) return;
+    a.setLastClosedAt(start);
+    notifier.audit(
+        "START_ROOM_UTILITY_PERIOD_ON_CHECK_IN",
+        room.getId(),
+        Map.of("roomCode", room.getCode(), "studentId", studentId, "from", start));
+  }
+
+  /** Biên bản nhận phòng đã hoàn tất của các sinh viên đang ở phòng (giường OCCUPIED). */
+  private List<CheckInRecord> checkedInMembers(String roomId) {
+    var residents = new HashSet<>(members(roomId));
+    return checkIns.findByRoomIdAndStatus(roomId, CheckInStatus.COMPLETED).stream()
+        .filter(record -> residents.contains(record.getStudentId()) && record.getActualCheckInDate() != null)
+        .toList();
+  }
+
+  /** Gợi ý mốc đầu kỳ: giờ nhận phòng sớm nhất của sinh viên đang ở phòng (làm tròn xuống giờ). */
+  private Instant suggestedStart(String roomId) {
+    return checkedInMembers(roomId).stream()
+        .map(record -> record.getActualCheckInDate().toInstant())
+        .min(Comparator.naturalOrder())
+        .map(at -> at.truncatedTo(java.time.temporal.ChronoUnit.HOURS))
+        .orElse(null);
+  }
+
+  /**
+   * Trạng thái chốt của từng phòng cho BQL: phòng nào sẽ chốt được ở kỳ tới, phòng nào còn thiếu điều
+   * kiện gì (theo thứ tự cần xử lý), kèm mốc đầu kỳ gợi ý cho phòng chưa có mốc. Không gọi IoT nên
+   * không kiểm tra được số đo; thiếu số đo chỉ được phát hiện lúc chốt và báo cho BQL khi đó.
+   */
+  @Transactional(readOnly = true)
+  public List<ClosingStatus> closingStatuses() {
+    current.requireStaff();
+    var now = Instant.now();
+    var active = schedules.activeAt(now).orElse(null);
+    return rooms.findAll().stream()
+        .sorted(Comparator.comparing(Room::getCode))
+        .map(room -> closingStatus(room, lookupAccount(room.getId()), active, now))
+        .toList();
+  }
+
+  private ClosingStatus closingStatus(
+      Room room, RoomUtilityAccount a, fit.se.smartdormitorymanagementsystemserver.models.RoomUtilitySchedule active, Instant now) {
+    var memberIds = members(room.getId());
+    var checkedIn = checkedInMembers(room.getId());
+    Instant start = a.getLastClosedAt();
+    Instant next = start == null ? null : schedules.upcomingCutoff(start).orElse(null);
+    RoomClosingIssue issue;
+    String detail = null;
+    if (memberIds.isEmpty()) issue = RoomClosingIssue.NO_MEMBERS;
+    else if (start == null && checkedIn.isEmpty()) issue = RoomClosingIssue.NOT_CHECKED_IN;
+    else if (start == null) issue = RoomClosingIssue.NO_START;
+    else if (active == null) issue = RoomClosingIssue.NO_SCHEDULE;
+    else if (a.getRepresentativeId() == null) issue = RoomClosingIssue.NO_REPRESENTATIVE;
+    else {
+      LocalDate first = start.atZone(ZONE).toLocalDate();
+      boolean electric = pricing.tariffForPeriod("ELECTRICITY", first) != null;
+      boolean water = pricing.tariffForPeriod("WATER", first) != null;
+      issue =
+          !electric && !water
+              ? RoomClosingIssue.MISSING_TARIFF
+              : !electric
+                  ? RoomClosingIssue.MISSING_ELECTRICITY_TARIFF
+                  : !water
+                      ? RoomClosingIssue.MISSING_WATER_TARIFF
+                      : active.isAutomaticIssue() ? RoomClosingIssue.READY : RoomClosingIssue.AUTO_ISSUE_OFF;
+      if (!electric || !water) detail = RoomUtilityNotifier.DAY.format(start);
+    }
+    return new ClosingStatus(
+        room.getId(),
+        room.getCode(),
+        memberIds.size(),
+        checkedIn.size(),
+        a.getRepresentativeId(),
+        name(a.getRepresentativeId()),
+        start,
+        start == null ? suggestedStart(room.getId()) : null,
+        next,
+        issue.code(),
+        detail == null ? issue.message() : issue.message(detail));
   }
 
   // ── Chốt và phát hành hóa đơn ──────────────────────────────────────────────────────
@@ -326,7 +439,7 @@ public class RoomUtilityService {
 
   private Preview calculate(Room room, RoomUtilityAccount a, Instant to, boolean finalSettlement) {
     validateHour(to);
-    if (a.getLastClosedAt() == null) throw conflict("BQL cần khởi tạo mốc chỉ số đầu kỳ cho phòng");
+    if (a.getLastClosedAt() == null) throw RoomClosingIssue.NO_START.exception();
     if (finalSettlement && to.equals(a.getLastClosedAt()) && !to.isAfter(Instant.now())) {
       if (members(room.getId()).size() != 1)
         throw conflict("Chỉ quyết toán cuối phòng khi còn một thành viên");
@@ -346,34 +459,29 @@ public class RoomUtilityService {
     }
     if (!to.isAfter(a.getLastClosedAt()) || to.isAfter(Instant.now()))
       throw conflict("Mốc chốt phải sau mốc đã chốt và không ở tương lai");
-    if (a.getRepresentativeId() == null) throw conflict("Phòng chưa có người đại diện");
+    if (a.getRepresentativeId() == null) throw RoomClosingIssue.NO_REPRESENTATIVE.exception();
     member(room.getId(), a.getRepresentativeId());
-    var schedule =
-        schedules.activeAt(to).orElseThrow(() -> conflict("Chưa có lịch chốt điện nước có hiệu lực"));
+    var schedule = schedules.activeAt(to).orElseThrow(RoomClosingIssue.NO_SCHEDULE::exception);
     var from = a.getLastClosedAt();
     var data =
         mapper.readTree(
             telemetry.post(
                 "rooms/interval-usage",
                 Map.of("roomCode", room.getCode(), "from", from.toString(), "to", to.toString())));
-    if (!data.path("complete").asBoolean(false))
-      throw conflict("Thiếu hoặc trùng dữ liệu công tơ trong kỳ. Chưa thể phát hành hóa đơn.");
+    if (!data.path("complete").asBoolean(false)) throw RoomClosingIssue.MISSING_READINGS.exception();
     BigDecimal electric = new BigDecimal(data.path("electricityKwh").asText());
     BigDecimal water = new BigDecimal(data.path("waterM3").asText());
+    // Cả kỳ tính theo giá có hiệu lực ngày bắt đầu kỳ; giá đổi trong kỳ áp dụng từ kỳ sau.
     LocalDate first = from.atZone(ZONE).toLocalDate();
-    LocalDate last = to.minusNanos(1).atZone(ZONE).toLocalDate();
-    var et = pricing.tariffAt("ELECTRICITY", first);
-    var wt = pricing.tariffAt("WATER", first);
-    var etEnd = pricing.tariffAt("ELECTRICITY", last);
-    var wtEnd = pricing.tariffAt("WATER", last);
-    if (et == null
-        || wt == null
-        || etEnd == null
-        || wtEnd == null
-        || !et.getId().equals(etEnd.getId())
-        || !wt.getId().equals(wtEnd.getId()))
-      throw conflict(
-          "Đơn giá chưa đủ hoặc thay đổi giữa kỳ. Cần chốt tách kỳ tại mốc đổi đơn giá.");
+    var et = pricing.tariffForPeriod("ELECTRICITY", first);
+    var wt = pricing.tariffForPeriod("WATER", first);
+    if (et == null || wt == null) {
+      var issue =
+          et == null && wt == null
+              ? RoomClosingIssue.MISSING_TARIFF
+              : et == null ? RoomClosingIssue.MISSING_ELECTRICITY_TARIFF : RoomClosingIssue.MISSING_WATER_TARIFF;
+      throw issue.exception(RoomUtilityNotifier.DAY.format(from));
+    }
     var e = pricing.calculate(et, electric);
     var w = pricing.calculate(wt, water);
     // Hạn đóng theo cấu hình (ngày trong tháng), không sớm hơn lúc phát hành + số ngày tối thiểu.
@@ -462,6 +570,7 @@ public class RoomUtilityService {
     return assembler.toDto(bill);
   }
 
+  /** Cảnh báo chốt thất bại: chỉ gửi BQL (không gửi sinh viên), mỗi phòng tối đa một lần mỗi ngày. */
   public void issueFailed(String roomId, String message) {
     var room = lock(roomId);
     notifier.enqueue(
@@ -469,7 +578,7 @@ public class RoomUtilityService {
         directory.staffIds(),
         "Phòng chưa thể chốt điện nước",
         "Phòng " + room.getCode() + ": " + message,
-        "/utilities",
+        RoomUtilityNotifier.STAFF_PATH,
         null,
         false);
   }
@@ -482,10 +591,19 @@ public class RoomUtilityService {
   public void automaticIssue(String roomId) {
     lock(roomId);
     var a = account(roomId);
-    if (members(roomId).isEmpty() || a.getLastClosedAt() == null) return;
+    if (members(roomId).isEmpty()) return;
     var now = Instant.now();
     var s = schedules.activeAt(now).orElse(null);
     if (s == null || !s.isAutomaticIssue()) return;
+    if (a.getLastClosedAt() == null) {
+      // Chưa ai nhận phòng thì chưa có gì để tính. Đã có người ở mà thiếu mốc thì báo BQL trong ngày
+      // chốt của tháng này (bộ quét bắt lỗi và gửi cảnh báo, mỗi phòng một lần mỗi ngày).
+      Instant cutoff =
+          BillMilestoneCalculator.closeAt(YearMonth.now(ZONE), s.getCloseDay(), s.getCloseHour());
+      boolean closingDay = !now.isBefore(cutoff) && now.isBefore(cutoff.plus(Duration.ofDays(1)));
+      if (closingDay && !checkedInMembers(roomId).isEmpty()) throw RoomClosingIssue.NO_START.exception();
+      return;
+    }
     schedules
         .nextCutoff(a.getLastClosedAt(), now)
         .ifPresent(cutoff -> issueInternal(new Issue(roomId, cutoff, false)));

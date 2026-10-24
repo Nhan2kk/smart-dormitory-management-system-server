@@ -29,6 +29,7 @@ public class RoomUtilityScheduleService {
   private final BillMilestoneCalculator calculator;
   private final CurrentUserService current;
   private final RoomUtilityNotifier notifier;
+  private final RoomUtilityDirectory directory;
 
   /** Phiên bản có hiệu lực tại thời điểm {@code at} (nếu có). */
   public Optional<RoomUtilitySchedule> activeAt(Instant at) {
@@ -76,19 +77,33 @@ public class RoomUtilityScheduleService {
    * Trả về mốc sớm nhất để các kỳ bị lỡ được chốt lần lượt từng kỳ.
    */
   public Optional<Instant> nextCutoff(Instant after, Instant now) {
+    return firstCutoffAfter(after, YearMonth.from(now.atZone(BillMilestoneCalculator.ZONE)))
+        .filter(cutoff -> !cutoff.isAfter(now));
+  }
+
+  /**
+   * Mốc chốt hợp lệ đầu tiên sau {@code after} dù đã tới hay chưa (tìm trong 24 tháng): dùng để cho
+   * BQL biết kỳ chốt sắp tới của một phòng.
+   */
+  public Optional<Instant> upcomingCutoff(Instant after) {
+    return firstCutoffAfter(
+        after, YearMonth.from(after.atZone(BillMilestoneCalculator.ZONE)).plusMonths(24));
+  }
+
+  /** Mốc hợp lệ sớm nhất sau {@code after}, chỉ xét tới hết tháng {@code last}. */
+  private Optional<Instant> firstCutoffAfter(Instant after, YearMonth last) {
     var versions =
         schedules.findAll().stream()
             .sorted(Comparator.comparing(RoomUtilitySchedule::getEffectiveFrom))
             .toList();
     if (versions.isEmpty()) return Optional.empty();
     YearMonth month = YearMonth.from(after.atZone(BillMilestoneCalculator.ZONE));
-    YearMonth last = YearMonth.from(now.atZone(BillMilestoneCalculator.ZONE));
     for (; !month.isAfter(last); month = month.plusMonths(1)) {
       Instant best = null;
       for (var version : versions) {
         Instant cutoff =
             BillMilestoneCalculator.closeAt(month, version.getCloseDay(), version.getCloseHour());
-        if (!cutoff.isAfter(after) || cutoff.isAfter(now)) continue;
+        if (!cutoff.isAfter(after)) continue;
         if (!version.getId().equals(activeIn(versions, cutoff))) continue;
         if (best == null || cutoff.isBefore(best)) best = cutoff;
       }
@@ -125,6 +140,8 @@ public class RoomUtilityScheduleService {
     var policy = policyOf(req);
     var problems = calculator.validate(policy);
     if (!problems.isEmpty()) throw conflict(problems.getFirst());
+    // Lịch đang/sẽ áp dụng ngay trước thời điểm hiệu lực mới: "lịch cũ" trong thông báo cho sinh viên.
+    var previous = activeAt(req.effectiveFrom()).orElse(null);
     var s = new RoomUtilitySchedule();
     s.setId(UUID.randomUUID().toString());
     s.setCloseDay(req.closeDay());
@@ -152,7 +169,60 @@ public class RoomUtilityScheduleService {
     schedules.save(s);
     var result = dto(s);
     notifier.audit("CONFIGURE_BILLING_SCHEDULE", s.getId(), result);
+    notifyStudents(previous, s);
     return result;
+  }
+
+  /**
+   * Báo cho toàn bộ sinh viên đang ở KTX: lịch cũ → lịch mới, thời điểm hiệu lực và kỳ chốt đầu tiên
+   * theo lịch mới. Ghi vào outbox cùng transaction nên chỉ gửi khi lưu thành công; ID theo phiên bản
+   * nên không gửi trùng.
+   */
+  private void notifyStudents(RoomUtilitySchedule previous, RoomUtilitySchedule next) {
+    var recipients = directory.residentIds();
+    if (recipients.isEmpty()) return;
+    String firstClose =
+        RoomUtilityNotifier.TIME.format(firstCloseFrom(next.getCloseDay(), next.getCloseHour(), next.getEffectiveFrom()));
+    String text =
+        (previous == null ? "" : "Lịch cũ: " + describe(previous) + ". ")
+            + "Lịch mới: "
+            + describe(next)
+            + ". Áp dụng từ "
+            + RoomUtilityNotifier.TIME.format(next.getEffectiveFrom())
+            + ", kỳ chốt đầu tiên theo lịch mới lúc "
+            + firstClose
+            + ".";
+    notifier.enqueue(
+        "ROOM_UTILITY:SCHEDULE_CHANGED:" + next.getId(),
+        recipients,
+        "Thay đổi lịch chốt điện nước",
+        text,
+        RoomUtilityNotifier.STUDENT_PATH,
+        null,
+        false);
+  }
+
+  /** Mốc chốt đầu tiên theo ngày/giờ chốt, không sớm hơn {@code from}. */
+  static Instant firstCloseFrom(int closeDay, int closeHour, Instant from) {
+    YearMonth month = YearMonth.from(from.atZone(BillMilestoneCalculator.ZONE));
+    Instant close = BillMilestoneCalculator.closeAt(month, closeDay, closeHour);
+    return close.isBefore(from)
+        ? BillMilestoneCalculator.closeAt(month.plusMonths(1), closeDay, closeHour)
+        : close;
+  }
+
+  /** Mô tả ngắn một phiên bản lịch: "chốt chỉ số 14:00 ngày 24 hằng tháng, hạn đóng 23:59 ngày 10". */
+  static String describe(RoomUtilitySchedule s) {
+    String due =
+        s.getDueDayOfMonth() == null
+            ? "hạn đóng sau " + s.getPaymentDays() + " ngày"
+            : String.format(
+                "hạn đóng %02d:%02d %s", s.getDueHour(), s.getDueMinute(), dayText(s.getDueDayOfMonth()));
+    return String.format("chốt chỉ số %02d:00 %s hằng tháng, %s", s.getCloseHour(), dayText(s.getCloseDay()), due);
+  }
+
+  private static String dayText(int day) {
+    return day >= 31 ? "ngày cuối tháng" : "ngày " + day;
   }
 
   /** Tính thử các mốc của cấu hình (chưa lưu) cho một tháng mẫu. */
