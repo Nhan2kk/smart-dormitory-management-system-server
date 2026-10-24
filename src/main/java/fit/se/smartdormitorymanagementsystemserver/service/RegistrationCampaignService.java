@@ -59,8 +59,8 @@ public class RegistrationCampaignService {
     static final List<RegistrationStatus> OCCUPYING_STATUSES =
             List.of(RegistrationStatus.PENDING_PAYMENT, RegistrationStatus.PAID, RegistrationStatus.APPROVED);
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    /** RB03: kết thúc đăng ký trước ngày kết thúc kỳ ít nhất 30 ngày. */
-    static final int MIN_DAYS_BEFORE_TERM_END = 30;
+    /** RB03: kết thúc đăng ký trước 00:00 ngày kết thúc kỳ ít nhất 24 giờ (giờ Việt Nam). */
+    static final int MIN_HOURS_BEFORE_TERM_END = 24;
     private static final java.time.Duration START_TOLERANCE = java.time.Duration.ofMinutes(5);
 
     private final RegistrationCampaignRepository campaignRepository;
@@ -395,8 +395,8 @@ public class RegistrationCampaignService {
         return new ValidatedCampaign(buildingQuotas, audiences, stayMonths);
     }
 
-    /** RB01–RB03: kỳ lưu trú hợp lệ, dài ít nhất 1 tháng, kết thúc đăng ký trước kết thúc kỳ ít nhất 30 ngày. */
-    private BigDecimal validateStayTerm(RegistrationCampaignSaveRequest request) {
+    /** RB01–RB03: kỳ ít nhất 1 tháng, kết thúc đăng ký trước ngày cuối kỳ ít nhất 24 giờ. */
+    static BigDecimal validateStayTerm(RegistrationCampaignSaveRequest request) {
         if (request.stayStartDate() == null || request.stayEndDate() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng nhập ngày bắt đầu kỳ và ngày kết thúc kỳ");
         }
@@ -407,10 +407,11 @@ public class RegistrationCampaignService {
         if (months.compareTo(BigDecimal.ONE) < 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Kỳ lưu trú phải dài ít nhất 1 tháng", "RB02", null);
         }
-        LocalDate registrationEndDate = request.registrationEnd().atZoneSameInstant(VIETNAM_ZONE).toLocalDate();
-        if (registrationEndDate.isAfter(request.stayEndDate().minusDays(MIN_DAYS_BEFORE_TERM_END))) {
+        OffsetDateTime latestRegistrationEnd = request.stayEndDate().atStartOfDay(VIETNAM_ZONE)
+                .minusHours(MIN_HOURS_BEFORE_TERM_END).toOffsetDateTime();
+        if (request.registrationEnd().isAfter(latestRegistrationEnd)) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Phải kết thúc đăng ký trước ngày kết thúc kỳ ít nhất 30 ngày", "RB03", null);
+                    "Phải kết thúc đăng ký trước ngày kết thúc kỳ ít nhất 24 giờ", "RB03", null);
         }
         return months;
     }
