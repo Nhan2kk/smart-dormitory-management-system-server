@@ -28,12 +28,23 @@ public class UtilityPricingService {
                 .findFirst().orElse(null);
     }
 
+    /**
+     * Giá áp dụng cho cả tháng: bản giá có hiệu lực ngày 01. Giá mới chỉ được đặt hiệu lực từ ngày 01
+     * của một tháng sau (xem UtilityTariffService#create), nên giá không đổi giữa tháng; dữ liệu cũ có
+     * giá bắt đầu giữa tháng thì tháng đó vẫn tính theo giá ngày 01, giá mới áp dụng từ tháng sau.
+     */
     @Transactional(readOnly = true)
     public UtilityTariffVersion tariffForMonth(String commodity, YearMonth month) {
-        UtilityTariffVersion first = tariffAt(commodity, month.atDay(1));
-        if (first == null) return null;
-        UtilityTariffVersion last = tariffAt(commodity, month.atEndOfMonth());
-        return last != null && first.getId().equals(last.getId()) ? first : null;
+        return tariffAt(commodity, month.atDay(1));
+    }
+
+    /**
+     * Giá áp dụng cho một kỳ hóa đơn: bản giá có hiệu lực vào ngày bắt đầu kỳ. Giá đổi trong kỳ thì kỳ
+     * đó vẫn tính giá cũ, giá mới áp dụng từ kỳ sau — không chia sản lượng theo nhiều mức giá.
+     */
+    @Transactional(readOnly = true)
+    public UtilityTariffVersion tariffForPeriod(String commodity, LocalDate periodStart) {
+        return tariffAt(commodity, periodStart);
     }
 
     public TariffDtos.Calculation calculate(UtilityTariffVersion tariff, BigDecimal consumption) {

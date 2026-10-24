@@ -30,6 +30,11 @@ public class RoomUtilityDirectory {
         .toList();
   }
 
+  /** Toàn bộ sinh viên đang ở KTX (giường OCCUPIED): người nhận thông báo đổi giá, đổi lịch chốt. */
+  public List<String> residentIds() {
+    return beds.findStudentIdsByStatus(BedStatus.OCCUPIED);
+  }
+
   /** Thành viên của kỳ hóa đơn (chụp lúc phát hành). */
   public List<String> billMembers(RoomUtilityBill b) {
     return Arrays.stream(b.getMemberIds().split(",")).filter(s -> !s.isBlank()).distinct().toList();

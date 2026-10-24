@@ -23,6 +23,10 @@ public interface BedRepository extends JpaRepository<Bed, String> {
 
     java.util.List<Bed> findByStudentIdAndStatus(String studentId, BedStatus status);
 
+    /** Mã sinh viên đang ở KTX (giường có người), không trùng. */
+    @Query("select distinct bed.studentId from Bed bed where bed.status = :status and bed.studentId is not null")
+    List<String> findStudentIdsByStatus(@Param("status") BedStatus status);
+
     List<Bed> findByRoomIdOrderByCodeAsc(String roomId);
 
     long countByRoomIdAndStatus(String roomId, BedStatus status);

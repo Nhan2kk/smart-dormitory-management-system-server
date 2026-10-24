@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/management/utilities")
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.xem')")
 public class UtilityManagementController {
+    private static final String PRICE_CONFIGURED = "CONFIGURED";
+    private static final String MISSING_READINGS = "MISSING_READINGS";
     private final UtilityTelemetryClient telemetryClient;
     private final UtilityPricingService pricing;
     private final ObjectMapper mapper;
@@ -48,7 +50,8 @@ public class UtilityManagementController {
         ObjectNode summary = readObject(telemetryClient.post("summary", payload));
         ArrayNode rooms = pricedRooms(payload);
         BigDecimal total = BigDecimal.ZERO;
-        boolean complete = !rooms.isEmpty() || hasBothTariffs(payload);
+        String status = tariffStatus(payload);
+        boolean complete = PRICE_CONFIGURED.equals(status);
         for (JsonNode room : rooms) {
             JsonNode cost = room.get("totalCost");
             if (cost == null || cost.isNull()) complete = false;
@@ -56,7 +59,8 @@ public class UtilityManagementController {
         }
         if (complete) summary.put("totalCost", total);
         else summary.putNull("totalCost");
-        summary.put("priceStatus", complete ? "CONFIGURED" : "MISSING");
+        // Thiếu giá thì báo thiếu giá; đủ giá mà vẫn chưa ra tổng là do có phòng thiếu số đo.
+        summary.put("priceStatus", complete ? PRICE_CONFIGURED : PRICE_CONFIGURED.equals(status) ? MISSING_READINGS : status);
         return json(summary);
     }
 
@@ -207,18 +211,29 @@ public class UtilityManagementController {
             else room.put("waterCost", waterCost.estimatedCost());
             if (electricCost.estimatedCost() == null || waterCost.estimatedCost() == null) room.putNull("totalCost");
             else room.put("totalCost", electricCost.estimatedCost().add(waterCost.estimatedCost()));
-            room.put("priceStatus", electricCost.estimatedCost() != null && waterCost.estimatedCost() != null ? "CONFIGURED" : "MISSING");
+            room.put("priceStatus", priceStatus(electricity, water, electricCost.estimatedCost() != null && waterCost.estimatedCost() != null));
             if (electricity != null) room.put("electricityTariffVersionId", electricity.getId());
             if (water != null) room.put("waterTariffVersionId", water.getId());
         }
         return rooms;
     }
-    private boolean hasBothTariffs(Map<String, Object> payload) {
+    /** Trạng thái giá của cả tháng (chưa xét số đo). */
+    private String tariffStatus(Map<String, Object> payload) {
         int month = number(payload.get("month"), java.time.LocalDate.now().getMonthValue());
         int year = number(payload.get("year"), java.time.LocalDate.now().getYear());
         YearMonth period = YearMonth.of(year, month);
-        return pricing.tariffForMonth("ELECTRICITY", period) != null
-                && pricing.tariffForMonth("WATER", period) != null;
+        return priceStatus(pricing.tariffForMonth("ELECTRICITY", period), pricing.tariffForMonth("WATER", period), true);
+    }
+
+    /**
+     * Mã lý do chi phí ước tính: thiếu giá điện/nước của tháng (giá tháng = giá có hiệu lực ngày 01),
+     * thiếu số đo, hoặc đã đủ để tính. Frontend dịch mã này thành câu hiển thị.
+     */
+    private static String priceStatus(UtilityTariffVersion electricity, UtilityTariffVersion water, boolean hasCost) {
+        if (electricity == null && water == null) return "MISSING_TARIFF";
+        if (electricity == null) return "MISSING_ELECTRICITY_TARIFF";
+        if (water == null) return "MISSING_WATER_TARIFF";
+        return hasCost ? PRICE_CONFIGURED : MISSING_READINGS;
     }
     private int number(Object value, int fallback) {
         if (value == null) return fallback;

@@ -5,10 +5,13 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffTier;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffVersion;
 import fit.se.smartdormitorymanagementsystemserver.repository.UtilityTariffVersionRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityDirectory;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityNotifier;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
@@ -24,11 +27,15 @@ public class UtilityTariffService {
     private final UtilityPricingService pricing;
     private final CurrentUserService users;
     private final AuditLogService audit;
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private final EntityManager entityManager;
+    private final RoomUtilityNotifier notifier;
+    private final RoomUtilityDirectory directory;
     public UtilityTariffService(UtilityTariffVersionRepository repository, UtilityPricingService pricing,
-                               CurrentUserService users, AuditLogService audit, EntityManager entityManager) {
+                               CurrentUserService users, AuditLogService audit, EntityManager entityManager,
+                               RoomUtilityNotifier notifier, RoomUtilityDirectory directory) {
         this.repository = repository; this.pricing = pricing; this.users = users; this.audit = audit;
-        this.entityManager = entityManager;
+        this.entityManager = entityManager; this.notifier = notifier; this.directory = directory;
     }
 
     @Transactional(readOnly = true)
@@ -58,6 +65,7 @@ public class UtilityTariffService {
         setTiers(tariff, request.tiers());
         lockCommodity(commodity);
         List<UtilityTariffVersion> others = publishedTariffs(commodity);
+        validateEffectiveMonth(tariff.getEffectiveFrom(), others);
         if (others.stream().anyMatch(t -> t.getEffectiveFrom().equals(tariff.getEffectiveFrom())))
             bad("Đã có giá bắt đầu cùng ngày");
         UtilityTariffVersion previous = others.stream().filter(t -> t.getEffectiveFrom().isBefore(tariff.getEffectiveFrom()))
@@ -71,7 +79,53 @@ public class UtilityTariffService {
         tariff.setActivatedAt(OffsetDateTime.now());
         UtilityTariffVersion saved = repository.saveAndFlush(tariff);
         log("CREATE", saved);
+        notifyStudents(saved, previous);
         return response(saved);
+    }
+
+    /**
+     * Giá chỉ đổi theo tháng: ngày hiệu lực luôn là ngày 01. Khi đang có giá áp dụng, giá mới (dù tạo
+     * giữa tháng) chỉ có hiệu lực từ ngày 01 tháng sau trở đi, để tháng/kỳ đang chạy giữ nguyên giá cũ.
+     * Chưa từng có giá thì cho phép bắt đầu từ ngày 01 tháng hiện tại.
+     */
+    private void validateEffectiveMonth(LocalDate from, List<UtilityTariffVersion> published) {
+        if (from.getDayOfMonth() != 1) bad("Giá mới chỉ áp dụng từ ngày 01 của tháng");
+        LocalDate today = LocalDate.now(VN);
+        LocalDate thisMonth = today.withDayOfMonth(1);
+        boolean inUse = published.stream().anyMatch(t -> !t.getEffectiveFrom().isAfter(today));
+        LocalDate earliest = inUse ? thisMonth.plusMonths(1) : thisMonth;
+        if (from.isBefore(earliest))
+            bad(inUse
+                    ? "Đang có giá áp dụng: giá mới chỉ áp dụng từ " + DAY.format(earliest) + " (tháng sau) trở đi"
+                    : "Không thể áp dụng giá cho tháng đã qua");
+    }
+
+    /**
+     * Báo cho toàn bộ sinh viên đang ở KTX khi có giá mới: ngày áp dụng, giá cũ (nếu có) và bảng giá
+     * mới. Ghi outbox cùng transaction nên chỉ gửi khi lưu giá thành công.
+     */
+    private void notifyStudents(UtilityTariffVersion tariff, UtilityTariffVersion previous) {
+        List<String> recipients = directory.residentIds();
+        if (recipients.isEmpty()) return;
+        boolean electric = "ELECTRICITY".equals(tariff.getCommodity());
+        String name = electric ? "điện" : "nước";
+        String unit = electric ? "kWh" : "m³";
+        String text = "Giá " + name + " mới áp dụng từ " + DAY.format(tariff.getEffectiveFrom())
+                + "; tháng và kỳ hóa đơn đang chạy vẫn tính theo giá cũ. "
+                + (previous == null ? "" : "Giá cũ: " + tiers(previous, unit) + ". ")
+                + "Giá mới: " + tiers(tariff, unit) + ".";
+        notifier.enqueue("UTILITY_TARIFF:CREATED:" + tariff.getId(), recipients,
+                "Thay đổi giá " + name, text, RoomUtilityNotifier.STUDENT_PATH, null, false);
+    }
+
+    /** Mô tả bậc giá: "0–50 kWh: 1.984 ₫/kWh; từ 50 kWh: 2.050 ₫/kWh". */
+    private static String tiers(UtilityTariffVersion tariff, String unit) {
+        return tariff.getTiers().stream().sorted(Comparator.comparingInt(UtilityTariffTier::getOrdinal))
+                .map(t -> (t.getUpperExclusive() == null
+                        ? (t.getLowerInclusive().signum() == 0 ? "" : "từ " + t.getLowerInclusive().stripTrailingZeros().toPlainString() + " " + unit + ": ")
+                        : t.getLowerInclusive().stripTrailingZeros().toPlainString() + "–" + t.getUpperExclusive().stripTrailingZeros().toPlainString() + " " + unit + ": ")
+                        + RoomUtilityNotifier.money(t.getUnitPrice()) + "/" + unit)
+                .collect(java.util.stream.Collectors.joining("; "));
     }
 
     @Transactional(readOnly = true)
