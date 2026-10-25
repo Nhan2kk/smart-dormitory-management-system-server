@@ -37,13 +37,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Tác vụ hệ thống của kỳ lưu trú cố định (chạy mỗi giờ, mọi bước đều idempotent):
+ * Tác vụ hệ thống của kỳ lưu trú cố định (chạy mỗi giờ, mọi bước đều
+ * idempotent):
  * <ol>
- *   <li>Bàn giao giường cho đơn tới ngày bắt đầu ở (mục 7.2).</li>
- *   <li>Nhắc chưa nhận phòng sau 7 ngày kể từ ngày bắt đầu ở, một lần (mục 8).</li>
- *   <li>Nhắc admin tạo đợt kỳ sau ở mốc 45/30/14 ngày, nhắc bù mốc gần nhất (mục 5.1).</li>
- *   <li>Trước 14 ngày hết kỳ: tạo yêu cầu trả phòng Hết kỳ (mục 11.1).</li>
- *   <li>Còn 3 ngày hết kỳ: nhắc sinh viên dọn phòng, thanh toán nợ.</li>
+ * <li>Bàn giao giường cho đơn tới ngày bắt đầu ở (mục 7.2).</li>
+ * <li>Nhắc chưa nhận phòng sau 7 ngày kể từ ngày bắt đầu ở, một lần (mục
+ * 8).</li>
+ * <li>Nhắc admin tạo đợt kỳ sau ở mốc 45/30/14 ngày, nhắc bù mốc gần nhất (mục
+ * 5.1).</li>
+ * <li>Trước 14 ngày hết kỳ: tạo yêu cầu trả phòng Hết kỳ (mục 11.1).</li>
+ * <li>Còn 3 ngày hết kỳ: nhắc sinh viên dọn phòng, thanh toán nợ.</li>
  * </ol>
  */
 @Component
@@ -51,7 +54,7 @@ public class StayTermScheduler {
     private static final Logger log = LoggerFactory.getLogger(StayTermScheduler.class);
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    static final int[] NEXT_CAMPAIGN_MILESTONES = {14, 30, 45};
+    static final int[] NEXT_CAMPAIGN_MILESTONES = { 14, 30, 45, 65 };
     static final int TERM_END_REQUEST_DAYS = 14;
     static final int TERM_END_NOTICE_DAYS = 3;
     static final int CHECK_IN_REMINDER_DAYS = 7;
@@ -102,9 +105,7 @@ public class StayTermScheduler {
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    @Scheduled(
-            initialDelayString = "${app.stay-term.initial-delay-ms:60000}",
-            fixedDelayString = "${app.stay-term.scan-ms:3600000}")
+    @Scheduled(initialDelayString = "${app.stay-term.initial-delay-ms:10000}", fixedDelayString = "${app.stay-term.scan-ms:30000}")
     public void run() {
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
         step("bàn giao giường", () -> handOverDueBeds(today));
@@ -122,7 +123,9 @@ public class StayTermScheduler {
         }
     }
 
-    /** Mỗi phần tử một giao dịch riêng: một bản ghi lỗi không chặn các bản ghi khác. */
+    /**
+     * Mỗi phần tử một giao dịch riêng: một bản ghi lỗi không chặn các bản ghi khác.
+     */
     private <T> void each(List<T> items, Consumer<T> action) {
         for (T item : items) {
             try {
@@ -145,10 +148,11 @@ public class StayTermScheduler {
 
     void remindPendingCheckIns(LocalDate today) {
         List<String> ids = checkInRecordRepository.findByStatusAndCheckInTypeAndRemindedAtIsNull(
-                        CheckInStatus.PENDING, CheckInType.REGISTRATION).stream()
+                CheckInStatus.PENDING, CheckInType.REGISTRATION).stream()
                 .filter(record -> record.getRegistration() != null && record.getRegistration().hasStayTerm()
                         && record.getLockedAt() == null
-                        && !today.isBefore(record.getRegistration().getStayStartDate().plusDays(CHECK_IN_REMINDER_DAYS)))
+                        && !today
+                                .isBefore(record.getRegistration().getStayStartDate().plusDays(CHECK_IN_REMINDER_DAYS)))
                 .map(CheckInRecord::getId)
                 .toList();
         each(ids, id -> checkInRecordRepository.findById(id).ifPresent(record -> {
@@ -160,9 +164,11 @@ public class StayTermScheduler {
                     "Bạn được nhận phòng " + place + " từ ngày " + start + " nhưng chưa hoàn tất biên bản nhận phòng.",
                     NotifyKind.WARNING, NotificationPriority.NORMAL, "/student/check-in");
             String code = studentRepository.findById(record.getStudentId())
-                    .map(student -> student.getStudentCode() + " - " + student.getFullName()).orElse(record.getStudentId());
+                    .map(student -> student.getStudentCode() + " - " + student.getFullName())
+                    .orElse(record.getStudentId());
             notifier.staff("CHECKIN", record.getId(), "NOT_CHECKED_IN_REMINDER", "Sinh viên chưa nhận phòng",
-                    "Sinh viên " + code + " chưa nhận phòng " + place + " sau 7 ngày kể từ ngày bắt đầu ở " + start + ".",
+                    "Sinh viên " + code + " chưa nhận phòng " + place + " sau 7 ngày kể từ ngày bắt đầu ở " + start
+                            + ".",
                     NotifyKind.WARNING, NotificationPriority.NORMAL, "/records");
             record.setRemindedAt(OffsetDateTime.now(ZoneOffset.UTC));
             checkInRecordRepository.save(record);
@@ -173,7 +179,10 @@ public class StayTermScheduler {
 
     // ---- 3. Nhắc tạo đợt kỳ sau ----
 
-    /** Mốc nhắc gần nhất đã tới (14 / 30 / 45) với số ngày còn lại; null nếu chưa tới mốc 45. */
+    /**
+     * Mốc nhắc gần nhất đã tới (14 / 30 / 45) với số ngày còn lại; null nếu chưa
+     * tới mốc 45.
+     */
     static Integer dueMilestone(long daysLeft) {
         for (int milestone : NEXT_CAMPAIGN_MILESTONES) {
             if (daysLeft <= milestone) {
@@ -184,7 +193,7 @@ public class StayTermScheduler {
     }
 
     void remindNextCampaigns(LocalDate today) {
-        List<String> ids = campaignRepository.findStayTermEndingBetween(today, today.plusDays(45)).stream()
+        List<String> ids = campaignRepository.findStayTermEndingBetween(today, today.plusDays(65)).stream()
                 .filter(campaign -> !today.isBefore(campaign.getStayStartDate()))
                 .map(RegistrationCampaign::getId)
                 .toList();
@@ -227,8 +236,8 @@ public class StayTermScheduler {
     // ---- 4. Yêu cầu trả phòng Hết kỳ ----
 
     void createTermEndRequests(LocalDate today) {
-        for (RegistrationCampaign campaign
-                : campaignRepository.findStayTermEndingBetween(today, today.plusDays(TERM_END_REQUEST_DAYS))) {
+        for (RegistrationCampaign campaign : campaignRepository.findStayTermEndingBetween(today,
+                today.plusDays(TERM_END_REQUEST_DAYS))) {
             List<String> ids = residents(campaign).stream().map(Registration::getId).toList();
             each(ids, id -> registrationRepository.findById(id).ifPresent(registration -> {
                 if (renewsSameBed(registration)
@@ -243,18 +252,25 @@ public class StayTermScheduler {
         }
     }
 
-    /** Sinh viên đang ở của đợt: đơn Đã duyệt, đã được bàn giao giường, hết hạn ở đúng ngày kết thúc kỳ. */
+    /**
+     * Sinh viên đang ở của đợt: đơn Đã duyệt, đã được bàn giao giường, hết hạn ở
+     * đúng ngày kết thúc kỳ.
+     */
     private List<Registration> residents(RegistrationCampaign campaign) {
-        return registrationRepository.findByCampaignIdAndStatusIn(campaign.getId(), List.of(RegistrationStatus.APPROVED))
+        return registrationRepository
+                .findByCampaignIdAndStatusIn(campaign.getId(), List.of(RegistrationStatus.APPROVED))
                 .stream()
                 .filter(registration -> registration.hasStayTerm() && registration.getBedHandedOverAt() != null)
                 .toList();
     }
 
-    /** Đã đăng ký kỳ sau cùng giường: có đơn khác của chính sinh viên trên giường này, bắt đầu sau kỳ hiện tại. */
+    /**
+     * Đã đăng ký kỳ sau cùng giường: có đơn khác của chính sinh viên trên giường
+     * này, bắt đầu sau kỳ hiện tại.
+     */
     boolean renewsSameBed(Registration registration) {
         return registrationRepository.findByBedIdAndStatusIn(
-                        registration.getBed().getId(), TermBedPolicy.HOLDING_STATUSES).stream()
+                registration.getBed().getId(), TermBedPolicy.HOLDING_STATUSES).stream()
                 .anyMatch(other -> !other.getId().equals(registration.getId())
                         && other.getStudentId().equals(registration.getStudentId())
                         && other.hasStayTerm()
