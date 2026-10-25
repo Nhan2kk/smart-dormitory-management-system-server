@@ -96,12 +96,13 @@ class FixedStayTermTests {
 
     @Test
     void nextCampaignReminderMilestones() {
-        assertNull(StayTermScheduler.dueMilestone(46));
-        assertEquals(45, StayTermScheduler.dueMilestone(45));
-        assertEquals(45, StayTermScheduler.dueMilestone(31));
-        assertEquals(30, StayTermScheduler.dueMilestone(30));
-        assertEquals(14, StayTermScheduler.dueMilestone(14));
-        assertEquals(14, StayTermScheduler.dueMilestone(0));
+        List<Integer> days = CampaignReminderConfigurationService.DEFAULT_DAYS;
+        assertNull(StayTermScheduler.dueMilestone(46, days));
+        assertEquals(45, StayTermScheduler.dueMilestone(45, days));
+        assertEquals(45, StayTermScheduler.dueMilestone(31, days));
+        assertEquals(30, StayTermScheduler.dueMilestone(30, days));
+        assertEquals(14, StayTermScheduler.dueMilestone(14, days));
+        assertEquals(14, StayTermScheduler.dueMilestone(0, days));
     }
 
     private static Registration holder(RegistrationCampaign campaign, Bed bed, LocalDate stayEnd) {

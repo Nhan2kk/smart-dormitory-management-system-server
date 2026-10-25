@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Thẻ cảnh báo kỳ lưu trú trên bảng điều khiển admin (mục 5.1 và 11.1 đặc tả). */
 @Component
 public class StayTermAlerts {
+    private final CampaignReminderConfigurationService reminderConfiguration;
     private final RegistrationCampaignRepository campaignRepository;
     private final RegistrationCampaignService campaignService;
     private final RoomCheckoutRequestRepository checkoutRepository;
@@ -20,16 +21,19 @@ public class StayTermAlerts {
     public StayTermAlerts(
             RegistrationCampaignRepository campaignRepository,
             RegistrationCampaignService campaignService,
-            RoomCheckoutRequestRepository checkoutRepository) {
+            RoomCheckoutRequestRepository checkoutRepository,
+            CampaignReminderConfigurationService reminderConfiguration) {
         this.campaignRepository = campaignRepository;
         this.campaignService = campaignService;
         this.checkoutRepository = checkoutRepository;
+        this.reminderConfiguration = reminderConfiguration;
     }
 
     @Transactional(readOnly = true)
     public AdminDashboardResponse.TermAlerts build(LocalDate today) {
+        int maxDays = reminderConfiguration.getDaysBefore().getLast();
         List<AdminDashboardResponse.EndingTerm> ending = campaignRepository
-                .findStayTermEndingBetween(today, today.plusDays(45)).stream()
+                .findStayTermEndingBetween(today, today.plusDays(maxDays)).stream()
                 .filter(campaign -> !today.isBefore(campaign.getStayStartDate()))
                 .filter(campaign -> campaignService.findNextCampaign(campaign).isEmpty())
                 .map(campaign -> new AdminDashboardResponse.EndingTerm(

@@ -39,6 +39,7 @@ class StayTermLifecycleTests {
     @Mock AuditLogService audit;
     @Mock BedRepository beds;
     @Mock StayTermHandover scheduledHandover;
+    @Mock CampaignReminderConfigurationService reminderConfiguration;
     RegistrationService registrationService;
     StayTermScheduler scheduler;
     StayTermHandover handover;
@@ -52,7 +53,9 @@ class StayTermLifecycleTests {
         PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
         lenient().when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         scheduler = new StayTermScheduler(registrations, campaigns, reminders, checkIns, checkouts, students,
-                users, permissions, campaignService, checkoutService, scheduledHandover, notifier, audit, tx);
+                users, permissions, campaignService, checkoutService, scheduledHandover, notifier, audit, tx,
+                reminderConfiguration);
+        lenient().when(reminderConfiguration.getDaysBefore()).thenReturn(CampaignReminderConfigurationService.DEFAULT_DAYS);
         handover = new StayTermHandover(registrations, beds, students, residency, notifier, audit);
     }
 
@@ -177,6 +180,32 @@ class StayTermLifecycleTests {
         scheduler.remindNextCampaigns(campaign.getStayEndDate().minusDays(30));
         scheduler.remindNextCampaigns(campaign.getStayEndDate().minusDays(14));
         verify(reminders, times(1)).save(any());
+    }
+
+    @Test void nextCampaignReminderUsesUpdatedMilestonesWithoutRestartAndDoesNotRepeat() {
+        RegistrationCampaign campaign = registration("custom", "student").getCampaign();
+        when(campaigns.findStayTermEndingBetween(any(), any())).thenReturn(List.of(campaign));
+        when(campaigns.findById(campaign.getId())).thenReturn(Optional.of(campaign));
+        Set<Integer> sent = new HashSet<>();
+        when(reminders.existsByCampaignIdAndKindAndMilestoneLessThanEqual(anyString(), anyString(), anyInt()))
+                .thenAnswer(call -> sent.stream().anyMatch(m -> m <= (int) call.getArgument(2)));
+        when(reminders.save(any())).thenAnswer(call -> {
+            CampaignTermReminder reminder = call.getArgument(0);
+            sent.add(reminder.getMilestone());
+            return reminder;
+        });
+        LocalDate scanDate = campaign.getStayEndDate().minusDays(60);
+        scheduler.remindNextCampaigns(scanDate);
+        verify(reminders, never()).save(any());
+        when(reminderConfiguration.getDaysBefore()).thenReturn(List.of(7, 30, 65));
+        scheduler.remindNextCampaigns(scanDate);
+        scheduler.remindNextCampaigns(scanDate);
+        assertEquals(Set.of(65), sent);
+        verify(campaigns, times(2)).findStayTermEndingBetween(scanDate, scanDate.plusDays(65));
+        scheduler.remindNextCampaigns(campaign.getStayEndDate().minusDays(6));
+        assertEquals(Set.of(65, 7), sent);
+        scheduler.remindNextCampaigns(campaign.getStayEndDate().minusDays(5));
+        verify(reminders, times(2)).save(any());
     }
 
     @Test void termEndRequestSkipsSameBedRenewalButIncludesDifferentBedRenewal() {

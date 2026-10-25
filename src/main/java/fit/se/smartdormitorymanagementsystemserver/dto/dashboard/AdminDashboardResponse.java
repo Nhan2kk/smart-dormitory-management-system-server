@@ -39,7 +39,7 @@ public record AdminDashboardResponse(
         }
     }
 
-    /** Kỳ còn ≤ 45 ngày kết thúc mà chưa có đợt kế tiếp — thẻ có nút "Tạo đợt kỳ sau". */
+    /** Kỳ trong khoảng nhắc theo mốc lớn nhất đã cấu hình, chưa có đợt kế tiếp. */
     public record EndingTerm(
             String campaignId, String code, String name, java.time.LocalDate stayEndDate, long daysLeft) {
     }

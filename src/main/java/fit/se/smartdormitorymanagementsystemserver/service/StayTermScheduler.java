@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <li>Bàn giao giường cho đơn tới ngày bắt đầu ở (mục 7.2).</li>
  * <li>Nhắc chưa nhận phòng sau 7 ngày kể từ ngày bắt đầu ở, một lần (mục
  * 8).</li>
- * <li>Nhắc admin tạo đợt kỳ sau ở mốc 45/30/14 ngày, nhắc bù mốc gần nhất (mục
+ * <li>Nhắc admin tạo đợt kỳ sau theo các mốc cấu hình (mặc định 45/30/14 ngày), nhắc bù mốc gần nhất (mục
  * 5.1).</li>
  * <li>Trước 14 ngày hết kỳ: tạo yêu cầu trả phòng Hết kỳ (mục 11.1).</li>
  * <li>Còn 3 ngày hết kỳ: nhắc sinh viên dọn phòng, thanh toán nợ.</li>
@@ -54,7 +54,6 @@ public class StayTermScheduler {
     private static final Logger log = LoggerFactory.getLogger(StayTermScheduler.class);
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    static final int[] NEXT_CAMPAIGN_MILESTONES = { 14, 30, 45, 65 };
     static final int TERM_END_REQUEST_DAYS = 14;
     static final int TERM_END_NOTICE_DAYS = 3;
     static final int CHECK_IN_REMINDER_DAYS = 7;
@@ -73,6 +72,7 @@ public class StayTermScheduler {
     private final BusinessNotifier notifier;
     private final AuditLogService auditLogService;
     private final TransactionTemplate tx;
+    private final CampaignReminderConfigurationService reminderConfiguration;
 
     public StayTermScheduler(
             RegistrationRepository registrationRepository,
@@ -88,7 +88,8 @@ public class StayTermScheduler {
             StayTermHandover handover,
             BusinessNotifier notifier,
             AuditLogService auditLogService,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            CampaignReminderConfigurationService reminderConfiguration) {
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
         this.reminderRepository = reminderRepository;
@@ -103,6 +104,7 @@ public class StayTermScheduler {
         this.notifier = notifier;
         this.auditLogService = auditLogService;
         this.tx = new TransactionTemplate(transactionManager);
+        this.reminderConfiguration = reminderConfiguration;
     }
 
     @Scheduled(initialDelayString = "${app.stay-term.initial-delay-ms:10000}", fixedDelayString = "${app.stay-term.scan-ms:30000}")
@@ -180,11 +182,10 @@ public class StayTermScheduler {
     // ---- 3. Nhắc tạo đợt kỳ sau ----
 
     /**
-     * Mốc nhắc gần nhất đã tới (14 / 30 / 45) với số ngày còn lại; null nếu chưa
-     * tới mốc 45.
+     * Các mốc tăng dần: chọn mốc gần nhất đã tới; null nếu chưa tới mốc lớn nhất.
      */
-    static Integer dueMilestone(long daysLeft) {
-        for (int milestone : NEXT_CAMPAIGN_MILESTONES) {
+    static Integer dueMilestone(long daysLeft, List<Integer> milestones) {
+        for (int milestone : milestones) {
             if (daysLeft <= milestone) {
                 return milestone;
             }
@@ -193,13 +194,15 @@ public class StayTermScheduler {
     }
 
     void remindNextCampaigns(LocalDate today) {
-        List<String> ids = campaignRepository.findStayTermEndingBetween(today, today.plusDays(65)).stream()
+        List<Integer> milestones = reminderConfiguration.getDaysBefore();
+        int maxDays = milestones.getLast();
+        List<String> ids = campaignRepository.findStayTermEndingBetween(today, today.plusDays(maxDays)).stream()
                 .filter(campaign -> !today.isBefore(campaign.getStayStartDate()))
                 .map(RegistrationCampaign::getId)
                 .toList();
         each(ids, id -> campaignRepository.findById(id).ifPresent(campaign -> {
             long daysLeft = ChronoUnit.DAYS.between(today, campaign.getStayEndDate());
-            Integer milestone = dueMilestone(daysLeft);
+            Integer milestone = dueMilestone(daysLeft, milestones);
             if (milestone == null
                     || reminderRepository.existsByCampaignIdAndKindAndMilestoneLessThanEqual(
                             id, CampaignTermReminder.NEXT_CAMPAIGN, milestone)

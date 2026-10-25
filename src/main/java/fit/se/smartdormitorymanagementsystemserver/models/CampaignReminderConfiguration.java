@@ -1,0 +1,21 @@
+package fit.se.smartdormitorymanagementsystemserver.models;
+
+import jakarta.persistence.*;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.Data;
+
+@Data
+@Entity
+@Table(name = "campaign_reminder_configurations")
+public class CampaignReminderConfiguration {
+    @Id
+    @Column(length = 30, nullable = false, updatable = false)
+    private String id;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "campaign_reminder_milestones", joinColumns = @JoinColumn(name = "configuration_id"))
+    @OrderColumn(name = "display_order")
+    @Column(name = "days_before", nullable = false)
+    private List<Integer> daysBefore = new ArrayList<>();
+}
