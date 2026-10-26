@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class RoomUtilityScheduleService {
+    private final EntityReferenceResolver references;
   private final RoomUtilityScheduleRepository schedules;
   private final BillMilestoneCalculator calculator;
   private final CurrentUserService current;
@@ -53,7 +55,7 @@ public class RoomUtilityScheduleService {
    * </ul>
    */
   public RoomUtilityPolicy policyOfBill(RoomUtilityBill bill) {
-    String id = bill.getScheduleId();
+    String id = bill.scheduleId();
     if (id == null) return policyAt(bill.getIssuedAt());
     if (RoomUtilityPolicy.DEFAULT_SCHEDULE_ID.equals(id)) return RoomUtilityPolicy.DEFAULT;
     return schedules.findById(id).map(RoomUtilityPolicy::of).orElse(RoomUtilityPolicy.DEFAULT);
@@ -164,7 +166,7 @@ public class RoomUtilityScheduleService {
     s.setDisciplineWindowMonths(req.disciplineWindowMonths());
     s.setAutomaticIssue(req.automaticIssue());
     s.setEffectiveFrom(req.effectiveFrom());
-    s.setCreatedBy(current.getCurrentUserId());
+    s.setCreator(references.user(current.getCurrentUserId()));
     s.setCreatedAt(Instant.now());
     schedules.save(s);
     var result = dto(s);

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityNotification;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityNotificationRepository;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class RoomUtilityNotifier {
+    private final EntityReferenceResolver references;
   /** Định dạng giờ hiển thị trong nội dung thông báo. */
   public static final DateTimeFormatter TIME =
       DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(BillMilestoneCalculator.ZONE);
@@ -63,7 +65,7 @@ public class RoomUtilityNotifier {
     n.setTitle(title);
     n.setContent(text);
     n.setTargetPath(path);
-    n.setBillId(billId);
+    n.setBill(references.roomUtilityBill(billId));
     n.setReminder(reminder);
     n.setCreatedAt(Instant.now());
     outbox.save(n);
@@ -122,7 +124,7 @@ public class RoomUtilityNotifier {
         + " · hạn "
         + TIME.format(b.getDueAt())
         + " · trưởng phòng: "
-        + directory.name(directory.representativeOf(b.getRoomId()))
+        + directory.name(directory.representativeOf(b.roomId()))
         + ".";
   }
 

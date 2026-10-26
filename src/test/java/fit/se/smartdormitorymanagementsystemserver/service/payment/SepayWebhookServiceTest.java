@@ -11,6 +11,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.SepayReviewReason;
 import fit.se.smartdormitorymanagementsystemserver.enums.SepayTransactionStatus;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationPaymentAttempt;
 import fit.se.smartdormitorymanagementsystemserver.models.SepayTransaction;
@@ -19,6 +20,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationReposi
 import fit.se.smartdormitorymanagementsystemserver.repository.SepayTransactionRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.BusinessNotifier;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationService;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -48,7 +50,7 @@ class SepayWebhookServiceTest {
         var properties = new SepayProperties();
         properties.setBankAccountNumber("123456789");
         properties.setPaymentCodePrefix("KTX");
-        service = new SepayWebhookService(properties, new ObjectMapper(), transactions, attempts,
+        service = new SepayWebhookService(EntityReferenceFixtures.resolver(), properties, new ObjectMapper(), transactions, attempts,
                 registrations, registrationService, publisher, notifier, entityManager, billPayments);
         lenient().when(transactions.insertIfAbsent(anyLong(), anyString(), any())).thenReturn(1);
         lenient().when(entityManager.find(eq(SepayTransaction.class), anyLong())).thenAnswer(call -> {
@@ -57,7 +59,7 @@ class SepayWebhookServiceTest {
             return tx;
         });
         registration = new Registration();
-        registration.setId("REG-1"); registration.setStudentId("student-1");
+        registration.setId("REG-1"); registration.setStudent(EntityReferenceFixtures.reference(Student.class, "student-1"));
         registration.setStatus(RegistrationStatus.PENDING_PAYMENT);
         attempt = new RegistrationPaymentAttempt();
         attempt.setId("attempt-1"); attempt.setRegistration(registration);
@@ -68,7 +70,7 @@ class SepayWebhookServiceTest {
     @Test void matchingOldQrApprovesOnlyOnce() {
         when(attempts.findByPaymentCode("KTX7Q2M9KDA")).thenReturn(Optional.of(attempt));
         when(registrations.findLockedById("REG-1")).thenReturn(Optional.of(registration));
-        when(attempts.findByRegistrationIdAndStatus("REG-1", PaymentAttemptStatus.PENDING)).thenReturn(List.of());
+        when(attempts.findByRegistration_IdAndStatus("REG-1", PaymentAttemptStatus.PENDING)).thenReturn(List.of());
         service.handle(payload(1, "KTX7Q2M9KDA", 4800000, "in"));
         assertEquals(PaymentAttemptStatus.PAID, attempt.getStatus());
         verify(registrationService).confirmPaidBySepay(registration, attempt, 1L);
@@ -140,9 +142,9 @@ class SepayWebhookServiceTest {
     }
 
     @Test void billCodeIsSettledThroughBillHandler() {
-        var bill = new fit.se.smartdormitorymanagementsystemserver.models.Bill();
+        var bill = new Bill();
         bill.setId("BILL-1");
-        var billAttempt = new fit.se.smartdormitorymanagementsystemserver.models.BillPaymentAttempt();
+        var billAttempt = new BillPaymentAttempt();
         billAttempt.setId("bill-attempt-1"); billAttempt.setBill(bill); billAttempt.setPaymentCode("KTXBILL2345");
         when(attempts.findByPaymentCode("KTXBILL2345")).thenReturn(Optional.empty());
         when(billPayments.findAttempt("KTXBILL2345")).thenReturn(Optional.of(billAttempt));
@@ -151,14 +153,14 @@ class SepayWebhookServiceTest {
         ArgumentCaptor<SepayTransaction> saved = ArgumentCaptor.forClass(SepayTransaction.class);
         verify(transactions).saveAndFlush(saved.capture());
         assertEquals(SepayTransactionStatus.MATCHED, saved.getValue().getProcessingStatus());
-        assertEquals("BILL-1", saved.getValue().getBillId());
+        assertEquals("BILL-1", saved.getValue().billId());
         verify(registrationService, never()).confirmPaidBySepay(any(), any(), anyLong());
     }
 
     @Test void billAmountMismatchGoesToReview() {
-        var bill = new fit.se.smartdormitorymanagementsystemserver.models.Bill();
+        var bill = new Bill();
         bill.setId("BILL-1");
-        var billAttempt = new fit.se.smartdormitorymanagementsystemserver.models.BillPaymentAttempt();
+        var billAttempt = new BillPaymentAttempt();
         billAttempt.setId("bill-attempt-1"); billAttempt.setBill(bill); billAttempt.setPaymentCode("KTXBILL2345");
         when(billPayments.findAttempt("KTXBILL2345")).thenReturn(Optional.of(billAttempt));
         when(billPayments.settle(billAttempt, 1000, 10L)).thenReturn(SepayReviewReason.AMOUNT_MISMATCH);
@@ -174,12 +176,12 @@ class SepayWebhookServiceTest {
         for(var entry:java.util.Map.of("roomAttempts",(Object)roomAttempts,"roomUtilities",(Object)roomService).entrySet()){
             var field=SepayWebhookService.class.getDeclaredField(entry.getKey());field.setAccessible(true);field.set(service,entry.getValue());
         }
-        var a=new fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityPaymentAttempt();a.setId("attempt-room");a.setBillId("room-bill");
+        var a=new RoomUtilityPaymentAttempt();a.setId("attempt-room");a.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, "room-bill"));
         when(roomAttempts.findByPaymentCode("KTX02345678")).thenReturn(Optional.of(a));
         when(roomService.settle(a,1000,11L)).thenReturn(SepayReviewReason.AMOUNT_MISMATCH);
         service.handle(payload(11,"KTX02345678",1000,"in"));
         ArgumentCaptor<SepayTransaction> saved=ArgumentCaptor.forClass(SepayTransaction.class);verify(transactions).saveAndFlush(saved.capture());
-        assertEquals("room-bill",saved.getValue().getRoomUtilityBillId());assertEquals(SepayReviewReason.AMOUNT_MISMATCH,saved.getValue().getReviewReason());
+        assertEquals("room-bill",saved.getValue().roomUtilityBillId());assertEquals(SepayReviewReason.AMOUNT_MISMATCH,saved.getValue().getReviewReason());
         verifyNoInteractions(registrationService);verify(billPayments,never()).settle(any(),anyLong(),anyLong());
     }
 

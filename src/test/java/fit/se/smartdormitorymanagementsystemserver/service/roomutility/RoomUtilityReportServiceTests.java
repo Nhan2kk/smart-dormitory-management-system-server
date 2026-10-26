@@ -35,8 +35,8 @@ class RoomUtilityReportServiceTests extends RoomUtilityTestBase {
   void memberReportsRepresentativeAndTypeIsDerived() {
     var dto = reportService.submit(new ReportInput("bill", "s1", CONTENT));
     var r = savedReport();
-    assertEquals("s2", r.getReporterId());
-    assertEquals("s1", r.getAccusedStudentId());
+    assertEquals("s2", r.reporterId());
+    assertEquals("s1", r.accusedStudentId());
     assertEquals(UtilityReportType.REPRESENTATIVE_COLLECTED, r.getType());
     assertEquals(UtilityReportStatus.PENDING, r.getStatus());
     assertTrue(dto.mine());
@@ -76,7 +76,7 @@ class RoomUtilityReportServiceTests extends RoomUtilityTestBase {
   @Test
   void onlyOneActiveReportPerMemberButMayResubmitAfterWithdrawing() {
     var existing = report("s2", "s1", UtilityReportStatus.PENDING);
-    when(reports.findByBillIdAndReporterId("bill", "s2")).thenReturn(Optional.of(existing));
+    when(reports.findByBill_IdAndReporter_Id("bill", "s2")).thenReturn(Optional.of(existing));
     when(reports.findById(existing.getId())).thenReturn(Optional.of(existing));
     assertThrows(ApiException.class, () -> reportService.submit(new ReportInput("bill", "s1", CONTENT)));
 
@@ -110,7 +110,7 @@ class RoomUtilityReportServiceTests extends RoomUtilityTestBase {
     var dto = reportService.review(new ReportReview(r.getId(), UtilityReportStatus.REJECTED, "Không có bằng chứng"));
     assertEquals(UtilityReportStatus.REJECTED, dto.status());
     assertEquals("Không có bằng chứng", r.getReviewNote());
-    assertEquals("staff", r.getReviewedBy());
+    assertEquals("staff", r.reviewedById());
     assertTrue(sentEvents().stream().anyMatch(id -> id.contains(":REPORT_REVIEWED:")));
     assertThrows(
         ApiException.class,
@@ -129,7 +129,7 @@ class RoomUtilityReportServiceTests extends RoomUtilityTestBase {
   @Test
   void accusedSeesReportAboutThemWithoutReporterName() {
     var aboutS1 = report("s2", "s1", UtilityReportStatus.PENDING);
-    when(reports.findByBillIdOrderByCreatedAtAsc("bill")).thenReturn(List.of(aboutS1));
+    when(reports.findByBill_IdOrderByCreatedAtAsc("bill")).thenReturn(List.of(aboutS1));
     loginStudent("s1");
     var seen = reportService.forBill("bill");
     assertEquals(1, seen.size());

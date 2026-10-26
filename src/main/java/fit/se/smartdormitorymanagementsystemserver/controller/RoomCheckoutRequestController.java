@@ -1,5 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import org.springframework.web.bind.annotation.PostMapping;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRequestSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutAcceptRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutApproveRequest;
@@ -14,12 +17,10 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -31,35 +32,31 @@ public class RoomCheckoutRequestController {
         this.service = service;
     }
 
-    @GetMapping("/{id}")
+    @PostMapping("/detail")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
-    public ResponseEntity<RoomCheckoutRequestResponse> getById(@PathVariable String id) {
-        return ResponseEntity.ok(service.getById(id));
+    public ResponseEntity<RoomCheckoutRequestResponse> getById(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(service.getById(request.id()));
     }
 
-    @GetMapping
+    @PostMapping("/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
     public ResponseEntity<PageResponse<RoomCheckoutRequestResponse>> search(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String building,
-            @RequestParam(required = false) String room,
-            @RequestParam(required = false) String requestType) {
-        return ResponseEntity.ok(service.search(page, size, keyword, status, building, room, requestType));
+            @RequestBody(required = false) RoomCheckoutRequestSearchRequest request) {
+        RoomCheckoutRequestSearchRequest filter = request == null ? RoomCheckoutRequestSearchRequest.defaults() : request;
+        return ResponseEntity.ok(service.search(filter.page(), filter.size(), filter.keyword(), filter.status(),
+                filter.building(), filter.room(), filter.requestType()));
     }
 
-    @GetMapping("/{id}/asset-checklist")
+    @PostMapping("/asset-checklist")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
-    public ResponseEntity<List<AssetChecklistItemResponse>> getAssetChecklist(@PathVariable String id) {
-        return ResponseEntity.ok(service.getAssetChecklist(id));
+    public ResponseEntity<List<AssetChecklistItemResponse>> getAssetChecklist(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(service.getAssetChecklist(request.id()));
     }
 
-    @GetMapping("/{id}/refund-preview")
+    @PostMapping("/refund-preview")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
-    public ResponseEntity<RoomCheckoutRefundPreviewResponse> previewRefund(@PathVariable String id) {
-        return ResponseEntity.ok(service.previewRefund(id));
+    public ResponseEntity<RoomCheckoutRefundPreviewResponse> previewRefund(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(service.previewRefund(request.id()));
     }
 
     @PutMapping("/{id}/accept")

@@ -6,19 +6,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceIssue
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenancePriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceSource;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceStatus;
-import jakarta.persistence.CollectionTable;
-import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -26,6 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -35,8 +25,12 @@ public class SupportMaintenanceRequest {
     @Column(length = 40, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "student_id", nullable = false, length = 36)
-    private String studentId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Student student;
 
     @Column(name = "student_code", length = 30)
     private String studentCode;
@@ -80,10 +74,14 @@ public class SupportMaintenanceRequest {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "building_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Building building;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room room;
 
     @Column(name = "submitted_at", nullable = false)
@@ -109,8 +107,13 @@ public class SupportMaintenanceRequest {
     @Column(nullable = false, length = 30)
     private SupportMaintenanceSource source = SupportMaintenanceSource.STUDENT_SUBMITTED;
 
-    @Column(name = "origin_check_in_asset_id", length = 36)
-    private String originCheckInAssetId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "origin_check_in_asset_id", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    /** Asset recorded when check-in created this maintenance request. */
+    private Asset originCheckInAsset;
 
     @Column(name = "received_at")
     private OffsetDateTime receivedAt;
@@ -125,8 +128,12 @@ public class SupportMaintenanceRequest {
     @Column(name = "cost_responsibility", length = 20)
     private CostResponsibility costResponsibility;
 
-    @Column(name = "bill_id", length = 40)
-    private String billId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "bill_id", nullable = true, columnDefinition = "varchar(40)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Bill bill;
 
     @Column(name = "completed_at")
     private OffsetDateTime completedAt;
@@ -173,5 +180,17 @@ public class SupportMaintenanceRequest {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
+    }
+
+    public String billId() {
+        return bill == null ? null : bill.getId();
+    }
+
+    public String originCheckInAssetId() {
+        return originCheckInAsset == null ? null : originCheckInAsset.getId();
     }
 }

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.enums.DisciplineReason;
 import fit.se.smartdormitorymanagementsystemserver.enums.DisciplineStatus;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class RoomUtilityDisciplineService {
+    private final EntityReferenceResolver references;
   private final RoomUtilityDisciplineProposalRepository proposals;
   private final RoomUtilityViolationRepository violations;
   private final RoomUtilityDirectory directory;
@@ -37,7 +39,7 @@ public class RoomUtilityDisciplineService {
   /** Hóa đơn quá hạn quá lâu: đề nghị kỷ luật cả phòng (mỗi hóa đơn một lần). */
   public void proposeForOverdueBill(RoomUtilityBill b, long overdueDays, Instant now) {
     b.setDisciplineProposedAt(now);
-    if (proposals.existsByBillIdAndStudentIdIsNullAndReason(
+    if (proposals.existsByBill_IdAndStudent_IdIsNullAndReason(
         b.getId(), DisciplineReason.OVERDUE_TOO_LONG)) return;
     proposals.save(proposal(b, null, DisciplineReason.OVERDUE_TOO_LONG, null, now));
     notifier.notifyBill(
@@ -74,11 +76,11 @@ public class RoomUtilityDisciplineService {
             .toInstant();
     for (String studentId : studentIds) {
       long count =
-          violations.findByStudentIdAndCreatedAtAfter(studentId, since).stream()
+          violations.findByStudent_IdAndCreatedAtAfter(studentId, since).stream()
               .filter(v -> v.currentStatus() == ViolationStatus.ACTIVE)
               .count();
       if (count < policy.disciplineViolationCount()) continue;
-      if (proposals.existsByBillIdAndStudentIdAndReason(
+      if (proposals.existsByBill_IdAndStudent_IdAndReason(
           b.getId(), studentId, DisciplineReason.REPEATED_VIOLATIONS)) continue;
       proposals.save(
           proposal(b, studentId, DisciplineReason.REPEATED_VIOLATIONS, (int) count, now));
@@ -128,7 +130,7 @@ public class RoomUtilityDisciplineService {
       throw new ApiException(HttpStatus.CONFLICT, "Đề nghị này đã được xử lý");
     p.setStatus(DisciplineStatus.HANDLED);
     p.setHandledAt(Instant.now());
-    p.setHandledBy(current.getCurrentUserId());
+    p.setHandledBy(references.user(current.getCurrentUserId()));
     p.setHandledNote(req.note().trim());
     notifier.audit("HANDLE_ROOM_UTILITY_DISCIPLINE", p.getId(), Map.of("note", p.getHandledNote()));
     return dto(p);
@@ -138,10 +140,10 @@ public class RoomUtilityDisciplineService {
       RoomUtilityBill b, String studentId, DisciplineReason reason, Integer count, Instant now) {
     var p = new RoomUtilityDisciplineProposal();
     p.setId(UUID.randomUUID().toString());
-    p.setBillId(b.getId());
-    p.setRoomId(b.getRoomId());
+    p.setBill(b);
+    p.setRoom(references.room(b.roomId()));
     p.setRoomCode(b.getRoomCode());
-    p.setStudentId(studentId);
+    p.setStudent(references.student(studentId));
     p.setReason(reason);
     p.setViolationCount(count);
     p.setStatus(DisciplineStatus.OPEN);
@@ -152,18 +154,18 @@ public class RoomUtilityDisciplineService {
   private Discipline dto(RoomUtilityDisciplineProposal p) {
     return new Discipline(
         p.getId(),
-        p.getBillId(),
-        p.getRoomId(),
+        p.billId(),
+        p.roomId(),
         p.getRoomCode(),
-        p.getStudentId(),
-        p.getStudentId() == null ? null : directory.name(p.getStudentId()),
-        directory.studentCode(p.getStudentId()),
+        p.studentId(),
+        p.studentId() == null ? null : directory.name(p.studentId()),
+        directory.studentCode(p.studentId()),
         p.getReason(),
         p.getViolationCount(),
         p.getStatus(),
         p.getCreatedAt(),
         p.getHandledAt(),
-        p.getHandledBy() == null ? null : directory.name(p.getHandledBy()),
+        p.handledById() == null ? null : directory.name(p.handledById()),
         p.getHandledNote());
   }
 }

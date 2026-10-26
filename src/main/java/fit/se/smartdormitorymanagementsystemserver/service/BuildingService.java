@@ -168,7 +168,7 @@ public class BuildingService {
         List<Room> rooms = roomRepository.findByBuildingId(buildingId);
         int occupied = 0;
         for (Room room : rooms) {
-            if (bedRepository.countByRoomIdAndStatus(room.getId(), BedStatus.OCCUPIED) > 0) {
+            if (bedRepository.countByRoom_IdAndStatus(room.getId(), BedStatus.OCCUPIED) > 0) {
                 occupied++;
             }
         }

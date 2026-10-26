@@ -24,9 +24,9 @@ public class RoomUtilityNotificationService {
     // Lock the bill before sending a reminder so concurrent payment cannot commit between check and
     // send.
     if (n.isReminder()
-        && n.getBillId() != null
+        && n.billId() != null
         && bills
-            .findLockedById(n.getBillId())
+            .findLockedById(n.billId())
             .map(b -> "PAID".equals(b.getStatus()))
             .orElse(true)) {
       n.setDeliveredAt(Instant.now());

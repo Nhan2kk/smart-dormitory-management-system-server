@@ -19,7 +19,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,19 +34,6 @@ public class IotIncidentManagementController {
 
     private final IotIncidentService iotIncidentService;
     private final CurrentUserService currentUserService;
-
-    @GetMapping
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('iot.xem', 'ai.xem'))")
-    public ResponseEntity<PageResponse<IotIncidentResponse>> getIncidents(
-            @RequestParam(required = false) String roomCode,
-            @RequestParam(required = false) IotIncidentStatus status,
-            @RequestParam(required = false) IotIncidentSeverity severity,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-
-        Pageable pageable = incidentPage(page, size);
-        return ResponseEntity.ok(iotIncidentService.searchIncidents(roomCode, status, severity, pageable));
-    }
 
     @PostMapping({"/search", "/list"})
     @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('iot.xem', 'ai.xem'))")
@@ -83,12 +69,6 @@ public class IotIncidentManagementController {
 
         Pageable pageable = incidentPage(targetPage, targetSize);
         return ResponseEntity.ok(iotIncidentService.searchIncidents(targetRoomCode, targetStatus, targetSeverity, pageable));
-    }
-
-    @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('iot.xem', 'ai.xem'))")
-    public ResponseEntity<IotIncidentResponse> getIncidentDetail(@PathVariable String id) {
-        return ResponseEntity.ok(iotIncidentService.getIncidentById(id));
     }
 
     @PostMapping("/details")

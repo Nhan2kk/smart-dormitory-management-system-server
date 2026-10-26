@@ -21,21 +21,21 @@ public interface BedRepository extends JpaRepository<Bed, String> {
             + "group by room.id, room.code, building.name, floor.name, floor.gender, room.type, room.price")
     List<Object[]> countBedsByRoomWithStatus(@Param("status") BedStatus status);
 
-    java.util.List<Bed> findByStudentIdAndStatus(String studentId, BedStatus status);
+    java.util.List<Bed> findByStudent_IdAndStatus(String studentId, BedStatus status);
 
     /** Mã sinh viên đang ở KTX (giường có người), không trùng. */
-    @Query("select distinct bed.studentId from Bed bed where bed.status = :status and bed.studentId is not null")
+    @Query("select distinct bed.student.id from Bed bed where bed.status = :status and bed.student.id is not null")
     List<String> findStudentIdsByStatus(@Param("status") BedStatus status);
 
-    List<Bed> findByRoomIdOrderByCodeAsc(String roomId);
+    List<Bed> findByRoom_IdOrderByCodeAsc(String roomId);
 
-    long countByRoomIdAndStatus(String roomId, BedStatus status);
+    long countByRoom_IdAndStatus(String roomId, BedStatus status);
 
-    long countByRoomId(String roomId);
+    long countByRoom_Id(String roomId);
 
-    long countByRoomIdIn(List<String> roomIds);
+    long countByRoom_IdIn(List<String> roomIds);
 
-    long countByStatusAndRoomIdIn(BedStatus status, List<String> roomIds);
+    long countByStatusAndRoom_IdIn(BedStatus status, List<String> roomIds);
 
     @Query("select count(bed) from Bed bed join bed.room room join room.building building "
             + "where building.status = :buildingStatus and room.status <> :excludedRoomStatus")
@@ -73,40 +73,40 @@ public interface BedRepository extends JpaRepository<Bed, String> {
 
     // Người đang ở = giường có trạng thái OCCUPIED và đã gán sinh viên (cập nhật khi nhận phòng,
     // chuyển phòng, trả phòng). Dùng để gửi thông báo đúng người đang ở tòa/tầng/phòng.
-    @Query("select distinct bed.studentId from Bed bed join bed.room room "
-            + "where bed.status = :status and bed.studentId is not null and room.building.id in :ids")
+    @Query("select distinct bed.student.id from Bed bed join bed.room room "
+            + "where bed.status = :status and bed.student.id is not null and room.building.id in :ids")
     List<String> findStudentIdsInBuildings(
             @Param("status") BedStatus status, @Param("ids") Collection<String> ids);
 
-    @Query("select distinct bed.studentId from Bed bed join bed.room room "
-            + "where bed.status = :status and bed.studentId is not null and room.floor.id in :ids")
+    @Query("select distinct bed.student.id from Bed bed join bed.room room "
+            + "where bed.status = :status and bed.student.id is not null and room.floor.id in :ids")
     List<String> findStudentIdsOnFloors(
             @Param("status") BedStatus status, @Param("ids") Collection<String> ids);
 
-    @Query("select distinct bed.studentId from Bed bed "
-            + "where bed.status = :status and bed.studentId is not null and bed.room.id in :ids")
+    @Query("select distinct bed.student.id from Bed bed "
+            + "where bed.status = :status and bed.student.id is not null and bed.room.id in :ids")
     List<String> findStudentIdsInRooms(
             @Param("status") BedStatus status, @Param("ids") Collection<String> ids);
 
     /** Người đang ở các phòng theo mã phòng: mỗi phần tử là [mã phòng viết hoa, studentId]. */
-    @Query("select upper(bed.room.code), bed.studentId from Bed bed "
-            + "where bed.status = :status and bed.studentId is not null and upper(bed.room.code) in :codes")
+    @Query("select upper(bed.room.code), bed.student.id from Bed bed "
+            + "where bed.status = :status and bed.student.id is not null and upper(bed.room.code) in :codes")
     List<Object[]> findStudentIdsByRoomCodes(
             @Param("status") BedStatus status, @Param("codes") Collection<String> upperCaseRoomCodes);
 
     /** Số sinh viên đang ở theo tòa: mỗi phần tử là [buildingId, count]. */
-    @Query("select room.building.id, count(distinct bed.studentId) from Bed bed join bed.room room "
-            + "where bed.status = :status and bed.studentId is not null group by room.building.id")
+    @Query("select room.building.id, count(distinct bed.student.id) from Bed bed join bed.room room "
+            + "where bed.status = :status and bed.student.id is not null group by room.building.id")
     List<Object[]> countStudentsByBuilding(@Param("status") BedStatus status);
 
     /** Số sinh viên đang ở theo tầng: mỗi phần tử là [floorId, count]. */
-    @Query("select room.floor.id, count(distinct bed.studentId) from Bed bed join bed.room room "
-            + "where bed.status = :status and bed.studentId is not null group by room.floor.id")
+    @Query("select room.floor.id, count(distinct bed.student.id) from Bed bed join bed.room room "
+            + "where bed.status = :status and bed.student.id is not null group by room.floor.id")
     List<Object[]> countStudentsByFloor(@Param("status") BedStatus status);
 
     /** Số sinh viên đang ở theo phòng: mỗi phần tử là [roomId, count]. */
-    @Query("select bed.room.id, count(distinct bed.studentId) from Bed bed "
-            + "where bed.status = :status and bed.studentId is not null group by bed.room.id")
+    @Query("select bed.room.id, count(distinct bed.student.id) from Bed bed "
+            + "where bed.status = :status and bed.student.id is not null group by bed.room.id")
     List<Object[]> countStudentsByRoom(@Param("status") BedStatus status);
 
     /** Vị trí giường cho luồng chọn giường realtime: [bedId, bedStatus, roomId, floorId, buildingId, floorGender, roomStatus]. */

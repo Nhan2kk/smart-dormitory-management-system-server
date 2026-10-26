@@ -70,7 +70,7 @@ public class ReportChargeCollector {
     List<RoomUtilityBill> bills = utilityBills.findAll();
     if (bills.isEmpty()) return List.of();
     Map<String, Room> roomById =
-        rooms.findAllById(bills.stream().map(RoomUtilityBill::getRoomId).distinct().toList())
+        rooms.findAllById(bills.stream().map(RoomUtilityBill::roomId).distinct().toList())
             .stream()
             .collect(Collectors.toMap(Room::getId, Function.identity()));
     Map<String, String> names = new HashMap<>();
@@ -79,8 +79,8 @@ public class ReportChargeCollector {
         .filter(b -> b.getAmount() != null && b.getAmount().signum() > 0)
         .map(
             b -> {
-              String payer = b.getRepresentativeId();
-              Room room = roomById.get(b.getRoomId());
+              String payer = b.representativeId();
+              Room room = roomById.get(b.roomId());
               return new ReportCharge(
                   "UTILITY-" + b.getId(),
                   "utilities",

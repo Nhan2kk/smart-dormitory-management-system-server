@@ -40,7 +40,7 @@ public class RegistrationRepresentativeService {
             sub.select(student.get("id"))
                 .where(
                     cb.like(cb.lower(student.get("fullName")), like(request.studentName()), '\\'));
-            predicates.add(root.get("studentId").in(sub));
+            predicates.add(root.get("student").get("id").in(sub));
           }
           if (has(request.campaign()))
             predicates.add(cb.equal(root.get("campaign").get("id"), request.campaign()));
@@ -57,25 +57,25 @@ public class RegistrationRepresentativeService {
                 Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"))));
     var studentMap = new HashMap<String, Student>();
     students
-        .findAllById(page.getContent().stream().map(Registration::getStudentId).distinct().toList())
+        .findAllById(page.getContent().stream().map(Registration::studentId).distinct().toList())
         .forEach(s -> studentMap.put(s.getId(), s));
     return PageResponse.from(
         page.map(
             r -> {
-              var student = studentMap.get(r.getStudentId());
+              var student = studentMap.get(r.studentId());
               var account = accounts.findById(r.getRoom().getId()).orElse(null);
-              String representative = account == null ? null : account.getRepresentativeId();
+              String representative = account == null ? null : account.representativeId();
               boolean resident =
-                  beds.findByRoomIdOrderByCodeAsc(r.getRoom().getId()).stream()
+                  beds.findByRoom_IdOrderByCodeAsc(r.getRoom().getId()).stream()
                       .anyMatch(
                           b ->
                               b.getStatus() == BedStatus.OCCUPIED
-                                  && r.getStudentId().equals(b.getStudentId()));
+                                  && r.studentId().equals(b.studentId()));
               return new Row(
                   r.getId(),
-                  r.getStudentId(),
+                  r.studentId(),
                   student == null ? null : student.getStudentCode(),
-                  student == null ? r.getStudentId() : student.getFullName(),
+                  student == null ? r.studentId() : student.getFullName(),
                   r.getCampaign() == null ? null : r.getCampaign().getCode(),
                   r.getCampaign() == null ? null : r.getCampaign().getName(),
                   r.getRoom().getId(),

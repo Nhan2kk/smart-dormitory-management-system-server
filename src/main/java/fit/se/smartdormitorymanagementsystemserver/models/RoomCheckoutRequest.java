@@ -2,19 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutRequestType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
-import jakarta.persistence.CollectionTable;
-import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -23,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -32,8 +22,12 @@ public class RoomCheckoutRequest {
     @Column(length = 40, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "student_id", nullable = false, length = 36)
-    private String studentId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Student student;
 
     @Column(name = "student_code", length = 30)
     private String studentCode;
@@ -55,18 +49,26 @@ public class RoomCheckoutRequest {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "building_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Building building;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "floor_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Floor floor;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room room;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Bed bed;
 
     @Column(name = "submitted_at", nullable = false)
@@ -234,5 +236,9 @@ public class RoomCheckoutRequest {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
     }
 }

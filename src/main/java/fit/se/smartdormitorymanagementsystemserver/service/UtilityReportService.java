@@ -65,7 +65,7 @@ public class UtilityReportService {
         bills.findByPeriodToGreaterThanAndPeriodToLessThanEqualOrderByPeriodToAsc(lookback, yearEnd);
 
     Map<String, Room> roomById =
-        rooms.findAllById(loaded.stream().map(RoomUtilityBill::getRoomId).distinct().toList())
+        rooms.findAllById(loaded.stream().map(RoomUtilityBill::roomId).distinct().toList())
             .stream()
             .collect(Collectors.toMap(Room::getId, Function.identity()));
     Map<String, BigDecimal> previousUsage = previousPeriodUsage(loaded);
@@ -73,7 +73,7 @@ public class UtilityReportService {
     List<Row> rows =
         loaded.stream()
             .filter(b -> b.getPeriodTo().isAfter(yearStart))
-            .map(b -> toRow(b, roomById.get(b.getRoomId()), previousUsage.get(b.getId())))
+            .map(b -> toRow(b, roomById.get(b.roomId()), previousUsage.get(b.getId())))
             .toList();
     return new Response(year, availableYears(currentYear), rows);
   }
@@ -83,7 +83,7 @@ public class UtilityReportService {
     Map<String, BigDecimal> result = new HashMap<>();
     loaded.stream()
         .filter(b -> !b.isFinalSettlement())
-        .collect(Collectors.groupingBy(RoomUtilityBill::getRoomId))
+        .collect(Collectors.groupingBy(RoomUtilityBill::roomId))
         .values()
         .forEach(
             roomBills -> {
@@ -108,7 +108,7 @@ public class UtilityReportService {
     }
     return new Row(
         bill.getId(),
-        bill.getRoomId(),
+        bill.roomId(),
         period.getMonthValue(),
         period.getYear(),
         room == null || room.getBuilding() == null ? "" : room.getBuilding().getName(),

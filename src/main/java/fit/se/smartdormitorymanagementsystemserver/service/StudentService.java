@@ -8,8 +8,8 @@ import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.StudentEmergencyContact;
-import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentEmergencyContactRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -87,7 +87,7 @@ public class StudentService {
         Map<String, String> residency = residencyResolver.resolve(students.getContent());
         // Danh sách trả đủ thông tin (kể cả người liên hệ khẩn cấp) — nạp 1 lần cho cả trang để tránh N+1.
         Map<String, List<StudentEmergencyContact>> contactsByStudent = emergencyContactRepository
-                .findAllByStudentIdInOrderByCreatedAtAsc(
+                .findAllByStudent_IdInOrderByCreatedAtAsc(
                         students.getContent().stream().map(Student::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(contact -> contact.getStudent().getId()));
@@ -157,7 +157,7 @@ public class StudentService {
     private StudentResponse toDetailResponse(Student student) {
         return StudentResponse.from(
                 student,
-                emergencyContactRepository.findAllByStudentIdOrderByCreatedAtAsc(student.getId()),
+                emergencyContactRepository.findAllByStudent_IdOrderByCreatedAtAsc(student.getId()),
                 residencyResolver.resolve(student));
     }
 

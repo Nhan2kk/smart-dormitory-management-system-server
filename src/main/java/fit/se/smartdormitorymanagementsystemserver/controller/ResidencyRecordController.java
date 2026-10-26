@@ -2,12 +2,13 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.service.ResidencyRecordService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -20,16 +21,11 @@ public class ResidencyRecordController {
         this.residencyRecordService = residencyRecordService;
     }
 
-    @GetMapping
+    @PostMapping("/search")
     public ResponseEntity<PageResponse<ResidencyRecordResponse>> getResidencyRecords(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String studentId,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String recordType,
-            // Niên khóa (khóa nhập học của sinh viên) dạng "2023-2024"; bỏ trống hoặc "all" = mọi niên khóa.
-            @RequestParam(required = false) String schoolYear) {
-        return ResponseEntity.ok(
-                residencyRecordService.getRecords(page, size, studentId, keyword, recordType, schoolYear));
+            @RequestBody(required = false) ResidencyRecordSearchRequest request) {
+        ResidencyRecordSearchRequest filter = request == null ? ResidencyRecordSearchRequest.defaults() : request;
+        return ResponseEntity.ok(residencyRecordService.getRecords(
+                filter.page(), filter.size(), filter.studentId(), filter.keyword(), filter.recordType(), filter.schoolYear()));
     }
 }

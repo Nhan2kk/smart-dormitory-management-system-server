@@ -1,17 +1,13 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.AttachmentKind;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -45,8 +41,12 @@ public class Attachment {
     @Column(nullable = false, length = 20)
     private AttachmentKind kind;
 
-    @Column(name = "uploaded_by", length = 36)
-    private String uploadedBy;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "uploaded_by", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User uploader;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -57,5 +57,9 @@ public class Attachment {
             id = UUID.randomUUID().toString();
         }
         createdAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String uploadedById() {
+        return uploader == null ? null : uploader.getId();
     }
 }

@@ -6,10 +6,10 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface RoomUtilityReportRepository extends JpaRepository<RoomUtilityReport, String> {
-  List<RoomUtilityReport> findByBillIdOrderByCreatedAtAsc(String billId);
+  List<RoomUtilityReport> findByBill_IdOrderByCreatedAtAsc(String billId);
 
   /** Báo cáo (duy nhất) của một người cho một hóa đơn. */
-  Optional<RoomUtilityReport> findByBillIdAndReporterId(String billId, String reporterId);
+  Optional<RoomUtilityReport> findByBill_IdAndReporter_Id(String billId, String reporterId);
 
   /** Tất cả báo cáo, mới nhất trước; BQL lọc theo trạng thái ở tầng service. */
   List<RoomUtilityReport> findAllByOrderByCreatedAtDesc();

@@ -26,7 +26,7 @@ public record BillResponse(
     public static BillResponse from(Bill bill) {
         return new BillResponse(
                 bill.getId(),
-                bill.getStudentId(),
+                bill.studentId(),
                 bill.getStudentCode(),
                 bill.getStudentName(),
                 bill.getBillType().toWireValue(),

@@ -9,6 +9,7 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityDirectory;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -52,11 +53,11 @@ class StayTermLifecycleTests {
                 null, scheduledHandover, "24h");
         PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
         lenient().when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        scheduler = new StayTermScheduler(registrations, campaigns, reminders, checkIns, checkouts, students,
+        scheduler = new StayTermScheduler(EntityReferenceFixtures.resolver(), registrations, campaigns, reminders, checkIns, checkouts, students,
                 users, permissions, campaignService, checkoutService, scheduledHandover, notifier, audit, tx,
                 reminderConfiguration);
         lenient().when(reminderConfiguration.getDaysBefore()).thenReturn(CampaignReminderConfigurationService.DEFAULT_DAYS);
-        handover = new StayTermHandover(registrations, beds, students, residency, notifier, audit);
+        handover = new StayTermHandover(EntityReferenceFixtures.resolver(), registrations, beds, students, residency, notifier, audit);
     }
 
     Registration registration(String id, String studentId) {
@@ -74,7 +75,7 @@ class StayTermLifecycleTests {
         bed.setCode("01");
         Registration r = new Registration();
         r.setId(id);
-        r.setStudentId(studentId);
+        r.setStudent(EntityReferenceFixtures.reference(Student.class, studentId));
         r.setCampaign(campaign);
         r.setBuilding(building);
         r.setRoom(room);
@@ -89,7 +90,7 @@ class StayTermLifecycleTests {
     @Test void occupiedBedWaitsOnceThenHandsOverWhenVacated() {
         Registration r = registration("new", "new-student");
         r.getBed().setStatus(BedStatus.OCCUPIED);
-        r.getBed().setStudentId("old-student");
+        r.getBed().setStudent(EntityReferenceFixtures.reference(Student.class, "old-student"));
         assertFalse(handover.handOver(r));
         assertTrue(r.isBedHandoverPending());
         assertFalse(handover.handOver(r));
@@ -97,11 +98,11 @@ class StayTermLifecycleTests {
                 anyString(), anyString(), any(), any(), anyString());
         verifyNoInteractions(residency);
         r.getBed().setStatus(BedStatus.AVAILABLE);
-        r.getBed().setStudentId(null);
+        r.getBed().setStudent(null);
         assertTrue(handover.handOver(r));
         assertFalse(r.isBedHandoverPending());
         assertEquals(BedStatus.OCCUPIED, r.getBed().getStatus());
-        assertEquals("new-student", r.getBed().getStudentId());
+        assertEquals("new-student", r.getBed().studentId());
         assertNotNull(r.getBedHandedOverAt());
         assertTrue(handover.handOver(r));
         verify(residency, times(1)).recordNewStay(eq("new-student"), eq("new"), any(), any(), any(), any());
@@ -112,7 +113,7 @@ class StayTermLifecycleTests {
         r.setStayStartDate(LocalDate.of(2027, 2, 1));
         r.setStayEndDate(LocalDate.of(2027, 6, 30));
         r.getBed().setStatus(BedStatus.OCCUPIED);
-        r.getBed().setStudentId("student");
+        r.getBed().setStudent(EntityReferenceFixtures.reference(Student.class, "student"));
         Registration old = registration("old", "student");
         when(registrations.findByBedIdAndStatusIn(eq("bed"), anyList())).thenReturn(List.of(old, r));
         assertTrue(handover.handOver(r));
@@ -124,7 +125,7 @@ class StayTermLifecycleTests {
 
     @Test void renewalAllowsNextTermButRejectsOverlapAndSameCampaign() {
         Registration old = registration("old", "student");
-        when(registrations.findByStudentIdAndStatusIn(eq("student"), anyList())).thenReturn(List.of(old));
+        when(registrations.findByStudent_IdAndStatusIn(eq("student"), anyList())).thenReturn(List.of(old));
         RegistrationCampaign next = registration("next", "student").getCampaign();
         next.setStayStartDate(old.getStayEndDate());
         assertDoesNotThrow(() -> registrationService.requireCanRegister("student", next));
@@ -136,7 +137,7 @@ class StayTermLifecycleTests {
     @Test void unpaidApplicationBlocksAnotherTerm() {
         Registration old = registration("old", "student");
         old.setStatus(RegistrationStatus.PENDING_PAYMENT);
-        when(registrations.findByStudentIdAndStatusIn(eq("student"), anyList())).thenReturn(List.of(old));
+        when(registrations.findByStudent_IdAndStatusIn(eq("student"), anyList())).thenReturn(List.of(old));
         RegistrationCampaign next = registration("next", "student").getCampaign();
         next.setStayStartDate(old.getStayEndDate().plusDays(1));
         assertThrows(ApiException.class, () -> registrationService.requireCanRegister("student", next));
@@ -147,7 +148,7 @@ class StayTermLifecycleTests {
         r.setStayStartDate(today.minusDays(6));
         CheckInRecord record = new CheckInRecord();
         record.setId("check-in");
-        record.setStudentId("student");
+        record.setStudent(EntityReferenceFixtures.reference(Student.class, "student"));
         record.setRegistration(r);
         when(checkIns.findByStatusAndCheckInTypeAndRemindedAtIsNull(any(), any()))
                 .thenAnswer(call -> record.getRemindedAt() == null ? List.of(record) : List.of());
@@ -168,7 +169,7 @@ class StayTermLifecycleTests {
         when(campaigns.findById(campaign.getId())).thenReturn(Optional.of(campaign));
         when(campaignService.findNextCampaign(campaign)).thenReturn(Optional.empty());
         Set<Integer> sent = new HashSet<>();
-        when(reminders.existsByCampaignIdAndKindAndMilestoneLessThanEqual(anyString(), anyString(), anyInt()))
+        when(reminders.existsByCampaign_IdAndKindAndMilestoneLessThanEqual(anyString(), anyString(), anyInt()))
                 .thenAnswer(call -> sent.stream().anyMatch(m -> m <= (int) call.getArgument(2)));
         when(reminders.save(any())).thenAnswer(call -> {
             CampaignTermReminder r = call.getArgument(0); sent.add(r.getMilestone()); return r;
@@ -187,7 +188,7 @@ class StayTermLifecycleTests {
         when(campaigns.findStayTermEndingBetween(any(), any())).thenReturn(List.of(campaign));
         when(campaigns.findById(campaign.getId())).thenReturn(Optional.of(campaign));
         Set<Integer> sent = new HashSet<>();
-        when(reminders.existsByCampaignIdAndKindAndMilestoneLessThanEqual(anyString(), anyString(), anyInt()))
+        when(reminders.existsByCampaign_IdAndKindAndMilestoneLessThanEqual(anyString(), anyString(), anyInt()))
                 .thenAnswer(call -> sent.stream().anyMatch(m -> m <= (int) call.getArgument(2)));
         when(reminders.save(any())).thenAnswer(call -> {
             CampaignTermReminder reminder = call.getArgument(0);
@@ -214,7 +215,7 @@ class StayTermLifecycleTests {
         Registration next = registration("next", "student");
         next.setStayStartDate(old.getStayEndDate().plusDays(1));
         when(campaigns.findStayTermEndingBetween(any(), any())).thenReturn(List.of(old.getCampaign()));
-        when(registrations.findByCampaignIdAndStatusIn(anyString(), anyList())).thenReturn(List.of(old));
+        when(registrations.findByCampaign_IdAndStatusIn(anyString(), anyList())).thenReturn(List.of(old));
         when(registrations.findById("old")).thenReturn(Optional.of(old));
         when(registrations.findByBedIdAndStatusIn(eq("bed"), anyList())).thenReturn(List.of(old, next));
         scheduler.createTermEndRequests(today);
@@ -226,7 +227,7 @@ class StayTermLifecycleTests {
         when(students.findById("student")).thenReturn(Optional.of(student));
         scheduler.createTermEndRequests(today);
         verify(checkoutService).createTermEnd(student, old.getStayEndDate());
-        when(checkouts.existsByStudentIdAndRequestTypeAndExpectedCheckoutDate(anyString(), any(), any()))
+        when(checkouts.existsByStudent_IdAndRequestTypeAndExpectedCheckoutDate(anyString(), any(), any()))
                 .thenReturn(true);
         scheduler.createTermEndRequests(today);
         verifyNoMoreInteractions(checkoutService);
@@ -235,11 +236,11 @@ class StayTermLifecycleTests {
     @Test void reservedBedsAreNotUtilityMembers() {
         Bed reserved = new Bed();
         reserved.setStatus(BedStatus.RESERVED);
-        reserved.setStudentId("next-term");
+        reserved.setStudent(EntityReferenceFixtures.reference(Student.class, "next-term"));
         Bed occupied = new Bed();
         occupied.setStatus(BedStatus.OCCUPIED);
-        occupied.setStudentId("current-term");
-        when(beds.findByRoomIdOrderByCodeAsc("room")).thenReturn(List.of(reserved, occupied));
+        occupied.setStudent(EntityReferenceFixtures.reference(Student.class, "current-term"));
+        when(beds.findByRoom_IdOrderByCodeAsc("room")).thenReturn(List.of(reserved, occupied));
         RoomUtilityDirectory directory = new RoomUtilityDirectory(beds, users, mock(RoomUtilityAccountRepository.class));
         assertEquals(List.of("current-term"), directory.members("room"));
     }

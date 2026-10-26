@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service.payment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.RegistrationPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.SepayWebhookPayload;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SepayWebhookService {
+    private final EntityReferenceResolver references;
     private static final Logger log = LoggerFactory.getLogger(SepayWebhookService.class);
     private final SepayProperties properties;
     private final ObjectMapper mapper;
@@ -43,10 +45,11 @@ public class SepayWebhookService {
     private final EntityManager entityManager;
     private final BillSepayPaymentHandler billPayments;
 
-    public SepayWebhookService(SepayProperties properties, ObjectMapper mapper, SepayTransactionRepository transactions,
+    public SepayWebhookService(EntityReferenceResolver references, SepayProperties properties, ObjectMapper mapper, SepayTransactionRepository transactions,
             RegistrationPaymentAttemptRepository attempts, RegistrationRepository registrations,
             RegistrationService registrationService, RegistrationPaymentPublisher publisher, BusinessNotifier notifier,
             EntityManager entityManager, BillSepayPaymentHandler billPayments) {
+        this.references = references;
         this.properties = properties; this.mapper = mapper; this.transactions = transactions;
         this.attempts = attempts; this.registrations = registrations; this.registrationService = registrationService;
         this.publisher = publisher; this.notifier = notifier;
@@ -93,21 +96,21 @@ public class SepayWebhookService {
             catch (Exception ignored) { /* Preserve raw payload for reconciliation. */ }
         }
         if (roomAttempt != null) {
-            tx.setAttemptId(roomAttempt.getId());tx.setRoomUtilityBillId(roomAttempt.getBillId());
+            tx.setAttemptId(roomAttempt.getId());tx.setRoomUtilityBill(roomAttempt.getBill());
             SepayReviewReason reason=roomUtilities.settle(roomAttempt,payload.transferAmount(),payload.id());
             if(reason!=null) { review(tx,reason);return; }
             tx.setProcessingStatus(SepayTransactionStatus.MATCHED);transactions.saveAndFlush(tx);return;
         }
         if (billAttempt != null) {
             tx.setAttemptId(billAttempt.getId());
-            tx.setBillId(billAttempt.getBill().getId());
+            tx.setBill(billAttempt.getBill());
             SepayReviewReason reason = billPayments.settle(billAttempt, payload.transferAmount(), payload.id());
             if (reason != null) { review(tx, reason); return; }
             tx.setProcessingStatus(SepayTransactionStatus.MATCHED);
             transactions.saveAndFlush(tx);
             return;
         }
-        tx.setAttemptId(attempt.getId()); tx.setRegistrationId(attempt.getRegistration().getId());
+        tx.setAttemptId(attempt.getId()); tx.setRegistration(attempt.getRegistration());
         var registration = registrations.findLockedById(attempt.getRegistration().getId()).orElse(null);
         if (registration != null) registrationService.expireIfNeeded(registration);
         if (registration == null || registration.getStatus() != RegistrationStatus.PENDING_PAYMENT) {
@@ -119,8 +122,8 @@ public class SepayWebhookService {
         }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         attempt.setStatus(PaymentAttemptStatus.PAID); attempt.setPaidAt(now);
-        attempt.setSepayTransactionId(payload.id()); attempts.save(attempt);
-        for (var other : attempts.findByRegistrationIdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
+        attempt.setSepayTransaction(references.sepayTransaction(payload.id())); attempts.save(attempt);
+        for (var other : attempts.findByRegistration_IdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
             if (!other.getId().equals(attempt.getId())) {
                 other.setStatus(PaymentAttemptStatus.EXPIRED); attempts.save(other);
             }
@@ -128,7 +131,7 @@ public class SepayWebhookService {
         registrationService.confirmPaidBySepay(registration, attempt, payload.id());
         tx.setProcessingStatus(SepayTransactionStatus.MATCHED);
         transactions.saveAndFlush(tx);
-        publisher.publish(registration.getStudentId(), new RegistrationPaymentEvent(registration.getId(),
+        publisher.publish(registration.studentId(), new RegistrationPaymentEvent(registration.getId(),
                 attempt.getId(), "PAID", RegistrationStatus.APPROVED.name(), now, attempt.getAmountVnd()));
     }
 

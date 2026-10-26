@@ -8,12 +8,14 @@ import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.BillPaymentAttempt;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -42,7 +44,7 @@ class BillPaymentServiceTest {
         properties.setQrTtlMinutes(15);
         service = new BillPaymentService(properties, bills, attempts, currentUser, codes, qrUrls);
         bill = new Bill();
-        bill.setId("BILL-1"); bill.setStudentId("student-1");
+        bill.setId("BILL-1"); bill.setStudent(EntityReferenceFixtures.reference(Student.class, "student-1"));
         bill.setStatus(BillStatus.PENDING); bill.setAmount(new BigDecimal("200000.00"));
         Student student = new Student(); student.setId("student-1");
         lenient().when(currentUser.getCurrentStudent()).thenReturn(student);
@@ -65,15 +67,15 @@ class BillPaymentServiceTest {
 
     @Test void validQrIsReusedOnReload() {
         BillPaymentAttempt current = attempt("KTXOLD23456", 200_000, OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(10));
-        when(attempts.findFirstByBillIdOrderByCreatedAtDesc("BILL-1")).thenReturn(Optional.of(current));
+        when(attempts.findFirstByBill_IdOrderByCreatedAtDesc("BILL-1")).thenReturn(Optional.of(current));
         assertEquals("KTXOLD23456", service.initPayment("BILL-1").paymentCode());
         verify(codes, never()).next();
     }
 
     @Test void changedBillAmountGetsNewCode() {
         BillPaymentAttempt current = attempt("KTXOLD23456", 300_000, OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(10));
-        when(attempts.findFirstByBillIdOrderByCreatedAtDesc("BILL-1")).thenReturn(Optional.of(current));
-        when(attempts.findByBillIdAndStatus("BILL-1", PaymentAttemptStatus.PENDING)).thenReturn(List.of(current));
+        when(attempts.findFirstByBill_IdOrderByCreatedAtDesc("BILL-1")).thenReturn(Optional.of(current));
+        when(attempts.findByBill_IdAndStatus("BILL-1", PaymentAttemptStatus.PENDING)).thenReturn(List.of(current));
         when(codes.next()).thenReturn("KTXNEW23456");
         assertEquals("KTXNEW23456", service.initPayment("BILL-1").paymentCode());
         assertEquals(PaymentAttemptStatus.EXPIRED, current.getStatus());
@@ -86,7 +88,7 @@ class BillPaymentServiceTest {
     }
 
     @Test void otherStudentsBillIsHidden() {
-        bill.setStudentId("student-2");
+        bill.setStudent(EntityReferenceFixtures.reference(Student.class, "student-2"));
         ApiException error = assertThrows(ApiException.class, () -> service.initPayment("BILL-1"));
         assertEquals(404, error.getStatus().value());
     }

@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /** 1 lần sinh viên `confirm` kết quả sửa chữa — append-only, mỗi lần gọi
  * `PUT /support-maintenance-requests/{id}/confirm` tạo 1 bản ghi mới (không ghi đè), để giữ đầy đủ
@@ -30,6 +32,8 @@ public class SupportMaintenanceFeedback {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "request_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private SupportMaintenanceRequest request;
 
     @Column(nullable = false, length = 20)

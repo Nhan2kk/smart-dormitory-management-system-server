@@ -45,7 +45,7 @@ public class BillPaymentCompletion {
         bill.setPaymentMethod(SEPAY_PAYMENT_METHOD);
         bill.setPaidAt(paidAt);
         Bill saved = bills.save(bill);
-        notifier.student("BILL", saved.getId(), "PAID", saved.getStudentId(),
+        notifier.student("BILL", saved.getId(), "PAID", saved.studentId(),
                 "Thanh toán hóa đơn thành công", "Hóa đơn " + saved.getTitle() + " đã được thanh toán.",
                 NotifyKind.SUCCESS, NotificationPriority.NORMAL, "/student/debts");
         audit.recordSuccessAfterCommit(
@@ -70,7 +70,7 @@ public class BillPaymentCompletion {
             roomTransfers.syncSettlementAfterPayment(saved.getSourceId());
         }
         // Mọi loại hoá đơn đều có thể là điều kiện cuối cùng để hoàn tất yêu cầu trả phòng đang chờ tất toán.
-        roomCheckouts.syncSettlementAfterPayment(response, saved.getStudentId(), null);
+        roomCheckouts.syncSettlementAfterPayment(response, saved.studentId(), null);
         return saved;
     }
 }

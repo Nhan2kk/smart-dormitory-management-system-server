@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class RoomUtilityViolationService {
+    private final EntityReferenceResolver references;
   private final RoomUtilityViolationRepository violations;
   private final RoomUtilityReportRepository reports;
   private final RoomUtilityDirectory directory;
@@ -48,13 +50,13 @@ public class RoomUtilityViolationService {
   /** Ghi lỗi cho hóa đơn đã hết ân hạn, rồi đề nghị tạm ngưng và kiểm tra tái phạm. */
   public void record(RoomUtilityBill b, RoomUtilityPolicy policy, Instant now) {
     var accepted =
-        reports.findByBillIdOrderByCreatedAtAsc(b.getId()).stream()
+        reports.findByBill_IdOrderByCreatedAtAsc(b.getId()).stream()
             .filter(r -> r.currentStatus() == UtilityReportStatus.ACCEPTED)
             .toList();
     List<Target> targets = accepted.isEmpty() ? wholeRoom(b) : reported(accepted);
     var already =
-        violations.findByBillId(b.getId()).stream()
-            .map(RoomUtilityViolation::getStudentId)
+        violations.findByBill_Id(b.getId()).stream()
+            .map(RoomUtilityViolation::studentId)
             .collect(Collectors.toSet());
     int overdueDays = (int) calculator.overdueDays(b.getDueAt(), now);
     for (var t : targets) {
@@ -119,18 +121,18 @@ public class RoomUtilityViolationService {
       throw new ApiException(HttpStatus.CONFLICT, "Lỗi này đã được thu hồi");
     v.setStatus(ViolationStatus.REVOKED);
     v.setRevokedAt(Instant.now());
-    v.setRevokedBy(current.getCurrentUserId());
+    v.setRevokedBy(references.user(current.getCurrentUserId()));
     v.setRevokeReason(req.reason().trim());
     notifier.enqueue(
         "ROOM_UTILITY:VIOLATION_REVOKED:" + v.getId(),
-        List.of(v.getStudentId()),
+        List.of(v.studentId()),
         "Lỗi vi phạm đã được thu hồi",
         "BQL đã thu hồi lỗi chậm đóng điện nước phòng "
             + v.getRoomCode()
             + ". Lý do: "
             + v.getRevokeReason(),
         RoomUtilityNotifier.STUDENT_PATH,
-        v.getBillId(),
+        v.billId(),
         false);
     notifier.audit("REVOKE_ROOM_UTILITY_VIOLATION", v.getId(), Map.of("reason", v.getRevokeReason()));
     return dto(v);
@@ -142,44 +144,44 @@ public class RoomUtilityViolationService {
     var list =
         req == null || req.roomId() == null || req.roomId().isBlank()
             ? violations.findAllByOrderByCreatedAtDesc()
-            : violations.findByRoomIdOrderByCreatedAtDesc(req.roomId());
+            : violations.findByRoom_IdOrderByCreatedAtDesc(req.roomId());
     return list.stream().map(this::dto).toList();
   }
 
   /** Lỗi của chính sinh viên đang đăng nhập. */
   public List<Violation> mine() {
     current.requireStudent();
-    return violations.findByStudentIdOrderByCreatedAtDesc(current.getCurrentUserId()).stream()
+    return violations.findByStudent_IdOrderByCreatedAtDesc(current.getCurrentUserId()).stream()
         .map(this::dto)
         .toList();
   }
 
   /** Người bị ghi lỗi của một hóa đơn (để hiển thị trên thẻ hóa đơn). */
   public List<ViolatedStudent> ofBill(String billId) {
-    return violations.findByBillId(billId).stream()
+    return violations.findByBill_Id(billId).stream()
         .map(
             v ->
                 new ViolatedStudent(
-                    v.getStudentId(), directory.name(v.getStudentId()), v.getReason(), v.currentStatus()))
+                    v.studentId(), directory.name(v.studentId()), v.getReason(), v.currentStatus()))
         .toList();
   }
 
   public Violation dto(RoomUtilityViolation v) {
     return new Violation(
         v.getId(),
-        v.getBillId(),
-        v.getRoomId(),
+        v.billId(),
+        v.roomId(),
         v.getRoomCode(),
-        v.getStudentId(),
-        directory.name(v.getStudentId()),
-        directory.studentCode(v.getStudentId()),
+        v.studentId(),
+        directory.name(v.studentId()),
+        directory.studentCode(v.studentId()),
         v.getReason(),
         v.currentStatus(),
         v.getAmount(),
         v.getOverdueDays(),
         v.getCreatedAt(),
         v.getRevokedAt(),
-        v.getRevokedBy() == null ? null : directory.name(v.getRevokedBy()),
+        v.revokedById() == null ? null : directory.name(v.revokedById()),
         v.getRevokeReason());
   }
 
@@ -207,12 +209,12 @@ public class RoomUtilityViolationService {
   private RoomUtilityViolation violation(RoomUtilityBill b, Target t, int overdueDays, Instant now) {
     var v = new RoomUtilityViolation();
     v.setId(UUID.randomUUID().toString());
-    v.setBillId(b.getId());
-    v.setRoomId(b.getRoomId());
+    v.setBill(b);
+    v.setRoom(references.room(b.roomId()));
     v.setRoomCode(b.getRoomCode());
-    v.setStudentId(t.studentId());
+    v.setStudent(references.student(t.studentId()));
     v.setReason(t.reason());
-    v.setReportId(t.reportId());
+    v.setReport(references.roomUtilityReport(t.reportId()));
     v.setStatus(ViolationStatus.ACTIVE);
     v.setAmount(b.getAmount());
     v.setOverdueDays(overdueDays);

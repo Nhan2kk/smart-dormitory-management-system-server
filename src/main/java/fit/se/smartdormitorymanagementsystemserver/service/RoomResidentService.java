@@ -36,15 +36,15 @@ public class RoomResidentService {
         if (!roomRepository.existsById(roomId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy phòng");
         }
-        List<Bed> beds = bedRepository.findByRoomIdOrderByCodeAsc(roomId).stream()
-                .filter(bed -> bed.getStatus() == BedStatus.OCCUPIED && bed.getStudentId() != null)
+        List<Bed> beds = bedRepository.findByRoom_IdOrderByCodeAsc(roomId).stream()
+                .filter(bed -> bed.getStatus() == BedStatus.OCCUPIED && bed.studentId() != null)
                 .toList();
         Map<String, Student> students = studentRepository
-                .findAllById(beds.stream().map(Bed::getStudentId).toList()).stream()
+                .findAllById(beds.stream().map(Bed::studentId).toList()).stream()
                 .collect(Collectors.toMap(Student::getId, Function.identity()));
         return beds.stream()
-                .filter(bed -> students.containsKey(bed.getStudentId()))
-                .map(bed -> toResponse(bed, students.get(bed.getStudentId())))
+                .filter(bed -> students.containsKey(bed.studentId()))
+                .map(bed -> toResponse(bed, students.get(bed.studentId())))
                 .toList();
     }
 

@@ -49,7 +49,7 @@ public record CheckInRecordResponse(
         return new CheckInRecordResponse(
                 record.getId(),
                 record.getRegistration().getId(),
-                record.getStudentId(),
+                record.studentId(),
                 record.getRoom().getId(),
                 record.getRoom().getCode(),
                 record.getBed().getId(),
@@ -68,7 +68,7 @@ public record CheckInRecordResponse(
                 record.isHasSignature(),
                 record.getLockedAt(),
                 record.getCheckInType().name().toLowerCase(),
-                record.getRoomTransferRequestId(),
+                record.roomTransferRequestId(),
                 previousLocation,
                 null,
                 true,

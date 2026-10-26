@@ -5,6 +5,8 @@ import fit.se.smartdormitorymanagementsystemserver.enums.UtilityReportType;
 import jakarta.persistence.*;
 import java.time.Instant;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /**
  * Báo cáo tách trách nhiệm: một thành viên báo một người trong phòng (trưởng phòng đã thu tiền mà
@@ -16,29 +18,45 @@ import lombok.Data;
 @Entity
 @Table(
     name = "room_utility_report",
-    uniqueConstraints = @UniqueConstraint(columnNames = {"billId", "reporterId"}))
+    uniqueConstraints = @UniqueConstraint(columnNames = {"bill_id", "reporter_id"}))
 public class RoomUtilityReport {
   @Id
   @Column(length = 36)
   private String id;
 
-  @Column(nullable = false, length = 36)
-  private String billId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "bill_id", nullable = false, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private RoomUtilityBill bill;
 
-  @Column(nullable = false, length = 36)
-  private String roomId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Room room;
 
   /** Người gửi báo cáo. Không hiển thị cho người bị báo. */
-  @Column(nullable = false, length = 36)
-  private String reporterId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "reporter_id", nullable = false, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Student reporter;
 
   /** Trưởng phòng tại thời điểm báo cáo. */
   @Column(nullable = false, length = 36)
   private String representativeId;
 
   /** Người bị báo. Null ở dữ liệu cũ: khi đó người bị báo là trưởng phòng. */
-  @Column(length = 36)
-  private String accusedStudentId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "accused_student_id", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Student accusedStudent;
 
   /** Loại báo cáo, tự xác định theo người bị báo. Null ở dữ liệu cũ = REPRESENTATIVE_COLLECTED. */
   @Enumerated(EnumType.STRING)
@@ -56,8 +74,12 @@ public class RoomUtilityReport {
   private Instant createdAt;
 
   /** BQL đã xét. */
-  @Column(length = 36)
-  private String reviewedBy;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "reviewed_by", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private User reviewedBy;
 
   private Instant reviewedAt;
 
@@ -70,7 +92,7 @@ public class RoomUtilityReport {
 
   /** Người bị báo, kể cả dữ liệu cũ chưa có cột accusedStudentId. */
   public String accused() {
-    return accusedStudentId == null ? representativeId : accusedStudentId;
+    return accusedStudentId() == null ? representativeId : accusedStudentId();
   }
 
   /** Loại báo cáo, kể cả dữ liệu cũ. */
@@ -82,4 +104,27 @@ public class RoomUtilityReport {
   public UtilityReportStatus currentStatus() {
     return status == null ? UtilityReportStatus.PENDING : status;
   }
+
+    public String billId() {
+        return bill == null ? null : bill.getId();
+    }
+
+    public String roomId() {
+        return room == null ? null : room.getId();
+    }
+
+    public String reporterId() {
+        return reporter == null ? null : reporter.getId();
+    }
+
+    public String accusedStudentId() {
+        return accusedStudent == null ? null : accusedStudent.getId();
+    }
+
+    public String reviewedById() {
+        return reviewedBy == null ? null : reviewedBy.getId();
+    }
+
+    /** Legacy sentinel is stored as an empty string until a separate data migration. */
+    public String representativeId() { return representativeId; }
 }

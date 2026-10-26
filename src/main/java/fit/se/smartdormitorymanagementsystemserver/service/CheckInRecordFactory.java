@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
@@ -10,9 +11,9 @@ import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignAudience;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
 import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignAudienceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignAudienceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * (CheckInService đã inject RoomTransferRequestService). Chỉ phụ thuộc repository. */
 @Component
 public class CheckInRecordFactory {
+    private final EntityReferenceResolver references;
     private static final Logger log = LoggerFactory.getLogger(CheckInRecordFactory.class);
 
     private final CheckInRecordRepository checkInRecordRepository;
@@ -37,12 +39,13 @@ public class CheckInRecordFactory {
     private final RegistrationRepository registrationRepository;
     private final RegistrationCampaignAudienceRepository audienceRepository;
 
-    public CheckInRecordFactory(
+    public CheckInRecordFactory(EntityReferenceResolver references,
             CheckInRecordRepository checkInRecordRepository,
             CheckInAssetEvaluationRepository evaluationRepository,
             AssetRepository assetRepository,
             RegistrationRepository registrationRepository,
             RegistrationCampaignAudienceRepository audienceRepository) {
+        this.references = references;
         this.checkInRecordRepository = checkInRecordRepository;
         this.evaluationRepository = evaluationRepository;
         this.assetRepository = assetRepository;
@@ -55,7 +58,7 @@ public class CheckInRecordFactory {
         CheckInRecord record = new CheckInRecord();
         record.setCheckInType(CheckInType.REGISTRATION);
         record.setRegistration(registration);
-        record.setStudentId(registration.getStudentId());
+        record.setStudent(registration.getStudent());
         record.setRoom(registration.getRoom());
         record.setBed(registration.getBed());
         if (registration.hasStayTerm()) {
@@ -81,7 +84,7 @@ public class CheckInRecordFactory {
         if (registration.getCampaign() == null) {
             return null;
         }
-        return audienceRepository.findByCampaignIdOrderByRegistrationStartAsc(registration.getCampaign().getId())
+        return audienceRepository.findByCampaign_IdOrderByRegistrationStartAsc(registration.getCampaign().getId())
                 .stream()
                 .filter(audience -> audience.getAudienceCode().equals(registration.getCohort())
                         || (registration.getCohort() == null && "ALL".equals(audience.getAudienceCode())))
@@ -102,20 +105,20 @@ public class CheckInRecordFactory {
     }
 
     private CheckInRecord buildForRoomTransfer(RoomTransferRequest request) {
-        Registration registration = findBaseRegistration(request.getStudentId());
+        Registration registration = findBaseRegistration(request.studentId());
         if (registration == null) {
             log.warn(
                     "Không tạo biên bản nhận phòng sau chuyển phòng {}: sinh viên {} không có đăng ký gốc",
                     request.getId(),
-                    request.getStudentId());
+                    request.studentId());
             return null;
         }
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
         CheckInRecord record = new CheckInRecord();
         record.setCheckInType(CheckInType.ROOM_TRANSFER);
-        record.setRoomTransferRequestId(request.getId());
+        record.setRoomTransferRequest(references.roomTransferRequest(request.getId()));
         record.setRegistration(registration);
-        record.setStudentId(request.getStudentId());
+        record.setStudent(request.getStudent());
         record.setRoom(request.getDesiredRoom());
         record.setBed(request.getDesiredBed());
         record.setExpectedCheckInDate(today);
@@ -127,15 +130,15 @@ public class CheckInRecordFactory {
 
     private Registration findBaseRegistration(String studentId) {
         return checkInRecordRepository
-                .findFirstByStudentIdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
+                .findFirstByStudent_IdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
                 .map(CheckInRecord::getRegistration)
-                .or(() -> registrationRepository.findFirstByStudentIdOrderByCreatedAtDesc(studentId))
+                .or(() -> registrationRepository.findFirstByStudent_IdOrderByCreatedAtDesc(studentId))
                 .orElse(null);
     }
 
     private CheckInRecord saveWithEvaluations(CheckInRecord record) {
         CheckInRecord saved = checkInRecordRepository.save(record);
-        List<Asset> assets = assetRepository.findByRoomId(saved.getRoom().getId());
+        List<Asset> assets = assetRepository.findByRoom_Id(saved.getRoom().getId());
         for (Asset asset : assets) {
             CheckInAssetEvaluation evaluation = new CheckInAssetEvaluation();
             evaluation.setCheckInRecord(saved);

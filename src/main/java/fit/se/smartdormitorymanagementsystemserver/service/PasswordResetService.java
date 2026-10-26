@@ -73,7 +73,7 @@ public class PasswordResetService {
 
         User user = matchedUser.get();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        resetRequestRepository.findFirstByUserIdOrderByCreatedAtDesc(user.getId()).ifPresent(latest -> {
+        resetRequestRepository.findFirstByUser_IdOrderByCreatedAtDesc(user.getId()).ifPresent(latest -> {
             if (latest.getCreatedAt().plusSeconds(resendCooldownSeconds).isAfter(now)) {
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng chờ trước khi yêu cầu mã mới");
             }

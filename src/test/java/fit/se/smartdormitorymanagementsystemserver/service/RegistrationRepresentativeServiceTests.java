@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,7 @@ class RegistrationRepresentativeServiceTests {
 
   @Test
   void selectListsUseCurrentCampaignsWithoutRegistrations() {
-    var campaign = new fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign();
+    var campaign = new RegistrationCampaign();
     campaign.setId("campaign-id");
     campaign.setCode("DK2026");
     campaign.setName("Đợt 2026");

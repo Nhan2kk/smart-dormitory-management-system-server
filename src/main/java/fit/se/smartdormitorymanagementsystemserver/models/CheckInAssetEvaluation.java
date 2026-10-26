@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /** Đánh giá 1 tài sản bàn giao trong 1 biên bản nhận phòng — tái sử dụng Asset của module
  * Facilities (xem STUDENT_FLOWS_FE_INTEGRATION.md mục 4.4), chỉ lưu thêm trạng thái đánh giá của
@@ -35,10 +37,14 @@ public class CheckInAssetEvaluation {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "check_in_record_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private CheckInRecord checkInRecord;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "asset_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Asset asset;
 
     @Enumerated(EnumType.STRING)

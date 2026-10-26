@@ -23,8 +23,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.ToString;
 
 @Getter
 @Setter
@@ -74,10 +76,14 @@ public class RegistrationCampaign {
             name = "registration_campaign_buildings",
             joinColumns = @JoinColumn(name = "campaign_id"),
             inverseJoinColumns = @JoinColumn(name = "building_id"))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private List<Building> selectedBuildings = new ArrayList<>();
 
     @OneToMany(mappedBy = "campaign", fetch = FetchType.LAZY)
     @OrderBy("registrationStart ASC")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private List<RegistrationCampaignAudience> audiences = new ArrayList<>();
 
     @Column(name = "closed_early_at")

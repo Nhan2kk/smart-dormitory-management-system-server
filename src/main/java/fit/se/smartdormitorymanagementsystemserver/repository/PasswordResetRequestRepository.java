@@ -6,7 +6,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PasswordResetRequestRepository extends JpaRepository<PasswordResetRequest, String> {
-    Optional<PasswordResetRequest> findFirstByUserIdOrderByCreatedAtDesc(String userId);
+    Optional<PasswordResetRequest> findFirstByUser_IdOrderByCreatedAtDesc(String userId);
 
     long deleteByExpiresAtBefore(OffsetDateTime cutoff);
 }

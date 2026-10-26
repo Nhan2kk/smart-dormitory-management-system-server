@@ -1,22 +1,13 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EntityListeners;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -32,16 +23,21 @@ public class Bed {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room room;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private BedStatus status = BedStatus.AVAILABLE;
 
-    /** Id của sinh viên (users.id) đang ở giường này, null nếu còn trống. Không dùng FK ràng buộc
-     * cứng vì Student kế thừa User theo chiến lược JOINED. */
-    @Column(name = "student_id", length = 36)
-    private String studentId;
+    /** Sinh viên đang ở giường này, null nếu còn trống; chưa thêm FK vật lý ở giai đoạn 1. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "student_id", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Student student;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -62,5 +58,9 @@ public class Bed {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
     }
 }

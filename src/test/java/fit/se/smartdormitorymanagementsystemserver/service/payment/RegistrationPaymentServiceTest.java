@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationPaymentAttempt;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
@@ -15,6 +16,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationPaymen
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationService;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -45,7 +47,7 @@ class RegistrationPaymentServiceTest {
         service = new RegistrationPaymentService(properties, registrations, attempts, currentUser,
                 registrationService, codes, qrUrls);
         registration = new Registration();
-        registration.setId("REG-1"); registration.setStudentId("student-1");
+        registration.setId("REG-1"); registration.setStudent(EntityReferenceFixtures.reference(Student.class, "student-1"));
         registration.setStatus(RegistrationStatus.PENDING_PAYMENT);
         registration.setTotalAmount(new BigDecimal("4800000.00"));
         registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plusHours(24));
@@ -68,7 +70,7 @@ class RegistrationPaymentServiceTest {
 
     @Test void activeQrIsReused() {
         RegistrationPaymentAttempt active = attempt(OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(8));
-        when(attempts.findFirstByRegistrationIdOrderByCreatedAtDesc("REG-1")).thenReturn(Optional.of(active));
+        when(attempts.findFirstByRegistration_IdOrderByCreatedAtDesc("REG-1")).thenReturn(Optional.of(active));
         var qr = service.initPayment("REG-1");
         assertEquals("attempt-1", qr.attemptId());
         verify(attempts, never()).save(any());
@@ -77,8 +79,8 @@ class RegistrationPaymentServiceTest {
     @Test void expiredQrIsReplacedAndDeadlineCapsNewQr() {
         registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(2));
         RegistrationPaymentAttempt old = attempt(OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1));
-        when(attempts.findFirstByRegistrationIdOrderByCreatedAtDesc("REG-1")).thenReturn(Optional.of(old));
-        when(attempts.findByRegistrationIdAndStatus("REG-1", PaymentAttemptStatus.PENDING)).thenReturn(List.of(old));
+        when(attempts.findFirstByRegistration_IdOrderByCreatedAtDesc("REG-1")).thenReturn(Optional.of(old));
+        when(attempts.findByRegistration_IdAndStatus("REG-1", PaymentAttemptStatus.PENDING)).thenReturn(List.of(old));
         when(codes.next()).thenReturn("KTXABCDEFGH");
         when(attempts.save(any())).thenAnswer(call -> {
             RegistrationPaymentAttempt attempt = call.getArgument(0);
@@ -95,7 +97,7 @@ class RegistrationPaymentServiceTest {
         registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(30));
         assertThrows(ApiException.class, () -> service.initPayment("REG-1"));
         registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plusHours(1));
-        registration.setStudentId("other-student");
+        registration.setStudent(EntityReferenceFixtures.reference(Student.class, "other-student"));
         assertEquals(404, assertThrows(ApiException.class, () -> service.initPayment("REG-1"))
                 .getStatus().value());
     }

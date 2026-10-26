@@ -18,8 +18,8 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,17 +61,17 @@ public class MyRequestsService {
 
         if (kind == null || kind.isBlank() || kind.equalsIgnoreCase("roomTransfer")) {
             roomTransferRequestRepository
-                    .findByStudentId(studentId, Pageable.unpaged())
+                    .findByStudent_Id(studentId, Pageable.unpaged())
                     .forEach(request -> all.add(toSummary(request)));
         }
         if (kind == null || kind.isBlank() || kind.equalsIgnoreCase("roomCheckout")) {
             roomCheckoutRequestRepository
-                    .findByStudentId(studentId, Pageable.unpaged())
+                    .findByStudent_Id(studentId, Pageable.unpaged())
                     .forEach(request -> all.add(toSummary(request)));
         }
         if (kind == null || kind.isBlank() || kind.equalsIgnoreCase("supportMaintenance")) {
             supportMaintenanceRequestRepository
-                    .findByStudentId(studentId, Pageable.unpaged())
+                    .findByStudent_Id(studentId, Pageable.unpaged())
                     .forEach(request -> all.add(toSummary(request)));
         }
 
@@ -122,7 +122,7 @@ public class MyRequestsService {
     }
 
     private StudentRequestSummaryResponse toSummary(SupportMaintenanceRequest request) {
-        BillResponse bill = billService.findByIdOrNull(request.getBillId());
+        BillResponse bill = billService.findByIdOrNull(request.billId());
         return new StudentRequestSummaryResponse(
                 request.getId(),
                 "supportMaintenance",

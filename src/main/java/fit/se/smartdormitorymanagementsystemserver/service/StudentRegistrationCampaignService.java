@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentCampaignOptionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentCampaignOptionResponse.BuildingRemaining;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentCampaignOptionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignAudienceResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignStateResponse;
@@ -101,7 +101,7 @@ public class StudentRegistrationCampaignService {
     private StudentCampaignOptionResponse option(
             RegistrationCampaign campaign, String state, String cohort, OffsetDateTime now) {
         List<RegistrationCampaignAudience> audiences =
-                audienceRepository.findByCampaignIdOrderByRegistrationStartAsc(campaign.getId());
+                audienceRepository.findByCampaign_IdOrderByRegistrationStartAsc(campaign.getId());
         RegistrationCampaignAudience audience = matchAudience(audiences, cohort);
         RegistrationCampaignService.Usage usage = campaignService.usageOf(campaign.getId());
         long totalRemaining = Math.max(0, campaign.getTotalQuota() - usage.total().used());
@@ -127,7 +127,7 @@ public class StudentRegistrationCampaignService {
             reason = label(audience) + " đã hết lượt đăng ký";
         }
 
-        List<BuildingRemaining> buildings = buildingQuotaRepository.findByCampaignId(campaign.getId()).stream()
+        List<BuildingRemaining> buildings = buildingQuotaRepository.findByCampaign_Id(campaign.getId()).stream()
                 .map(quota -> new BuildingRemaining(
                         quota.getBuilding().getId(), quota.getBuilding().getName(), quota.getQuota(),
                         Math.max(0L, quota.getQuota() - usage.buildingUsed(quota.getBuilding().getId()))))

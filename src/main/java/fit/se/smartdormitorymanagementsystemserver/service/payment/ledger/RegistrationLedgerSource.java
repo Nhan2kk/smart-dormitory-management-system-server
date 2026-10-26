@@ -40,7 +40,7 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
 
     @Override
     public List<PaymentLedgerEntry> loadForStudent(String studentId) {
-        return toEntries(registrations.findByStudentIdAndStatusIn(studentId, PAYABLE));
+        return toEntries(registrations.findByStudent_IdAndStatusIn(studentId, PAYABLE));
     }
 
     private List<PaymentLedgerEntry> toEntries(List<Registration> rows) {
@@ -50,10 +50,10 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
                 .collect(Collectors.toMap(attempt -> attempt.getRegistration().getId(), Function.identity(),
                         (first, second) -> first));
         Map<String, Student> students = directory.students(
-                rows.stream().map(Registration::getStudentId).distinct().toList());
+                rows.stream().map(Registration::studentId).distinct().toList());
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         return rows.stream()
-                .map(row -> toEntry(row, students.get(row.getStudentId()), paidAttempts.get(row.getId()), now))
+                .map(row -> toEntry(row, students.get(row.studentId()), paidAttempts.get(row.getId()), now))
                 .toList();
     }
 
@@ -69,14 +69,14 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
                 : row.getPaidAt() != null ? row.getPaidAt() : row.getProcessedAt();
         // Đơn duyệt trước khi có SePay không có lần thanh toán QR: phương thức "khác".
         String method = !paid ? null : attempt != null ? "transfer" : "other";
-        String transactionCode = attempt != null && attempt.getSepayTransactionId() != null
-                ? String.valueOf(attempt.getSepayTransactionId()) : row.getId();
+        String transactionCode = attempt != null && attempt.sepayTransactionId() != null
+                ? String.valueOf(attempt.sepayTransactionId()) : row.getId();
         return new PaymentLedgerEntry(
                 row.getId(),
                 "REGISTRATION",
                 row.getId(),
                 "Phí đăng ký KTX phòng " + row.getRoom().getCode() + ", giường " + row.getBed().getCode(),
-                row.getStudentId(),
+                row.studentId(),
                 student == null ? null : student.getStudentCode(),
                 student == null ? null : student.getFullName(),
                 row.getRoom().getCode(),

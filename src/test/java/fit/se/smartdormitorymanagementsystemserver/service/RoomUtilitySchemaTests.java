@@ -7,7 +7,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.SessionFactory;
-import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.*;
 
 /**
@@ -17,29 +16,8 @@ class RoomUtilitySchemaTests {
   static SessionFactory factory;
 
   @BeforeAll
-  static void schema() {
-    var cfg = new Configuration();
-    for (var c :
-        new Class<?>[] {
-          RoomUtilityAccount.class,
-          RoomUtilitySchedule.class,
-          RoomUtilityBill.class,
-          RoomUtilityPaymentAttempt.class,
-          RoomUtilityHandover.class,
-          RoomUtilityNotification.class,
-          RoomUtilityReport.class,
-          RoomUtilityViolation.class,
-          RoomUtilityDisciplineProposal.class
-        }) cfg.addAnnotatedClass(c);
-    cfg.setPhysicalNamingStrategy(
-        new org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl());
-    cfg.setProperty("hibernate.hbm2ddl.halt_on_error", "true");
-    cfg.setProperty("hibernate.connection.driver_class", "org.h2.Driver");
-    cfg.setProperty(
-        "hibernate.connection.url", "jdbc:h2:mem:roomutility;MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
-    cfg.setProperty("hibernate.connection.username", "sa");
-    cfg.setProperty("hibernate.connection.password", "");
-    cfg.setProperty("hibernate.hbm2ddl.auto", "create-drop");
+  static void schema() throws Exception {
+    var cfg = fit.se.smartdormitorymanagementsystemserver.models.EntityRelationshipSchemaTests.configuration("roomutility");
     factory = cfg.buildSessionFactory();
   }
 
@@ -48,10 +26,10 @@ class RoomUtilitySchemaTests {
     if (factory != null) factory.close();
   }
 
-  RoomUtilityBill bill(String room) {
+  RoomUtilityBill bill(org.hibernate.Session session, String room) {
     var b = new RoomUtilityBill();
     b.setId(UUID.randomUUID().toString());
-    b.setRoomId(room);
+    b.setRoom(session.getReference(Room.class, room));
     b.setRoomCode("A101");
     b.setPeriodFrom(Instant.parse("2026-01-01T00:00:00Z"));
     b.setPeriodTo(Instant.parse("2026-02-01T00:00:00Z"));
@@ -68,7 +46,7 @@ class RoomUtilitySchemaTests {
     String room = UUID.randomUUID().toString();
     try (var s = factory.openSession()) {
       var tx = s.beginTransaction();
-      s.persist(bill(room));
+      s.persist(bill(s, room));
       tx.commit();
     }
     assertThrows(
@@ -76,7 +54,7 @@ class RoomUtilitySchemaTests {
         () -> {
           try (var s = factory.openSession()) {
             var tx = s.beginTransaction();
-            s.persist(bill(room));
+            s.persist(bill(s, room));
             tx.commit();
           }
         });
@@ -88,8 +66,8 @@ class RoomUtilitySchemaTests {
     try (var s = factory.openSession()) {
       var tx = s.beginTransaction();
       var a = new RoomUtilityAccount();
-      a.setRoomId(room);
-      a.setRepresentativeId("s1");
+      a.setRoom(s.getReference(Room.class, room));
+      a.setRepresentative(s.getReference(Student.class, "s1"));
       s.persist(a);
       tx.commit();
     }
@@ -99,9 +77,9 @@ class RoomUtilitySchemaTests {
       var t2 = second.beginTransaction();
       var a = first.find(RoomUtilityAccount.class, room);
       var b = second.find(RoomUtilityAccount.class, room);
-      a.setRepresentativeId("s2");
+      a.setRepresentative(first.getReference(Student.class, "s2"));
       t1.commit();
-      b.setRepresentativeId("s3");
+      b.setRepresentative(second.getReference(Student.class, "s3"));
       assertThrows(RuntimeException.class, t2::commit);
     }
   }
@@ -112,7 +90,7 @@ class RoomUtilitySchemaTests {
     String billId;
     try (var s = factory.openSession()) {
       var tx = s.beginTransaction();
-      var b = bill(id);
+      var b = bill(s, id);
       billId = b.getId();
       s.persist(b);
       var n = new RoomUtilityNotification();

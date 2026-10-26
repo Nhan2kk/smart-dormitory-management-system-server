@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 public interface SupportMaintenanceRequestRepository
         extends JpaRepository<SupportMaintenanceRequest, String>,
                 JpaSpecificationExecutor<SupportMaintenanceRequest> {
-    Page<SupportMaintenanceRequest> findByStudentId(String studentId, Pageable pageable);
+    Page<SupportMaintenanceRequest> findByStudent_Id(String studentId, Pageable pageable);
 
     /** Yêu cầu đã sửa xong nhưng sinh viên chưa phản hồi tới mốc tự xác nhận. */
     java.util.List<SupportMaintenanceRequest> findByStatusAndRepairedAtBefore(

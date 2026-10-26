@@ -9,5 +9,5 @@ public interface RoomUtilityPaymentAttemptRepository
 
   boolean existsByPaymentCode(String code);
 
-  java.util.List<RoomUtilityPaymentAttempt> findByBillIdOrderByCreatedAtDesc(String billId);
+  java.util.List<RoomUtilityPaymentAttempt> findByBill_IdOrderByCreatedAtDesc(String billId);
 }

@@ -7,11 +7,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.StudentDebtSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignStateResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
@@ -19,7 +21,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
-import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignStateResponse;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -71,7 +73,7 @@ class ChatAiReadOnlyToolTests {
         student.setId("s1");
         when(fixture.currentUserService.getCurrentStudent()).thenReturn(student);
         Registration registration = registration(OffsetDateTime.now().minusDays(1));
-        when(fixture.registrationRepository.findFirstByStudentIdOrderByCreatedAtDesc("s1"))
+        when(fixture.registrationRepository.findFirstByStudent_IdOrderByCreatedAtDesc("s1"))
                 .thenReturn(java.util.Optional.of(registration));
         var campaignService = fixture.campaignService;
         when(campaignService.current()).thenReturn(
@@ -159,7 +161,7 @@ class ChatAiReadOnlyToolTests {
         var bed = new Bed();
         bed.setCode("G1");
         var registration = new Registration();
-        registration.setStudentId("s1");
+        registration.setStudent(EntityReferenceFixtures.reference(Student.class, "s1"));
         registration.setBuilding(building);
         registration.setFloor(floor);
         registration.setRoom(room);

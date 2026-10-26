@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
@@ -36,6 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @Transactional
 public class RoomUtilityService {
+    private final EntityReferenceResolver references;
   public static final ZoneId ZONE = BillMilestoneCalculator.ZONE;
   private final RoomRepository rooms;
   private final BedRepository beds;
@@ -75,7 +77,7 @@ public class RoomUtilityService {
         .orElseGet(
             () -> {
               var a = new RoomUtilityAccount();
-              a.setRoomId(id);
+              a.setRoom(references.room(id));
               return accounts.save(a);
             });
   }
@@ -86,7 +88,7 @@ public class RoomUtilityService {
         .orElseGet(
             () -> {
               var a = new RoomUtilityAccount();
-              a.setRoomId(id);
+              a.setRoom(references.room(id));
               return a;
             });
   }
@@ -120,9 +122,9 @@ public class RoomUtilityService {
     return new Account(
         room.getId(),
         room.getCode(),
-        a.getRepresentativeId(),
-        name(a.getRepresentativeId()),
-        a.getProposedRepresentativeId(),
+        a.representativeId(),
+        name(a.representativeId()),
+        a.proposedRepresentativeId(),
         members(room.getId()).stream().map(id -> new Member(id, name(id))).toList(),
         a.getLastClosedAt(),
         a.getDebtConfirmedAt(),
@@ -133,7 +135,7 @@ public class RoomUtilityService {
 
   public Account mine() {
     current.requireStudent();
-    return beds.findByStudentIdAndStatus(current.getCurrentUserId(), BedStatus.OCCUPIED).stream()
+    return beds.findByStudent_IdAndStatus(current.getCurrentUserId(), BedStatus.OCCUPIED).stream()
         .findFirst()
         .map(b -> detail(b.getRoom().getId()))
         .orElse(null);
@@ -147,12 +149,12 @@ public class RoomUtilityService {
                 () -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hóa đơn phòng"));
     String actor = current.getCurrentUserId();
     if (current.requireCurrentUser().getRole() == UserRole.STUDENT
-        && !members(b.getRoomId()).contains(actor)
+        && !members(b.roomId()).contains(actor)
         && !directory.billMembers(b).contains(actor))
       throw new ApiException(HttpStatus.FORBIDDEN, "Bạn không thuộc hóa đơn phòng này");
     var a =
-        attempts.findByBillIdOrderByCreatedAtDesc(id).stream()
-            .filter(p -> p.getStudentId().equals(actor))
+        attempts.findByBill_IdOrderByCreatedAtDesc(id).stream()
+            .filter(p -> p.studentId().equals(actor))
             .findFirst()
             .orElse(null);
     return new PaymentStatus(
@@ -175,14 +177,14 @@ public class RoomUtilityService {
 
   public List<Handover> history(String roomId) {
     view(roomId);
-    return handovers.findByRoomIdOrderByCreatedAtDesc(roomId).stream()
+    return handovers.findByRoom_IdOrderByCreatedAtDesc(roomId).stream()
         .map(
             h ->
                 new Handover(
                     h.getId(),
-                    h.getPreviousRepresentativeId(),
-                    h.getRepresentativeId(),
-                    h.getActorId(),
+                    h.previousRepresentativeId(),
+                    h.representativeId(),
+                    h.actorId(),
                     h.getAction(),
                     h.getCreatedAt()))
         .toList();
@@ -191,14 +193,14 @@ public class RoomUtilityService {
   private void history(RoomUtilityAccount a, String previous, String action) {
     var h = new RoomUtilityHandover();
     h.setId(UUID.randomUUID().toString());
-    h.setRoomId(a.getRoomId());
-    h.setPreviousRepresentativeId(previous);
-    h.setRepresentativeId(a.getRepresentativeId());
-    h.setActorId(current.getCurrentUserId());
+    h.setRoom(references.room(a.roomId()));
+    h.setPreviousRepresentative(references.student(previous));
+    h.setRepresentative(references.student(a.representativeId()));
+    h.setActor(references.user(current.getCurrentUserId()));
     h.setAction(action);
     h.setCreatedAt(Instant.now());
     handovers.save(h);
-    notifier.audit(action, a.getRoomId(), Map.of("representativeId", a.getRepresentativeId()));
+    notifier.audit(action, a.roomId(), Map.of("representativeId", a.representativeId()));
   }
 
   public Account assign(Assignment req) {
@@ -206,15 +208,15 @@ public class RoomUtilityService {
     var room = lock(req.roomId());
     member(req.roomId(), req.studentId());
     var a = account(req.roomId());
-    if (Objects.equals(a.getRepresentativeId(), req.studentId())) return accountDto(room, a);
+    if (Objects.equals(a.representativeId(), req.studentId())) return accountDto(room, a);
     if (req.confirmReplacement()
-        && !Objects.equals(a.getRepresentativeId(), req.expectedRepresentativeId()))
+        && !Objects.equals(a.representativeId(), req.expectedRepresentativeId()))
       throw conflict("Người đại diện đã thay đổi. Vui lòng tải lại danh sách và xác nhận lại");
-    if (a.getRepresentativeId() != null && !req.confirmReplacement())
+    if (a.representativeId() != null && !req.confirmReplacement())
       throw conflict("Phòng đã có người đại diện. Cần xác nhận trước khi thay đổi");
-    String old = a.getRepresentativeId();
-    a.setRepresentativeId(req.studentId());
-    a.setProposedRepresentativeId(null);
+    String old = a.representativeId();
+    a.setRepresentative(references.student(req.studentId()));
+    a.setProposedRepresentative(null);
     a.setProposedBy(null);
     invalidateDebt(a);
     history(a, old, "APPOINTED");
@@ -230,14 +232,14 @@ public class RoomUtilityService {
     var room = lock(req.roomId());
     var a = account(req.roomId());
     String actor = current.getCurrentUserId();
-    if (!actor.equals(a.getRepresentativeId()))
+    if (!actor.equals(a.representativeId()))
       throw new ApiException(
           HttpStatus.FORBIDDEN, "Chỉ người đại diện hiện tại được đề nghị bàn giao");
     member(req.roomId(), actor);
     member(req.roomId(), req.studentId());
     if (actor.equals(req.studentId())) throw conflict("Chọn thành viên khác trong phòng");
-    a.setProposedRepresentativeId(req.studentId());
-    a.setProposedBy(actor);
+    a.setProposedRepresentative(references.student(req.studentId()));
+    a.setProposedBy(references.user(actor));
     notifier.notifyRoom(
         req.roomId(),
         "PROPOSED:" + UUID.randomUUID(),
@@ -253,18 +255,18 @@ public class RoomUtilityService {
     var room = lock(roomId);
     var a = account(roomId);
     String actor = current.getCurrentUserId();
-    if (!actor.equals(a.getProposedRepresentativeId()))
+    if (!actor.equals(a.proposedRepresentativeId()))
       throw new ApiException(
           HttpStatus.FORBIDDEN, "Bạn không phải người được đề nghị nhận bàn giao");
     member(roomId, actor);
-    member(roomId, a.getRepresentativeId());
-    String old = a.getRepresentativeId();
+    member(roomId, a.representativeId());
+    String old = a.representativeId();
     if (accept) {
-      a.setRepresentativeId(actor);
+      a.setRepresentative(references.student(actor));
       invalidateDebt(a);
       history(a, old, "ACCEPTED");
     }
-    a.setProposedRepresentativeId(null);
+    a.setProposedRepresentative(null);
     a.setProposedBy(null);
     notifier.notifyRoom(
         roomId,
@@ -287,13 +289,13 @@ public class RoomUtilityService {
     current.requireStaff();
     var room = lock(req.roomId());
     var a = account(req.roomId());
-    member(req.roomId(), a.getRepresentativeId());
+    member(req.roomId(), a.representativeId());
     if (req.note().trim().length() < 10)
       throw conflict("Ghi rõ cách xử lý công nợ (ít nhất 10 ký tự)");
     a.setDebtConfirmedAt(Instant.now());
-    a.setDebtConfirmedBy(current.getCurrentUserId());
+    a.setDebtConfirmedBy(references.user(current.getCurrentUserId()));
     a.setDebtResolution(req.note().trim());
-    history(a, a.getRepresentativeId(), "DEBT_RESPONSIBILITY_CONFIRMED");
+    history(a, a.representativeId(), "DEBT_RESPONSIBILITY_CONFIRMED");
     return accountDto(room, a);
   }
 
@@ -335,7 +337,7 @@ public class RoomUtilityService {
     var a = account(roomId);
     Instant start = checkedInAt.truncatedTo(java.time.temporal.ChronoUnit.HOURS);
     boolean othersCheckedIn =
-        checkedInMembers(roomId).stream().anyMatch(record -> !record.getStudentId().equals(studentId));
+        checkedInMembers(roomId).stream().anyMatch(record -> !record.studentId().equals(studentId));
     Instant previous = a.getLastClosedAt();
     if (previous != null && (othersCheckedIn || !previous.isBefore(start))) return;
     a.setLastClosedAt(start);
@@ -348,8 +350,8 @@ public class RoomUtilityService {
   /** Biên bản nhận phòng đã hoàn tất của các sinh viên đang ở phòng (giường OCCUPIED). */
   private List<CheckInRecord> checkedInMembers(String roomId) {
     var residents = new HashSet<>(members(roomId));
-    return checkIns.findByRoomIdAndStatus(roomId, CheckInStatus.COMPLETED).stream()
-        .filter(record -> residents.contains(record.getStudentId()) && record.getActualCheckInDate() != null)
+    return checkIns.findByRoom_IdAndStatus(roomId, CheckInStatus.COMPLETED).stream()
+        .filter(record -> residents.contains(record.studentId()) && record.getActualCheckInDate() != null)
         .toList();
   }
 
@@ -390,7 +392,7 @@ public class RoomUtilityService {
     else if (start == null && checkedIn.isEmpty()) issue = RoomClosingIssue.NOT_CHECKED_IN;
     else if (start == null) issue = RoomClosingIssue.NO_START;
     else if (active == null) issue = RoomClosingIssue.NO_SCHEDULE;
-    else if (a.getRepresentativeId() == null) issue = RoomClosingIssue.NO_REPRESENTATIVE;
+    else if (a.representativeId() == null) issue = RoomClosingIssue.NO_REPRESENTATIVE;
     else {
       LocalDate first = start.atZone(ZONE).toLocalDate();
       boolean electric = pricing.tariffForPeriod("ELECTRICITY", first) != null;
@@ -410,8 +412,8 @@ public class RoomUtilityService {
         room.getCode(),
         memberIds.size(),
         checkedIn.size(),
-        a.getRepresentativeId(),
-        name(a.getRepresentativeId()),
+        a.representativeId(),
+        name(a.representativeId()),
         start,
         start == null ? suggestedStart(room.getId()) : null,
         next,
@@ -443,8 +445,8 @@ public class RoomUtilityService {
     if (finalSettlement && to.equals(a.getLastClosedAt()) && !to.isAfter(Instant.now())) {
       if (members(room.getId()).size() != 1)
         throw conflict("Chỉ quyết toán cuối phòng khi còn một thành viên");
-      member(room.getId(), a.getRepresentativeId());
-      if (bills.findByRoomIdOrderByPeriodToDesc(room.getId()).stream()
+      member(room.getId(), a.representativeId());
+      if (bills.findByRoom_IdOrderByPeriodToDesc(room.getId()).stream()
           .anyMatch(RoomUtilityBill::isUnpaid))
         throw conflict("Thành viên cuối phải thanh toán hết điện nước trước khi rời phòng");
       return new Preview(
@@ -459,8 +461,8 @@ public class RoomUtilityService {
     }
     if (!to.isAfter(a.getLastClosedAt()) || to.isAfter(Instant.now()))
       throw conflict("Mốc chốt phải sau mốc đã chốt và không ở tương lai");
-    if (a.getRepresentativeId() == null) throw RoomClosingIssue.NO_REPRESENTATIVE.exception();
-    member(room.getId(), a.getRepresentativeId());
+    if (a.representativeId() == null) throw RoomClosingIssue.NO_REPRESENTATIVE.exception();
+    member(room.getId(), a.representativeId());
     var schedule = schedules.activeAt(to).orElseThrow(RoomClosingIssue.NO_SCHEDULE::exception);
     var from = a.getLastClosedAt();
     var data =
@@ -506,7 +508,7 @@ public class RoomUtilityService {
     var room = lock(req.roomId());
     var a = account(req.roomId());
     var previous =
-        bills.findByRoomIdOrderByPeriodToDesc(req.roomId()).stream()
+        bills.findByRoom_IdOrderByPeriodToDesc(req.roomId()).stream()
             .filter(
                 b ->
                     b.getPeriodTo().equals(req.to())
@@ -521,13 +523,13 @@ public class RoomUtilityService {
     var bill = new RoomUtilityBill();
     bill.setFinalSettlement(req.finalSettlement());
     bill.setId(UUID.randomUUID().toString());
-    bill.setRoomId(room.getId());
+    bill.setRoom(room);
     bill.setRoomCode(room.getCode());
     bill.setPeriodFrom(p.from());
     bill.setPeriodTo(p.to());
     bill.setDueAt(p.dueAt());
     bill.setIssuedAt(Instant.now());
-    bill.setRepresentativeId(a.getRepresentativeId());
+    bill.setRepresentative(references.student(a.representativeId()));
     bill.setMemberIds(String.join(",", members(room.getId())));
     bill.setElectricityKwh(p.electricityKwh());
     bill.setWaterM3(p.waterM3());
@@ -620,7 +622,7 @@ public class RoomUtilityService {
                 () -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hóa đơn phòng"));
     if (current.requireCurrentUser().getRole() == UserRole.STUDENT) {
       String actor = current.getCurrentUserId();
-      if (!directory.billMembers(b).contains(actor) && !members(b.getRoomId()).contains(actor))
+      if (!directory.billMembers(b).contains(actor) && !members(b.roomId()).contains(actor))
         throw new ApiException(HttpStatus.FORBIDDEN, "Bạn không thuộc hóa đơn phòng này");
     } else current.requireStaff();
     return assembler.toDto(b);
@@ -632,7 +634,7 @@ public class RoomUtilityService {
     var list =
         req.roomId() == null
             ? bills.findAll()
-            : bills.findByRoomIdOrderByPeriodToDesc(req.roomId());
+            : bills.findByRoom_IdOrderByPeriodToDesc(req.roomId());
     var now = Instant.now();
     var dtos =
         list.stream()
@@ -640,7 +642,7 @@ public class RoomUtilityService {
                 b ->
                     !student
                         || directory.billMembers(b).contains(actor)
-                        || members(b.getRoomId()).contains(actor))
+                        || members(b.roomId()).contains(actor))
             .filter(b -> !req.debtOnly() || (b.isUnpaid() && b.getDueAt().isBefore(now)))
             .filter(
                 b ->
@@ -662,23 +664,23 @@ public class RoomUtilityService {
   public BillPaymentQrResponse payment(String id) {
     current.requireStudent();
     var b = lockedBill(id);
-    lock(b.getRoomId());
+    lock(b.roomId());
     String actor = current.getCurrentUserId();
-    member(b.getRoomId(), actor);
+    member(b.roomId(), actor);
     // Quá hạn: mọi thành viên được đóng thay để phòng không bị kẹt khi trưởng phòng vắng mặt.
-    if (!actor.equals(account(b.getRoomId()).getRepresentativeId())
+    if (!actor.equals(account(b.roomId()).representativeId())
         && !RoomUtilityBill.STATUS_OVERDUE.equals(b.getStatus()))
       throw new ApiException(
           HttpStatus.FORBIDDEN, "Chỉ đại diện hiện tại được tạo QR thanh toán toàn bộ hóa đơn");
     if (!b.isUnpaid()) throw conflict("Hóa đơn đã thanh toán");
     if (!sepay.isEnabled()) throw conflict("Thanh toán SePay chưa được bật");
     var now = Instant.now();
-    var existing = attempts.findByBillIdOrderByCreatedAtDesc(id);
+    var existing = attempts.findByBill_IdOrderByCreatedAtDesc(id);
     RoomUtilityPaymentAttempt a = null;
     for (var candidate : existing) {
       if ("PENDING".equals(candidate.getStatus())) {
         if (a == null
-            && candidate.getStudentId().equals(actor)
+            && candidate.studentId().equals(actor)
             && candidate.getExpiresAt().isAfter(now.plusSeconds(30))) a = candidate;
         else candidate.setStatus("EXPIRED");
       }
@@ -686,9 +688,9 @@ public class RoomUtilityService {
     if (a == null) {
       a = new RoomUtilityPaymentAttempt();
       a.setId(UUID.randomUUID().toString());
-      a.setBillId(id);
+      a.setBill(references.roomUtilityBill(id));
       a.setPaymentCode(codes.nextRoomUtility());
-      a.setStudentId(actor);
+      a.setStudent(references.student(actor));
       a.setAmountVnd(b.getAmount().longValueExact());
       a.setStatus("PENDING");
       a.setCreatedAt(now);
@@ -713,20 +715,20 @@ public class RoomUtilityService {
 
   /** Webhook SePay: ghi nhận tiền về cho đúng hóa đơn bất biến của mã QR. */
   public SepayReviewReason settle(RoomUtilityPaymentAttempt attempt, long amount, long txId) {
-    var b = bills.findLockedById(attempt.getBillId()).orElseThrow();
+    var b = bills.findLockedById(attempt.billId()).orElseThrow();
     if (!b.isUnpaid()) return SepayReviewReason.ALREADY_PAID;
     if (amount != b.getAmount().longValueExact()) return SepayReviewReason.AMOUNT_MISMATCH;
     // QR cũ (sau bàn giao/hết hạn) vẫn thuộc hóa đơn này; không bao giờ trả cho hóa đơn khác.
     var now = Instant.now();
     attempt.setStatus("PAID");
     attempt.setPaidAt(now);
-    attempt.setTransactionId(txId);
+    attempt.setTransaction(references.sepayTransaction(txId));
     attempts.save(attempt);
-    b.setPaidBy(attempt.getStudentId());
+    b.setPayer(references.student(attempt.studentId()));
     b.setPaymentMethod("SEPAY");
-    b.setSepayTransactionId(txId);
+    b.setSepayTransaction(references.sepayTransaction(txId));
     markPaid(b, now);
-    for (var other : attempts.findByBillIdOrderByCreatedAtDesc(b.getId()))
+    for (var other : attempts.findByBill_IdOrderByCreatedAtDesc(b.getId()))
       if (!other.getId().equals(attempt.getId()) && "PENDING".equals(other.getStatus()))
         other.setStatus("EXPIRED");
     notifier.audit("PAY_ROOM_UTILITY_BILL", b.getId(), Map.of("amount", amount, "transactionId", txId));
@@ -738,24 +740,24 @@ public class RoomUtilityService {
   public Bill cashPayment(CashPayment req) {
     current.requireStaff();
     var b = lockedBill(req.billId());
-    lock(b.getRoomId());
+    lock(b.roomId());
     if (!b.isUnpaid()) throw conflict("Hóa đơn đã thanh toán");
     attachments.validateExists(req.attachmentIds());
     String payer =
         req.collectedFrom() == null || req.collectedFrom().isBlank() ? null : req.collectedFrom();
     if (payer != null
         && !directory.billMembers(b).contains(payer)
-        && !members(b.getRoomId()).contains(payer))
+        && !members(b.roomId()).contains(payer))
       throw conflict("Người nộp tiền không thuộc phòng của hóa đơn này");
     var now = Instant.now();
-    b.setPaidBy(payer);
+    b.setPayer(references.student(payer));
     b.setPaymentMethod("CASH");
     b.setCashReceiptNo(req.receiptNo().trim());
     b.setCashProofIds(String.join(",", req.attachmentIds()));
-    b.setCashCollectedBy(current.getCurrentUserId());
+    b.setCashCollectedBy(references.user(current.getCurrentUserId()));
     b.setCashNote(req.note() == null || req.note().isBlank() ? null : req.note().trim());
     markPaid(b, now);
-    for (var attempt : attempts.findByBillIdOrderByCreatedAtDesc(b.getId()))
+    for (var attempt : attempts.findByBill_IdOrderByCreatedAtDesc(b.getId()))
       if ("PENDING".equals(attempt.getStatus())) attempt.setStatus("EXPIRED");
     notifier.audit(
         "CASH_PAY_ROOM_UTILITY_BILL",
@@ -811,12 +813,12 @@ public class RoomUtilityService {
     var a = account(roomId);
     var residents = members(roomId);
     if (!residents.contains(studentId)) return;
-    if (residents.size() > 1 && studentId.equals(a.getRepresentativeId()))
+    if (residents.size() > 1 && studentId.equals(a.representativeId()))
       throw conflict(
           "Cần bàn giao vai trò đại diện cho thành viên khác và được chấp nhận trước khi chuyển/trả"
               + " phòng");
     var unpaid =
-        bills.findByRoomIdOrderByPeriodToDesc(roomId).stream()
+        bills.findByRoom_IdOrderByPeriodToDesc(roomId).stream()
             .filter(RoomUtilityBill::isUnpaid)
             .toList();
     if (residents.size() == 1) {
@@ -826,7 +828,7 @@ public class RoomUtilityService {
           && (a.getLastClosedAt() == null
               || a.getLastClosedAt()
                   .isBefore(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS))
-              || bills.findByRoomIdOrderByPeriodToDesc(roomId).stream()
+              || bills.findByRoom_IdOrderByPeriodToDesc(roomId).stream()
                   .noneMatch(
                       b ->
                           b.isFinalSettlement()
@@ -835,7 +837,7 @@ public class RoomUtilityService {
         throw conflict(
             "Cần chốt và quyết toán điện nước cuối phòng đến giờ hiện tại trước khi hoàn tất");
     } else if (approval && !unpaid.isEmpty()) {
-      member(roomId, a.getRepresentativeId());
+      member(roomId, a.representativeId());
       if (a.getDebtConfirmedAt() == null
           || unpaid.stream().anyMatch(b -> b.getIssuedAt().isAfter(a.getDebtConfirmedAt())))
         throw conflict(
@@ -846,27 +848,27 @@ public class RoomUtilityService {
   public Account cancelHandover(String roomId) {
     var room = lock(roomId);
     var a = account(roomId);
-    if (!current.getCurrentUserId().equals(a.getRepresentativeId()))
+    if (!current.getCurrentUserId().equals(a.representativeId()))
       throw new ApiException(
           HttpStatus.FORBIDDEN, "Chỉ đại diện hiện tại được hủy đề nghị bàn giao");
-    a.setProposedRepresentativeId(null);
+    a.setProposedRepresentative(null);
     a.setProposedBy(null);
-    notifier.audit("CANCEL_HANDOVER", roomId, Map.of("representativeId", a.getRepresentativeId()));
+    notifier.audit("CANCEL_HANDOVER", roomId, Map.of("representativeId", a.representativeId()));
     return accountDto(room, a);
   }
 
   public void assertRoomDeletable(String roomId) {
     lock(roomId);
-    if (!bills.findByRoomIdOrderByPeriodToDesc(roomId).isEmpty())
+    if (!bills.findByRoom_IdOrderByPeriodToDesc(roomId).isEmpty())
       throw conflict("Phòng có lịch sử hóa đơn điện nước, không thể xóa; hãy ngừng sử dụng phòng");
   }
 
   public void afterDeparture(String roomId, String studentId) {
     lock(roomId);
     var a = account(roomId);
-    if (studentId.equals(a.getRepresentativeId())) {
-      a.setRepresentativeId(null);
-      a.setProposedRepresentativeId(null);
+    if (studentId.equals(a.representativeId())) {
+      a.setRepresentative(null);
+      a.setProposedRepresentative(null);
       a.setProposedBy(null);
     }
     invalidateDebt(a);

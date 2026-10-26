@@ -6,8 +6,10 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.ToString;
 
 @Entity
 @Table(name = "utility_tariff_version", indexes = @Index(name = "idx_utility_tariff_lookup", columnList = "commodity,effective_from,status"))
@@ -27,6 +29,8 @@ public class UtilityTariffVersion {
     @Column(name = "activated_at") private OffsetDateTime activatedAt;
     @OneToMany(mappedBy = "tariff", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("ordinal ASC")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private List<UtilityTariffTier> tiers = new ArrayList<>();
 
     @PrePersist void initialize() {

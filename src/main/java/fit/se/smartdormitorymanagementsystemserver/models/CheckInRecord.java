@@ -2,19 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -23,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -34,18 +24,28 @@ public class CheckInRecord {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "registration_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Registration registration;
 
-    /** Id của sinh viên (users.id). Không dùng FK ràng buộc cứng, cùng lý do với Bed.studentId. */
-    @Column(name = "student_id", nullable = false, length = 36)
-    private String studentId;
+    /** Id của sinh viên (users.id). Quan hệ tới students.user_id; chưa thêm FK vật lý ở giai đoạn 1. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Student student;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room room;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Bed bed;
 
     @Column(name = "expected_check_in_date", nullable = false)
@@ -66,8 +66,12 @@ public class CheckInRecord {
     private CheckInType checkInType = CheckInType.REGISTRATION;
 
     /** Chỉ có giá trị khi checkInType = ROOM_TRANSFER. Unique: 1 yêu cầu chuyển phòng ↔ tối đa 1 biên bản. */
-    @Column(name = "room_transfer_request_id", length = 40)
-    private String roomTransferRequestId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "room_transfer_request_id", nullable = true, columnDefinition = "varchar(40)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private RoomTransferRequest roomTransferRequest;
 
     @Column(name = "initial_electricity")
     private Integer initialElectricity;
@@ -89,6 +93,8 @@ public class CheckInRecord {
     private OffsetDateTime lockedAt;
 
     @OneToMany(mappedBy = "checkInRecord", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private List<CheckInAssetEvaluation> assetEvaluations = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -110,5 +116,13 @@ public class CheckInRecord {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
+    }
+
+    public String roomTransferRequestId() {
+        return roomTransferRequest == null ? null : roomTransferRequest.getId();
     }
 }

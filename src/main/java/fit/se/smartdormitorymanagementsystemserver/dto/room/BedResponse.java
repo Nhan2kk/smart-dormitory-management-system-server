@@ -9,7 +9,7 @@ public record BedResponse(String id, String code, String status, String studentI
                 bed.getId(),
                 bed.getCode(),
                 bed.getStatus().name().toLowerCase(),
-                bed.getStudentId(),
+                bed.studentId(),
                 studentName);
     }
 }

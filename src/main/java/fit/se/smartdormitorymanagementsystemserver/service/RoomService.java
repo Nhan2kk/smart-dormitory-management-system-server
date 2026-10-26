@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.BedResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.BedUpdateRequest;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RoomService {
+    private final EntityReferenceResolver references;
     private final RoomRepository roomRepository;
     private final BuildingRepository buildingRepository;
     private final FloorRepository floorRepository;
@@ -38,12 +40,13 @@ public class RoomService {
     @org.springframework.beans.factory.annotation.Autowired
     private RoomUtilityService roomUtilities;
 
-    public RoomService(
+    public RoomService(EntityReferenceResolver references,
             RoomRepository roomRepository,
             BuildingRepository buildingRepository,
             FloorRepository floorRepository,
             BedRepository bedRepository,
             StudentRepository studentRepository) {
+        this.references = references;
         this.roomRepository = roomRepository;
         this.buildingRepository = buildingRepository;
         this.floorRepository = floorRepository;
@@ -106,7 +109,7 @@ public class RoomService {
     @Transactional
     public void deleteRoom(String id) {
         Room room = findOrThrow(id);
-        if (bedRepository.countByRoomIdAndStatus(id, BedStatus.OCCUPIED) > 0) {
+        if (bedRepository.countByRoom_IdAndStatus(id, BedStatus.OCCUPIED) > 0) {
             throw new ApiException(
                     HttpStatus.CONFLICT, "Không thể xóa phòng đang có sinh viên ở");
         }
@@ -124,10 +127,10 @@ public class RoomService {
 
         BedStatus status = parseBedStatus(request.status());
         String nextStudentId = status == BedStatus.OCCUPIED ? request.studentId() : null;
-        if (bed.getStatus() == BedStatus.OCCUPIED && bed.getStudentId() != null
-                && !java.util.Objects.equals(bed.getStudentId(), nextStudentId)) {
-            roomUtilities.assertDeparture(roomId,bed.getStudentId(),true);
-            roomUtilities.afterDeparture(roomId,bed.getStudentId());
+        if (bed.getStatus() == BedStatus.OCCUPIED && bed.studentId() != null
+                && !java.util.Objects.equals(bed.studentId(), nextStudentId)) {
+            roomUtilities.assertDeparture(roomId,bed.studentId(),true);
+            roomUtilities.afterDeparture(roomId,bed.studentId());
         }
         if (status == BedStatus.OCCUPIED) {
             String studentId = request.studentId();
@@ -138,9 +141,9 @@ public class RoomService {
             if (studentRepository.findById(studentId).isEmpty()) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy sinh viên");
             }
-            bed.setStudentId(studentId);
+            bed.setStudent(references.student(studentId));
         } else {
-            bed.setStudentId(null);
+            bed.setStudent(null);
         }
         bed.setStatus(status);
         bedRepository.save(bed);
@@ -185,7 +188,7 @@ public class RoomService {
     }
 
     private void resizeBeds(Room room, int newCapacity) {
-        List<Bed> beds = bedRepository.findByRoomIdOrderByCodeAsc(room.getId());
+        List<Bed> beds = bedRepository.findByRoom_IdOrderByCodeAsc(room.getId());
         int currentCount = beds.size();
         if (newCapacity == currentCount) {
             return;
@@ -214,10 +217,10 @@ public class RoomService {
     }
 
     private RoomResponse toResponse(Room room) {
-        List<Bed> beds = bedRepository.findByRoomIdOrderByCodeAsc(room.getId());
+        List<Bed> beds = bedRepository.findByRoom_IdOrderByCodeAsc(room.getId());
         int occupants = (int) beds.stream().filter(bed -> bed.getStatus() == BedStatus.OCCUPIED).count();
         List<BedResponse> bedResponses = beds.stream()
-                .map(bed -> BedResponse.from(bed, resolveStudentName(bed.getStudentId())))
+                .map(bed -> BedResponse.from(bed, resolveStudentName(bed.studentId())))
                 .toList();
         return RoomResponse.from(room, occupants, bedResponses);
     }

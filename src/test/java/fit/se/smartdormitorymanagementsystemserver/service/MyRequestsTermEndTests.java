@@ -27,7 +27,7 @@ class MyRequestsTermEndTests {
         request.setStatus(RoomCheckoutStatus.PENDING);
         request.setSubmittedAt(OffsetDateTime.now());
         RoomCheckoutRequestRepository checkouts = mock(RoomCheckoutRequestRepository.class);
-        when(checkouts.findByStudentId(eq("student"), any())).thenReturn(new PageImpl<>(List.of(request)));
+        when(checkouts.findByStudent_Id(eq("student"), any())).thenReturn(new PageImpl<>(List.of(request)));
         MyRequestsService service = new MyRequestsService(mock(RoomTransferRequestRepository.class), checkouts,
                 mock(SupportMaintenanceRequestRepository.class), current, mock(BillService.class));
         var result = service.getMine(0, 20, "roomCheckout", null, null, null);

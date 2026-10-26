@@ -5,7 +5,7 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface RegistrationCampaignAudienceRepository extends JpaRepository<RegistrationCampaignAudience, String> {
-    List<RegistrationCampaignAudience> findByCampaignIdOrderByRegistrationStartAsc(String campaignId);
+    List<RegistrationCampaignAudience> findByCampaign_IdOrderByRegistrationStartAsc(String campaignId);
 
-    void deleteByCampaignId(String campaignId);
+    void deleteByCampaign_Id(String campaignId);
 }

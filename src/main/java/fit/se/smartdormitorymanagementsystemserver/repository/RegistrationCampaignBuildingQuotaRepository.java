@@ -7,9 +7,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface RegistrationCampaignBuildingQuotaRepository
         extends JpaRepository<RegistrationCampaignBuildingQuota, String> {
-    List<RegistrationCampaignBuildingQuota> findByCampaignId(String campaignId);
+    List<RegistrationCampaignBuildingQuota> findByCampaign_Id(String campaignId);
 
-    Optional<RegistrationCampaignBuildingQuota> findByCampaignIdAndBuildingId(String campaignId, String buildingId);
+    Optional<RegistrationCampaignBuildingQuota> findByCampaign_IdAndBuildingId(String campaignId, String buildingId);
 
-    void deleteByCampaignId(String campaignId);
+    void deleteByCampaign_Id(String campaignId);
 }

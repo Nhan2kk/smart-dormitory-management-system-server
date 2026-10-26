@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import java.time.*;
 import java.util.ArrayList;
@@ -12,8 +13,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class BillMilestoneCalculator {
+  private final EntityReferenceResolver references;
   /** Mọi mốc tài chính tính theo giờ Việt Nam, lưu dạng UTC. */
   public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+  public BillMilestoneCalculator(EntityReferenceResolver references) {
+    this.references = references;
+  }
 
   /** Thời điểm chốt của một tháng; ngày vượt quá độ dài tháng thì lấy ngày cuối tháng. */
   public static Instant closeAt(YearMonth month, int day, int hour) {
@@ -65,7 +71,7 @@ public class BillMilestoneCalculator {
   /** Ghi các mốc và snapshot cấu hình vào hóa đơn mới phát hành. */
   public void apply(RoomUtilityBill bill, RoomUtilityPolicy p, String scheduleId) {
     var m = milestones(p, bill.getDueAt());
-    bill.setScheduleId(scheduleId);
+    bill.setSchedule(references.roomUtilitySchedule(scheduleId));
     bill.setDueSoonAt(m.dueSoonAt());
     bill.setFinalWarningAt(m.finalWarningAt());
     bill.setGraceEndsAt(m.graceEndsAt());

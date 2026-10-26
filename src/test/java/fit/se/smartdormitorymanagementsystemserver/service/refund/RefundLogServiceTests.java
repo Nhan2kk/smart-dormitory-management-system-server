@@ -10,6 +10,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
 import fit.se.smartdormitorymanagementsystemserver.service.AttachmentService;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -31,7 +32,7 @@ class RefundLogServiceTests {
 
   @BeforeEach
   void setup() {
-    service = new RefundLogService(logs, students, attachments);
+    service = new RefundLogService(EntityReferenceFixtures.resolver(), logs, students, attachments);
     admin = new User();
     admin.setId("admin-id");
     admin.setUsername("admin");
@@ -58,7 +59,7 @@ class RefundLogServiceTests {
   private RoomCheckoutRequest checkout() {
     var r = new RoomCheckoutRequest();
     r.setId("checkout-1");
-    r.setStudentId("s1");
+    r.setStudent(EntityReferenceFixtures.reference(Student.class, "s1"));
     r.setRoom(room("A101"));
     r.setDepositRefundAmount(new BigDecimal("1000000"));
     r.setRentRefundAmount(new BigDecimal("1500000"));
@@ -84,7 +85,7 @@ class RefundLogServiceTests {
     assertEquals(new BigDecimal("1500000"), log.getRentAmount());
     assertEquals(new BigDecimal("300000"), log.getDebtOffsetAmount());
     assertEquals(new BigDecimal("2200000"), log.getAmount());
-    assertEquals("admin-id", log.getRefundedById());
+    assertEquals("admin-id", log.refundedById());
     assertEquals("Quản trị viên", log.getRefundedByName());
     assertEquals("p1,p2", log.getProofAttachmentIds());
     assertEquals("Đã chuyển khoản", log.getNote());
@@ -94,7 +95,7 @@ class RefundLogServiceTests {
   void transferRefundRecordsPriceDifferenceAndBothRooms() {
     var r = new RoomTransferRequest();
     r.setId("transfer-1");
-    r.setStudentId("s1");
+    r.setStudent(EntityReferenceFixtures.reference(Student.class, "s1"));
     r.setCurrentRoom(room("A101"));
     r.setDesiredRoom(room("B202"));
     var log =
@@ -129,7 +130,7 @@ class RefundLogServiceTests {
     l.setRefundCode(code);
     l.setSource(source);
     l.setRequestId("r-" + code);
-    l.setStudentId("s");
+    l.setStudent(EntityReferenceFixtures.reference(Student.class, "s"));
     l.setStudentCode(studentCode);
     l.setRefundedAt(OffsetDateTime.parse(refundedAt));
     l.setAmount(new BigDecimal(amount));

@@ -1,13 +1,14 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PostMapping;
+import fit.se.smartdormitorymanagementsystemserver.dto.myrequests.StudentRequestSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.myrequests.StudentRequestSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.MyRequestsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -20,14 +21,11 @@ public class StudentRequestsController {
         this.myRequestsService = myRequestsService;
     }
 
-    @GetMapping
+    @PostMapping("/search")
     public ResponseEntity<PageResponse<StudentRequestSummaryResponse>> getMine(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String kind,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String fromDate,
-            @RequestParam(required = false) String toDate) {
-        return ResponseEntity.ok(myRequestsService.getMine(page, size, kind, keyword, fromDate, toDate));
+            @RequestBody(required = false) StudentRequestSearchRequest request) {
+        StudentRequestSearchRequest filter = request == null ? StudentRequestSearchRequest.defaults() : request;
+        return ResponseEntity.ok(myRequestsService.getMine(
+                filter.page(), filter.size(), filter.kind(), filter.keyword(), filter.fromDate(), filter.toDate()));
     }
 }

@@ -40,8 +40,8 @@ public class RoomUtilityBillAssembler {
     var now = clock.now();
     String viewer = viewerId();
     boolean staff = viewer != null && isStaff();
-    String representative = directory.representativeOf(b.getRoomId());
-    if (representative == null) representative = b.getRepresentativeId();
+    String representative = directory.representativeOf(b.roomId());
+    if (representative == null) representative = b.representativeId();
     var billMembers = directory.billMembers(b);
     boolean unpaid = b.isUnpaid();
 
@@ -58,14 +58,14 @@ public class RoomUtilityBillAssembler {
     boolean canPay =
         unpaid
             && viewer != null
-            && directory.members(b.getRoomId()).contains(viewer)
+            && directory.members(b.roomId()).contains(viewer)
             && (viewer.equals(representative) || payableBy == RoomUtilityPayer.ALL_MEMBERS);
 
     // Báo cáo.
-    var billReports = reports.findByBillIdOrderByCreatedAtAsc(b.getId());
+    var billReports = reports.findByBill_IdOrderByCreatedAtAsc(b.getId());
     var mine =
         billReports.stream()
-            .filter(r -> viewer != null && r.getReporterId().equals(viewer))
+            .filter(r -> viewer != null && r.reporterId().equals(viewer))
             .findFirst()
             .map(r -> reportService.dto(r, b, viewer, staff))
             .orElse(null);
@@ -108,7 +108,7 @@ public class RoomUtilityBillAssembler {
 
     return new Bill(
         b.getId(),
-        b.getRoomId(),
+        b.roomId(),
         b.getRoomCode(),
         b.getPeriodFrom(),
         b.getPeriodTo(),
@@ -151,8 +151,8 @@ public class RoomUtilityBillAssembler {
         b.getServiceNote(),
         b.getDisciplineProposedAt(),
         b.getPaymentMethod(),
-        b.getPaidBy(),
-        b.getPaidBy() == null ? null : directory.name(b.getPaidBy()),
+        b.paidById(),
+        b.paidById() == null ? null : directory.name(b.paidById()),
         b.getCashReceiptNo(),
         b.getCashNote(),
         proofs);

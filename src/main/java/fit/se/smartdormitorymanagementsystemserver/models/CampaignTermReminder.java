@@ -1,16 +1,13 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.ToString;
 
 /** Dấu đã gửi một mốc nhắc của kỳ lưu trú (chống nhắc trùng): kind NEXT_CAMPAIGN với mốc 45/30/14 ngày,
  * TERM_END_NOTICE với mốc 3 ngày. */
@@ -28,8 +25,12 @@ public class CampaignTermReminder {
     @Column(length = 36, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "campaign_id", nullable = false, length = 36)
-    private String campaignId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "campaign_id", nullable = false, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private RegistrationCampaign campaign;
 
     @Column(nullable = false, length = 30, columnDefinition = "varchar(30) default 'NEXT_CAMPAIGN'")
     private String kind = NEXT_CAMPAIGN;
@@ -48,5 +49,9 @@ public class CampaignTermReminder {
         if (sentAt == null) {
             sentAt = OffsetDateTime.now(ZoneOffset.UTC);
         }
+    }
+
+    public String campaignId() {
+        return campaign == null ? null : campaign.getId();
     }
 }

@@ -6,6 +6,8 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -28,13 +30,40 @@ public class SepayTransaction {
     @Enumerated(EnumType.STRING) @Column(name = "review_reason", length = 50)
     private SepayReviewReason reviewReason;
     @Column(name = "attempt_id", length = 40) private String attemptId;
-    @Column(name = "registration_id", length = 40) private String registrationId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "registration_id", nullable = true, columnDefinition = "varchar(40)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Registration registration;
     /** Hoá đơn được trả bằng giao dịch này; null khi giao dịch trả phí đăng ký KTX. */
-    @Column(name = "bill_id", length = 40) private String billId;
-    @Column(name = "room_utility_bill_id", length = 36) private String roomUtilityBillId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "bill_id", nullable = true, columnDefinition = "varchar(40)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Bill bill;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "room_utility_bill_id", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private RoomUtilityBill roomUtilityBill;
     @Column(name = "received_at", nullable = false) private OffsetDateTime receivedAt;
     @Column(name = "resolved_by") private String resolvedBy;
     @Column(name = "resolved_at") private OffsetDateTime resolvedAt;
     @Column(name = "resolution_note", columnDefinition = "TEXT") private String resolutionNote;
     @PrePersist void create() { if (receivedAt == null) receivedAt = OffsetDateTime.now(ZoneOffset.UTC); }
+
+    public String registrationId() {
+        return registration == null ? null : registration.getId();
+    }
+
+    public String billId() {
+        return bill == null ? null : bill.getId();
+    }
+
+    public String roomUtilityBillId() {
+        return roomUtilityBill == null ? null : roomUtilityBill.getId();
+    }
 }

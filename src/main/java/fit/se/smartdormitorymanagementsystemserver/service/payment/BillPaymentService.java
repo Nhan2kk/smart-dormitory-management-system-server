@@ -49,7 +49,7 @@ public class BillPaymentService {
         }
         long amount = amountOf(bill);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        BillPaymentAttempt attempt = attempts.findFirstByBillIdOrderByCreatedAtDesc(billId).orElse(null);
+        BillPaymentAttempt attempt = attempts.findFirstByBill_IdOrderByCreatedAtDesc(billId).orElse(null);
         // Dùng lại QR còn hạn; số tiền hoá đơn có thể đổi (cấn trừ khi trả phòng) thì phải tạo mã mới.
         if (attempt == null || attempt.getStatus() != PaymentAttemptStatus.PENDING
                 || !attempt.getQrExpiresAt().isAfter(now.plusSeconds(30)) || attempt.getAmountVnd() != amount) {
@@ -71,9 +71,9 @@ public class BillPaymentService {
     public BillPaymentStatusResponse getStatus(String billId) {
         Bill bill = owned(billId);
         BillPaymentAttempt attempt = bill.getStatus() == BillStatus.PAID
-                ? attempts.findByBillIdAndStatus(billId, PaymentAttemptStatus.PAID).stream().findFirst()
-                        .or(() -> attempts.findFirstByBillIdOrderByCreatedAtDesc(billId)).orElse(null)
-                : attempts.findFirstByBillIdOrderByCreatedAtDesc(billId).orElse(null);
+                ? attempts.findByBill_IdAndStatus(billId, PaymentAttemptStatus.PAID).stream().findFirst()
+                        .or(() -> attempts.findFirstByBill_IdOrderByCreatedAtDesc(billId)).orElse(null)
+                : attempts.findFirstByBill_IdOrderByCreatedAtDesc(billId).orElse(null);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         String attemptStatus = attempt == null ? null : attempt.getStatus().name();
         if (attempt != null && attempt.getStatus() == PaymentAttemptStatus.PENDING
@@ -87,7 +87,7 @@ public class BillPaymentService {
     }
 
     public void expireAttemptsOf(Bill bill) {
-        for (BillPaymentAttempt attempt : attempts.findByBillIdAndStatus(bill.getId(), PaymentAttemptStatus.PENDING)) {
+        for (BillPaymentAttempt attempt : attempts.findByBill_IdAndStatus(bill.getId(), PaymentAttemptStatus.PENDING)) {
             attempt.setStatus(PaymentAttemptStatus.EXPIRED);
             attempts.save(attempt);
         }
@@ -120,7 +120,7 @@ public class BillPaymentService {
     }
 
     private Bill requireOwner(Bill bill) {
-        if (!bill.getStudentId().equals(currentUser.getCurrentStudent().getId())) {
+        if (!bill.studentId().equals(currentUser.getCurrentStudent().getId())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hoá đơn");
         }
         return bill;

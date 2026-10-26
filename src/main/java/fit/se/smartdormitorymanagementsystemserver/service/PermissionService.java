@@ -46,7 +46,7 @@ public class PermissionService {
         }
 
         Set<String> rolePermissions = getEffectivePermissions(UserRole.EMPLOYEE);
-        Set<String> individualPermissions = userPermissionRepository.findByUserId(user.getId()).stream()
+        Set<String> individualPermissions = userPermissionRepository.findByUser_Id(user.getId()).stream()
                 .map(permission -> permission.getPermissionCode())
                 .filter(rolePermissions::contains)
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));

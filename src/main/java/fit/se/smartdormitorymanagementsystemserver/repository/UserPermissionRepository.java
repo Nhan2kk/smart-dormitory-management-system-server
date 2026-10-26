@@ -5,7 +5,7 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserPermissionRepository extends JpaRepository<UserPermission, String> {
-    List<UserPermission> findByUserId(String userId);
+    List<UserPermission> findByUser_Id(String userId);
 
-    void deleteByUserId(String userId);
+    void deleteByUser_Id(String userId);
 }

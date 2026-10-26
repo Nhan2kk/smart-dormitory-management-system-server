@@ -39,7 +39,7 @@ public class BillLedgerSource implements PaymentLedgerSource {
 
     @Override
     public List<PaymentLedgerEntry> loadForStudent(String studentId) {
-        return toEntries(bills.findByStudentId(studentId));
+        return toEntries(bills.findByStudent_Id(studentId));
     }
 
     private List<PaymentLedgerEntry> toEntries(List<Bill> all) {
@@ -48,12 +48,12 @@ public class BillLedgerSource implements PaymentLedgerSource {
         Map<String, BillPaymentAttempt> paidAttempts = attempts.findByStatus(PaymentAttemptStatus.PAID).stream()
                 .collect(Collectors.toMap(attempt -> attempt.getBill().getId(), Function.identity(),
                         (first, second) -> first));
-        List<String> studentIds = rows.stream().map(Bill::getStudentId).distinct().toList();
+        List<String> studentIds = rows.stream().map(Bill::studentId).distinct().toList();
         Map<String, Student> students = directory.students(studentIds);
         Map<String, Registration> placements = directory.placements(studentIds);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         return rows.stream()
-                .map(bill -> toEntry(bill, students.get(bill.getStudentId()), placements.get(bill.getStudentId()),
+                .map(bill -> toEntry(bill, students.get(bill.studentId()), placements.get(bill.studentId()),
                         paidAttempts.get(bill.getId()), now))
                 .toList();
     }
@@ -72,7 +72,7 @@ public class BillLedgerSource implements PaymentLedgerSource {
                 "BILL",
                 bill.getId(),
                 bill.getTitle(),
-                bill.getStudentId(),
+                bill.studentId(),
                 bill.getStudentCode() != null ? bill.getStudentCode()
                         : student == null ? null : student.getStudentCode(),
                 bill.getStudentName() != null ? bill.getStudentName()
@@ -86,8 +86,8 @@ public class BillLedgerSource implements PaymentLedgerSource {
                 status,
                 paid ? bill.getPaidAt() : null,
                 paid ? attempt != null ? "transfer" : method(bill.getPaymentMethod()) : null,
-                attempt != null && attempt.getSepayTransactionId() != null
-                        ? String.valueOf(attempt.getSepayTransactionId()) : bill.getId(),
+                attempt != null && attempt.sepayTransactionId() != null
+                        ? String.valueOf(attempt.sepayTransactionId()) : bill.getId(),
                 attempt != null ? attempt.getPaymentCode() : bill.getPaymentMethod());
     }
 

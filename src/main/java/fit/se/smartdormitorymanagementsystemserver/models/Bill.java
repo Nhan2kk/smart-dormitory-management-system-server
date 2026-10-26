@@ -3,19 +3,14 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -25,8 +20,12 @@ public class Bill {
     @Column(length = 40, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "student_id", nullable = false, length = 36)
-    private String studentId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Student student;
 
     @Column(name = "student_code", length = 30)
     private String studentCode;
@@ -89,5 +88,9 @@ public class Bill {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
     }
 }

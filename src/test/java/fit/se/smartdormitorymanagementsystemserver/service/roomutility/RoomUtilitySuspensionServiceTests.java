@@ -6,8 +6,10 @@ import static org.mockito.Mockito.*;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.ServiceAction;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomServiceState;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityPaymentAttempt;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -25,8 +27,8 @@ class RoomUtilitySuspensionServiceTests extends RoomUtilityTestBase {
   private void pay(RoomUtilityBill b) {
     var attempt = new RoomUtilityPaymentAttempt();
     attempt.setId("attempt");
-    attempt.setBillId(b.getId());
-    attempt.setStudentId("s2");
+    attempt.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, b.getId()));
+    attempt.setStudent(EntityReferenceFixtures.reference(Student.class, "s2"));
     assertNull(service.settle(attempt, 250000, 1));
   }
 
@@ -37,7 +39,7 @@ class RoomUtilitySuspensionServiceTests extends RoomUtilityTestBase {
     service.confirmSuspended(new ServiceAction("bill", "Đã ngắt aptomat phòng"));
     assertEquals(RoomServiceState.SUSPENDED, b.getServiceState());
     assertNotNull(b.getServiceSuspendedAt());
-    assertEquals("staff", b.getServiceActionBy());
+    assertEquals("staff", b.serviceActionById());
     assertTrue(sentEvents().contains("ROOM_UTILITY:bill:SERVICE_SUSPENDED"));
 
     pay(b);
@@ -94,7 +96,7 @@ class RoomUtilitySuspensionServiceTests extends RoomUtilityTestBase {
     older.setId("older");
     older.setStatus("OVERDUE");
     older.setServiceState(RoomServiceState.SUSPENDED);
-    when(bills.findByRoomIdOrderByPeriodToDesc("room")).thenReturn(List.of(b, older));
+    when(bills.findByRoom_IdOrderByPeriodToDesc("room")).thenReturn(List.of(b, older));
     pay(b);
     assertEquals(RoomServiceState.NORMAL, b.getServiceState());
     assertFalse(sentEvents().contains("ROOM_UTILITY:bill:RESTORE_REQUIRED"));
@@ -107,7 +109,7 @@ class RoomUtilitySuspensionServiceTests extends RoomUtilityTestBase {
     older.setStatus("OVERDUE");
     older.setServiceState(RoomServiceState.SUSPENDED);
     var b = withMilestones(vn("2026-11-10T23:59"), RoomUtilityPolicy.DEFAULT);
-    when(bills.findByRoomIdOrderByPeriodToDesc("room")).thenReturn(List.of(b, older));
+    when(bills.findByRoom_IdOrderByPeriodToDesc("room")).thenReturn(List.of(b, older));
     escalation.advance("bill", vn("2026-11-16T00:00"));
     assertEquals(RoomServiceState.SUSPENDED, b.getServiceState());
     assertFalse(sentEvents().contains("ROOM_UTILITY:bill:SUSPENSION_PROPOSED"));

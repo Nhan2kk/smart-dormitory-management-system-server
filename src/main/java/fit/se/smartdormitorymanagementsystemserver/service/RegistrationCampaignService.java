@@ -8,11 +8,11 @@ import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.Regi
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignSaveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignSearchRequest;
-import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse.BuildingUsage;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse.CohortUsage;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse.FloorUsage;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse.QuotaUsage;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
@@ -125,16 +125,16 @@ public class RegistrationCampaignService {
                 || !now.isBefore(campaign.getRegistrationStart())) {
             throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể sửa đợt chưa mở");
         }
-        if (registrationRepository.existsByCampaignId(id)) {
+        if (registrationRepository.existsByCampaign_Id(id)) {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đã có đơn đăng ký, không thể sửa cấu hình");
         }
         ValidatedCampaign validated = validate(request, id);
         String oldName = campaign.getName();
         apply(campaign, request, validated);
         campaign.setUpdatedAt(now);
-        audienceRepository.deleteByCampaignId(id);
+        audienceRepository.deleteByCampaign_Id(id);
         audienceRepository.flush();
-        buildingQuotaRepository.deleteByCampaignId(id);
+        buildingQuotaRepository.deleteByCampaign_Id(id);
         buildingQuotaRepository.flush();
         campaignRepository.saveAndFlush(campaign);
         saveAudiences(campaign, validated.audiences());
@@ -169,7 +169,7 @@ public class RegistrationCampaignService {
     @Transactional
     public RegistrationCampaignResponse cancel(String id) {
         RegistrationCampaign campaign = findForUpdate(id);
-        if (registrationRepository.existsByCampaignId(id)) {
+        if (registrationRepository.existsByCampaign_Id(id)) {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đã có đơn; cần xử lý đơn và tiền trước khi hủy");
         }
         String oldStatus = status(campaign, OffsetDateTime.now(ZoneOffset.UTC));
@@ -198,7 +198,7 @@ public class RegistrationCampaignService {
         RegistrationCampaign campaign = findOrThrow(id);
         Usage usage = usageOf(campaign.getId());
 
-        List<CohortUsage> cohorts = audienceRepository.findByCampaignIdOrderByRegistrationStartAsc(id).stream()
+        List<CohortUsage> cohorts = audienceRepository.findByCampaign_IdOrderByRegistrationStartAsc(id).stream()
                 .map(audience -> {
                     boolean all = ALL_AUDIENCE.equals(audience.getAudienceCode());
                     long used = all ? usage.total().used() : usage.cohortUsed(audience.getAudienceCode());
@@ -217,7 +217,7 @@ public class RegistrationCampaignService {
                 : buildingRepository.findAll().stream()
                         .filter(building -> building.getStatus() == BuildingStatus.ACTIVE)
                         .toList();
-        Map<String, Integer> quotas = buildingQuotaRepository.findByCampaignId(id).stream()
+        Map<String, Integer> quotas = buildingQuotaRepository.findByCampaign_Id(id).stream()
                 .collect(java.util.stream.Collectors.toMap(
                         quota -> quota.getBuilding().getId(), RegistrationCampaignBuildingQuota::getQuota));
         Map<String, Map<String, Long>> freeByFloor = freeBedsByFloor(buildings.stream().map(Building::getId).toList());
@@ -508,7 +508,7 @@ public class RegistrationCampaignService {
         OffsetDateTime windowStart = registrationStart;
         OffsetDateTime windowEnd = registrationEnd;
         List<RegistrationCampaignAudienceRequest> audiences = audienceRepository
-                .findByCampaignIdOrderByRegistrationStartAsc(id).stream()
+                .findByCampaign_IdOrderByRegistrationStartAsc(id).stream()
                 .map(audience -> {
                     OffsetDateTime start = max(audience.getRegistrationStart().plus(shift), windowStart);
                     OffsetDateTime end = min(audience.getRegistrationEnd().plus(shift), windowEnd);
@@ -523,7 +523,7 @@ public class RegistrationCampaignService {
                 .toList();
         List<RegistrationCampaignBuildingQuotaRequest> buildingQuotas =
                 campaign.getScopeType() == RegistrationCampaignScopeType.SELECTED_BUILDINGS
-                        ? buildingQuotaRepository.findByCampaignId(id).stream()
+                        ? buildingQuotaRepository.findByCampaign_Id(id).stream()
                                 .map(quota -> new RegistrationCampaignBuildingQuotaRequest(
                                         quota.getBuilding().getId(), quota.getQuota()))
                                 .toList()
@@ -536,7 +536,7 @@ public class RegistrationCampaignService {
                 audiences, campaign.getDescription(), null, buildingQuotas, newStart, newEnd);
         return new NextCampaignSuggestionResponse(
                 campaign.getId(), campaign.getCode(), suggestion, capacity,
-                registrationRepository.countByCampaignIdAndStatusIn(id, OCCUPYING_STATUSES));
+                registrationRepository.countByCampaign_IdAndStatusIn(id, OCCUPYING_STATUSES));
     }
 
     private static OffsetDateTime max(OffsetDateTime left, OffsetDateTime right) {
@@ -718,14 +718,14 @@ public class RegistrationCampaignService {
 
     private RegistrationCampaignResponse toResponse(RegistrationCampaign campaign) {
         List<RegistrationCampaignAudienceRequest> audiences = audienceRepository
-                .findByCampaignIdOrderByRegistrationStartAsc(campaign.getId()).stream()
+                .findByCampaign_IdOrderByRegistrationStartAsc(campaign.getId()).stream()
                 .map(audience -> new RegistrationCampaignAudienceRequest(
                         audience.getAudienceCode(), audience.getRegistrationStart(),
                         audience.getRegistrationEnd(), audience.getCheckInStart(),
                         audience.getCheckInEnd(), audience.getQuota()))
                 .toList();
         List<RegistrationCampaignBuildingQuotaResponse> buildingQuotas = buildingQuotaRepository
-                .findByCampaignId(campaign.getId()).stream()
+                .findByCampaign_Id(campaign.getId()).stream()
                 .map(quota -> new RegistrationCampaignBuildingQuotaResponse(
                         quota.getBuilding().getId(), quota.getBuilding().getName(), quota.getQuota()))
                 .toList();
@@ -735,8 +735,8 @@ public class RegistrationCampaignService {
                 campaign.getCheckInInstructions(), campaign.getTotalQuota(), campaign.getScopeType(),
                 campaign.getSelectedBuildings().stream().map(Building::getId).toList(), audiences,
                 campaign.getDescription(), status(campaign, OffsetDateTime.now(ZoneOffset.UTC)),
-                registrationRepository.countByCampaignIdAndStatusIn(campaign.getId(), OCCUPYING_STATUSES),
-                registrationRepository.existsByCampaignId(campaign.getId()),
+                registrationRepository.countByCampaign_IdAndStatusIn(campaign.getId(), OCCUPYING_STATUSES),
+                registrationRepository.existsByCampaign_Id(campaign.getId()),
                 campaign.getCreatedBy(), campaign.getCreatedAt(), campaign.getUpdatedAt(),
                 campaign.getClosedEarlyAt(), campaign.getCancelledAt(), campaign.getVersion(),
                 buildingQuotas, campaign.getStayStartDate(), campaign.getStayEndDate(), campaign.getStayMonths(),

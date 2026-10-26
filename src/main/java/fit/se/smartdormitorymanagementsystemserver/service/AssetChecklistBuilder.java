@@ -36,12 +36,12 @@ public class AssetChecklistBuilder {
     @Transactional(readOnly = true)
     public List<AssetChecklistItemResponse> build(String studentId, String roomId) {
         Map<String, CheckInAssetEvaluation> baselineByAssetId = checkInRecordRepository
-                .findFirstByStudentIdAndRoomIdOrderByCreatedAtDesc(studentId, roomId)
+                .findFirstByStudent_IdAndRoom_IdOrderByCreatedAtDesc(studentId, roomId)
                 .map(record -> checkInEvaluationRepository.findByCheckInRecordId(record.getId()).stream()
                         .collect(Collectors.toMap(
                                 evaluation -> evaluation.getAsset().getId(), evaluation -> evaluation, (x, y) -> x)))
                 .orElseGet(HashMap::new);
-        return assetRepository.findByRoomId(roomId).stream()
+        return assetRepository.findByRoom_Id(roomId).stream()
                 .map(asset -> AssetChecklistItemResponse.from(asset, toBaseline(baselineByAssetId.get(asset.getId()))))
                 .toList();
     }

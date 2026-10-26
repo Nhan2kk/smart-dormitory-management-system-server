@@ -51,3 +51,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Seed xuất từ DB thật (dữ liệu cá nhân, mật khẩu đã băm) ###
+src/main/resources/database/seed_current.sql

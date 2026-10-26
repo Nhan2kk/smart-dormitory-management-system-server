@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 public class StayTermHandover {
+    private final EntityReferenceResolver references;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final RegistrationRepository registrationRepository;
@@ -38,13 +40,14 @@ public class StayTermHandover {
     private final BusinessNotifier notifier;
     private final AuditLogService auditLogService;
 
-    public StayTermHandover(
+    public StayTermHandover(EntityReferenceResolver references,
             RegistrationRepository registrationRepository,
             BedRepository bedRepository,
             StudentRepository studentRepository,
             ResidencyRecordService residencyRecordService,
             BusinessNotifier notifier,
             AuditLogService auditLogService) {
+        this.references = references;
         this.registrationRepository = registrationRepository;
         this.bedRepository = bedRepository;
         this.studentRepository = studentRepository;
@@ -60,13 +63,13 @@ public class StayTermHandover {
             return registration.getBedHandedOverAt() != null;
         }
         Bed bed = registration.getBed();
-        String studentId = registration.getStudentId();
+        String studentId = registration.studentId();
         List<Registration> previousOnBed = registrationRepository
                 .findByBedIdAndStatusIn(bed.getId(), List.of(RegistrationStatus.APPROVED)).stream()
                 .filter(other -> !other.getId().equals(registration.getId())
-                        && other.getStudentId().equals(studentId))
+                        && other.studentId().equals(studentId))
                 .toList();
-        boolean ownBed = studentId.equals(bed.getStudentId());
+        boolean ownBed = studentId.equals(bed.studentId());
         boolean renewal = ownBed && bed.getStatus() == BedStatus.OCCUPIED && !previousOnBed.isEmpty();
         boolean wasPending = registration.isBedHandoverPending();
 
@@ -100,7 +103,7 @@ public class StayTermHandover {
             registrationRepository.saveAll(previousOnBed);
         } else {
             bed.setStatus(BedStatus.OCCUPIED);
-            bed.setStudentId(studentId);
+            bed.setStudent(references.student(studentId));
             bedRepository.save(bed);
             studentRepository.findById(studentId).ifPresent(student -> {
                 boolean residing = student.getEndDate() == null && student.getBuilding() != null;

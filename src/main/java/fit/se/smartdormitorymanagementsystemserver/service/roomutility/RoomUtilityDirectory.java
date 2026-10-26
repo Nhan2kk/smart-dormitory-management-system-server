@@ -23,9 +23,9 @@ public class RoomUtilityDirectory {
 
   /** Sinh viên đang ở phòng (giường OCCUPIED). */
   public List<String> members(String roomId) {
-    return beds.findByRoomIdOrderByCodeAsc(roomId).stream()
-        .filter(b -> b.getStatus() == BedStatus.OCCUPIED && b.getStudentId() != null)
-        .map(Bed::getStudentId)
+    return beds.findByRoom_IdOrderByCodeAsc(roomId).stream()
+        .filter(b -> b.getStatus() == BedStatus.OCCUPIED && b.studentId() != null)
+        .map(Bed::studentId)
         .distinct()
         .toList();
   }
@@ -43,13 +43,13 @@ public class RoomUtilityDirectory {
   /** Người nhận thông báo của hóa đơn: thành viên của kỳ và thành viên đang ở phòng. */
   public Set<String> billRecipients(RoomUtilityBill b) {
     var ids = new LinkedHashSet<>(billMembers(b));
-    ids.addAll(members(b.getRoomId()));
+    ids.addAll(members(b.roomId()));
     return ids;
   }
 
   /** Trưởng phòng hiện tại (null nếu chưa có). */
   public String representativeOf(String roomId) {
-    return accounts.findById(roomId).map(a -> a.getRepresentativeId()).orElse(null);
+    return accounts.findById(roomId).map(a -> a.representativeId()).orElse(null);
   }
 
   public String name(String id) {

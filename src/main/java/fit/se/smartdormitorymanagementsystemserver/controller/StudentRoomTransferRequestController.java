@@ -1,5 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRoomPricePreviewRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageQueryRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferPricePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestCreateRequest;
@@ -8,12 +11,9 @@ import fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestSe
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -26,27 +26,28 @@ public class StudentRoomTransferRequestController {
         this.service = service;
     }
 
-    @GetMapping
-    public ResponseEntity<PageResponse<RoomTransferRequestResponse>> getRequests(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(service.getMine(page, size));
+    @PostMapping("/search")
+    public ResponseEntity<PageResponse<RoomTransferRequestResponse>> getRequests(@RequestBody(required = false) PageQueryRequest request) {
+        PageQueryRequest paging = request == null ? PageQueryRequest.defaults() : request;
+        return ResponseEntity.ok(service.getMine(paging.page(), paging.size()));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<RoomTransferRequestResponse> getRequest(@PathVariable String id) {
-        return ResponseEntity.ok(service.getById(id));
+    @PostMapping("/detail")
+    public ResponseEntity<RoomTransferRequestResponse> getRequest(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(service.getById(request.id()));
     }
 
-    @GetMapping("/{id}/price-preview")
-    public ResponseEntity<RoomTransferPricePreviewResponse> previewPrice(@PathVariable String id) {
-        return ResponseEntity.ok(service.previewPriceDifference(id));
+    /** Chênh lệch giá của một yêu cầu chuyển phòng đã tạo. */
+    @PostMapping("/request-price-preview")
+    public ResponseEntity<RoomTransferPricePreviewResponse> previewPrice(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(service.previewPriceDifference(request.id()));
     }
 
-    @GetMapping("/price-preview")
+    /** Chênh lệch giá khi chọn phòng muốn chuyển tới, trước khi tạo yêu cầu. */
+    @PostMapping("/price-preview")
     public ResponseEntity<RoomTransferPricePreviewResponse> previewPriceByRoom(
-            @RequestParam String desiredRoomId) {
-        return ResponseEntity.ok(service.previewPriceDifferenceByRoom(desiredRoomId));
+            @Valid @RequestBody RoomTransferRoomPricePreviewRequest request) {
+        return ResponseEntity.ok(service.previewPriceDifferenceByRoom(request.desiredRoomId()));
     }
 
     @PostMapping

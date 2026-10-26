@@ -1,17 +1,19 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -23,19 +25,18 @@ public class RegistrationController {
         this.registrationService = registrationService;
     }
 
-    @GetMapping("/{id}")
+    @PostMapping("/detail")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('dang_ky.xem')")
-    public ResponseEntity<RegistrationResponse> getById(@PathVariable String id) {
-        return ResponseEntity.ok(registrationService.getById(id));
+    public ResponseEntity<RegistrationResponse> getById(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(registrationService.getById(request.id()));
     }
 
-    @GetMapping
+    @PostMapping("/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('dang_ky.xem')")
     public ResponseEntity<PageResponse<RegistrationResponse>> search(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String status) {
-        return ResponseEntity.ok(registrationService.search(page, size, status));
+            @RequestBody(required = false) RegistrationSearchRequest request) {
+        RegistrationSearchRequest filter = request == null ? RegistrationSearchRequest.defaults() : request;
+        return ResponseEntity.ok(registrationService.search(filter.page(), filter.size(), filter.status()));
     }
 
     @PutMapping("/{id}/approve")

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.ServiceAction;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomServiceState;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class RoomUtilitySuspensionService {
+    private final EntityReferenceResolver references;
   private final RoomUtilityBillRepository bills;
   private final RoomRepository rooms;
   private final RoomUtilityNotifier notifier;
@@ -162,7 +164,7 @@ public class RoomUtilitySuspensionService {
 
   /** Phòng còn hóa đơn chưa đóng khác đang ở trạng thái SUSPENDED. */
   private boolean otherSuspendedBill(RoomUtilityBill b) {
-    return bills.findByRoomIdOrderByPeriodToDesc(b.getRoomId()).stream()
+    return bills.findByRoom_IdOrderByPeriodToDesc(b.roomId()).stream()
         .anyMatch(
             other ->
                 !other.getId().equals(b.getId())
@@ -177,12 +179,12 @@ public class RoomUtilitySuspensionService {
             .findLockedById(id)
             .orElseThrow(
                 () -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hóa đơn phòng"));
-    rooms.findUtilityLockedById(b.getRoomId());
+    rooms.findUtilityLockedById(b.roomId());
     return b;
   }
 
   private void record(RoomUtilityBill b, String note) {
-    b.setServiceActionBy(current.getCurrentUserId());
+    b.setServiceActionBy(references.user(current.getCurrentUserId()));
     b.setServiceNote(note.trim());
   }
 

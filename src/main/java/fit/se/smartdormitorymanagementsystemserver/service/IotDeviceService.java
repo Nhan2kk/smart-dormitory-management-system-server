@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceResponse;
@@ -24,9 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class IotDeviceService {
+    private final EntityReferenceResolver references;
     private final IotDeviceRepository iotDeviceRepository;
 
-    public IotDeviceService(IotDeviceRepository iotDeviceRepository) {
+    public IotDeviceService(EntityReferenceResolver references, IotDeviceRepository iotDeviceRepository) {
+        this.references = references;
         this.iotDeviceRepository = iotDeviceRepository;
     }
 
@@ -165,7 +168,7 @@ public class IotDeviceService {
         device.setDeviceId(request.getDeviceId().trim());
         device.setName(request.getName().trim());
         device.setType(request.getType() != null ? request.getType() : "METER_HUB");
-        device.setRoomId(request.getRoomId());
+        device.setRoom(references.room(request.getRoomId()));
         device.setRoomCode(request.getRoomCode() != null ? request.getRoomCode().trim().toUpperCase() : null);
         device.setPhysicalInstalled(Boolean.TRUE.equals(request.getPhysicalInstalled()));
         device.setBuildingCode(request.getBuildingCode() != null ? request.getBuildingCode().trim().toUpperCase() : null);
@@ -192,7 +195,7 @@ public class IotDeviceService {
         device.setDeviceId(request.getDeviceId().trim());
         device.setName(request.getName().trim());
         if (request.getType() != null) device.setType(request.getType());
-        device.setRoomId(request.getRoomId());
+        device.setRoom(references.room(request.getRoomId()));
         device.setRoomCode(request.getRoomCode() != null ? request.getRoomCode().trim().toUpperCase() : null);
         if (request.getPhysicalInstalled() != null) {
             device.setPhysicalInstalled(request.getPhysicalInstalled());
@@ -257,7 +260,7 @@ public class IotDeviceService {
                 .deviceId(device.getDeviceId())
                 .name(device.getName())
                 .type(device.getType())
-                .roomId(device.getRoomId())
+                .roomId(device.roomId())
                 .roomCode(device.getRoomCode())
                 .physicalInstalled(device.isPhysicalInstalled())
                 .buildingCode(device.getBuildingCode())

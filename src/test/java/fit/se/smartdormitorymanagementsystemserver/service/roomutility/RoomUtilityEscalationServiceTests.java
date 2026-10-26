@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
 import fit.se.smartdormitorymanagementsystemserver.models.*;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.time.*;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -96,7 +97,7 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
     var saved = savedViolations();
     assertEquals(
         Set.of("s1", "s2"),
-        saved.stream().map(RoomUtilityViolation::getStudentId).collect(Collectors.toSet()));
+        saved.stream().map(RoomUtilityViolation::studentId).collect(Collectors.toSet()));
     assertTrue(saved.stream().allMatch(v -> v.getReason() == ViolationReason.ROOM_UNPAID));
     assertTrue(saved.stream().allMatch(v -> v.getStatus() == ViolationStatus.ACTIVE));
     assertEquals(5, saved.getFirst().getOverdueDays());
@@ -124,7 +125,7 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
   void pendingReportHoldsViolationUntilStaffReviews() {
     var b = withMilestones(vn("2026-11-10T23:59"), RoomUtilityPolicy.DEFAULT);
     var pending = report("s2", "s1", UtilityReportStatus.PENDING);
-    when(reports.findByBillIdOrderByCreatedAtAsc("bill")).thenReturn(List.of(pending));
+    when(reports.findByBill_IdOrderByCreatedAtAsc("bill")).thenReturn(List.of(pending));
     when(reports.findById(pending.getId())).thenReturn(Optional.of(pending));
 
     escalation.advance("bill", vn("2026-11-16T00:00"));
@@ -145,9 +146,9 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
             pending.getId(), UtilityReportStatus.ACCEPTED, "Đã đối chiếu tin nhắn thu tiền"));
     var saved = savedViolations();
     assertEquals(1, saved.size());
-    assertEquals("s1", saved.getFirst().getStudentId());
+    assertEquals("s1", saved.getFirst().studentId());
     assertEquals(ViolationReason.REPRESENTATIVE_COLLECTED, saved.getFirst().getReason());
-    assertEquals(pending.getId(), saved.getFirst().getReportId());
+    assertEquals(pending.getId(), saved.getFirst().reportId());
     assertEquals(ViolationTarget.REPORTED_MEMBERS, b.getViolationTarget());
     assertEquals(RoomUtilityBillStage.VIOLATION_RECORDED, b.getStage());
     assertTrue(sent(":VIOLATION_ROOM").getRecipientIds().contains("s2"));
@@ -157,18 +158,18 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
   @Test
   void acceptedMemberReportOnlyRecordsThatMember() {
     withMilestones(vn("2026-11-10T23:59"), RoomUtilityPolicy.DEFAULT);
-    when(reports.findByBillIdOrderByCreatedAtAsc("bill"))
+    when(reports.findByBill_IdOrderByCreatedAtAsc("bill"))
         .thenReturn(List.of(report("s1", "s2", UtilityReportStatus.ACCEPTED)));
     escalation.advance("bill", vn("2026-11-16T00:00"));
     var saved = savedViolations();
-    assertEquals(List.of("s2"), saved.stream().map(RoomUtilityViolation::getStudentId).toList());
+    assertEquals(List.of("s2"), saved.stream().map(RoomUtilityViolation::studentId).toList());
     assertEquals(ViolationReason.MEMBER_NOT_CONTRIBUTED, saved.getFirst().getReason());
   }
 
   @Test
   void rejectedReportIsIgnoredAndWholeRoomIsRecorded() {
     withMilestones(vn("2026-11-10T23:59"), RoomUtilityPolicy.DEFAULT);
-    when(reports.findByBillIdOrderByCreatedAtAsc("bill"))
+    when(reports.findByBill_IdOrderByCreatedAtAsc("bill"))
         .thenReturn(List.of(report("s2", "s1", UtilityReportStatus.REJECTED)));
     escalation.advance("bill", vn("2026-11-16T00:00"));
     assertEquals(2, savedViolations().size());
@@ -185,7 +186,7 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
     var capture = ArgumentCaptor.forClass(RoomUtilityDisciplineProposal.class);
     verify(proposals).save(capture.capture());
     assertEquals(DisciplineReason.OVERDUE_TOO_LONG, capture.getValue().getReason());
-    assertNull(capture.getValue().getStudentId());
+    assertNull(capture.getValue().studentId());
     assertTrue(sentEvents().contains("ROOM_UTILITY:bill:STAFF_DISCIPLINE"));
   }
 
@@ -198,14 +199,14 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
     var revoked = new RoomUtilityViolation();
     revoked.setStatus(ViolationStatus.REVOKED);
     // s1 có 3 lỗi còn hiệu lực (tính cả lỗi vừa ghi), s2 chỉ có 2 lỗi hiệu lực + 1 lỗi đã thu hồi.
-    when(violations.findByStudentIdAndCreatedAtAfter(eq("s1"), any()))
+    when(violations.findByStudent_IdAndCreatedAtAfter(eq("s1"), any()))
         .thenReturn(List.of(active, legacy, active));
-    when(violations.findByStudentIdAndCreatedAtAfter(eq("s2"), any()))
+    when(violations.findByStudent_IdAndCreatedAtAfter(eq("s2"), any()))
         .thenReturn(List.of(active, revoked, active));
     escalation.advance("bill", vn("2026-11-16T00:00"));
     var capture = ArgumentCaptor.forClass(RoomUtilityDisciplineProposal.class);
     verify(proposals).save(capture.capture());
-    assertEquals("s1", capture.getValue().getStudentId());
+    assertEquals("s1", capture.getValue().studentId());
     assertEquals(DisciplineReason.REPEATED_VIOLATIONS, capture.getValue().getReason());
     assertEquals(3, capture.getValue().getViolationCount());
     assertTrue(sentEvents().contains("ROOM_UTILITY:bill:REPEAT:s1"));
@@ -230,7 +231,7 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
     escalation.advance("bill", vn("2026-11-11T09:00"));
     assertEquals(vn("2026-11-15T17:00"), b.getGraceEndsAt());
     // Lúc phát hành chưa có cấu hình: ghi snapshot "dùng mặc định" để lần quét sau không tra lại.
-    assertEquals(RoomUtilityPolicy.DEFAULT_SCHEDULE_ID, b.getScheduleId());
+    assertEquals(RoomUtilityPolicy.DEFAULT_SCHEDULE_ID, b.scheduleId());
     assertEquals(vn("2026-11-10T17:00"), b.getDueAt());
     assertEquals(RoomUtilityBillStage.OVERDUE_IN_GRACE, b.getStage());
   }
@@ -251,10 +252,10 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
         .when(schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(any()))
         .thenReturn(List.of(later));
     var b = withMilestones(vn("2026-11-10T23:59"), RoomUtilityPolicy.DEFAULT);
-    b.setScheduleId("snapshot");
+    b.setSchedule(EntityReferenceFixtures.reference(RoomUtilitySchedule.class, "snapshot"));
     var active = new RoomUtilityViolation();
     active.setStatus(ViolationStatus.ACTIVE);
-    when(violations.findByStudentIdAndCreatedAtAfter(any(), any()))
+    when(violations.findByStudent_IdAndCreatedAtAfter(any(), any()))
         .thenReturn(List.of(active, active));
     escalation.advance("bill", vn("2026-11-16T00:00"));
     // Cả s1 và s2 đều có 2 lỗi = ngưỡng của phiên bản đã chụp.
@@ -273,10 +274,10 @@ class RoomUtilityEscalationServiceTests extends RoomUtilityTestBase {
         .when(schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(any()))
         .thenReturn(List.of(later));
     var b = withMilestones(vn("2026-11-10T23:59"), RoomUtilityPolicy.DEFAULT);
-    b.setScheduleId(RoomUtilityPolicy.DEFAULT_SCHEDULE_ID);
+    b.setSchedule(EntityReferenceFixtures.reference(RoomUtilitySchedule.class, RoomUtilityPolicy.DEFAULT_SCHEDULE_ID));
     var active = new RoomUtilityViolation();
     active.setStatus(ViolationStatus.ACTIVE);
-    when(violations.findByStudentIdAndCreatedAtAfter(any(), any()))
+    when(violations.findByStudent_IdAndCreatedAtAfter(any(), any()))
         .thenReturn(List.of(active, active));
     escalation.advance("bill", vn("2026-11-16T00:00"));
     assertNotNull(b.getViolationRecordedAt());

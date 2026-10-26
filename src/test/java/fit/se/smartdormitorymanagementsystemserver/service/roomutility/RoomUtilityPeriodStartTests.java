@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDt
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.*;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -17,14 +18,14 @@ class RoomUtilityPeriodStartTests extends RoomUtilityTestBase {
 
   private CheckInRecord checkIn(String studentId, String at) {
     var r = new CheckInRecord();
-    r.setStudentId(studentId);
+    r.setStudent(EntityReferenceFixtures.reference(Student.class, studentId));
     r.setStatus(CheckInStatus.COMPLETED);
     r.setActualCheckInDate(OffsetDateTime.parse(at));
     return r;
   }
 
   private void checkedIn(CheckInRecord... records) {
-    when(checkIns.findByRoomIdAndStatus("room", CheckInStatus.COMPLETED)).thenReturn(List.of(records));
+    when(checkIns.findByRoom_IdAndStatus("room", CheckInStatus.COMPLETED)).thenReturn(List.of(records));
   }
 
   private RoomUtilitySchedule schedule(int closeDay, int closeHour, boolean automatic) {
@@ -117,7 +118,7 @@ class RoomUtilityPeriodStartTests extends RoomUtilityTestBase {
     assertEquals("ROOM_UTILITY_MISSING_TARIFF", missingPrice.issue());
     assertTrue(missingPrice.message().contains("01/01/2026"));
 
-    account.setRepresentativeId(null);
+    account.setRepresentative(null);
     assertEquals("ROOM_UTILITY_NO_REPRESENTATIVE", service.closingStatuses().getFirst().issue());
   }
 

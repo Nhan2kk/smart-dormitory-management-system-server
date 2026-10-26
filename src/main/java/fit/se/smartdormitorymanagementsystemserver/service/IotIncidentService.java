@@ -1,22 +1,22 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import java.util.TreeMap;
-import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentIngestRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.ResolveIncidentRequest;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentSeverity;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifySourceType;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
-import fit.se.smartdormitorymanagementsystemserver.models.IotIncident;
 import fit.se.smartdormitorymanagementsystemserver.models.IotDevice;
+import fit.se.smartdormitorymanagementsystemserver.models.IotIncident;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,17 +41,18 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.TransactionDefinition;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class IotIncidentService {
+    private final EntityReferenceResolver references;
     /** Dưới số kết luận này thì precision thực tế chưa đáng tin để hiển thị. */
     private static final int MIN_VERDICTS_FOR_ACCURACY = 20;
 
@@ -141,7 +143,7 @@ public class IotIncidentService {
                 .eventId(request.getEventId())
                 .deviceId(request.getDeviceId())
                 .roomCode(roomCode)
-                .roomId(roomId)
+                .room(references.room(roomId))
                 .dataSource(request.getDataSource() != null ? request.getDataSource() : "REAL")
                 .type(request.getType())
                 .severity(request.getSeverity())
@@ -404,7 +406,7 @@ public class IotIncidentService {
         }
 
         incident.setStatus(IotIncidentStatus.ACKNOWLEDGED);
-        incident.setAcknowledgedBy(currentUser.getId());
+        incident.setAcknowledgedBy(references.user(currentUser.getId()));
         incident.setAcknowledgedAt(OffsetDateTime.now(ZoneOffset.UTC));
         incident = iotIncidentRepository.save(incident);
 
@@ -487,11 +489,11 @@ public class IotIncidentService {
         }
 
         incident.setStatus(IotIncidentStatus.RESOLVED);
-        incident.setResolvedBy(currentUser.getId());
+        incident.setResolvedBy(references.user(currentUser.getId()));
         incident.setResolvedAt(OffsetDateTime.now(ZoneOffset.UTC));
         incident.setResolutionNote(request.getResolutionNote());
         incident.setVerdict(request.getVerdict());
-        incident.setVerdictBy(currentUser.getId());
+        incident.setVerdictBy(references.user(currentUser.getId()));
         incident.setVerdictAt(incident.getResolvedAt());
         incident = iotIncidentRepository.save(incident);
 

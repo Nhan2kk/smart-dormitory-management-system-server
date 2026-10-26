@@ -10,9 +10,9 @@ public interface RoomUtilityDisciplineProposalRepository
   List<RoomUtilityDisciplineProposal> findAllByOrderByCreatedAtDesc();
 
   /** Đề nghị theo phòng (studentId null) của một hóa đơn đã có chưa. */
-  boolean existsByBillIdAndStudentIdIsNullAndReason(String billId, DisciplineReason reason);
+  boolean existsByBill_IdAndStudent_IdIsNullAndReason(String billId, DisciplineReason reason);
 
   /** Đề nghị theo sinh viên của một hóa đơn đã có chưa. */
-  boolean existsByBillIdAndStudentIdAndReason(
+  boolean existsByBill_IdAndStudent_IdAndReason(
       String billId, String studentId, DisciplineReason reason);
 }

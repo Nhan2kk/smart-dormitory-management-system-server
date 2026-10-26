@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.enums.UtilityReportStatus;
@@ -10,7 +11,6 @@ import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityReport;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityBillRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityReportRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
-import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class RoomUtilityReportService {
+    private final EntityReferenceResolver references;
   private final RoomUtilityReportRepository reports;
   private final RoomUtilityBillRepository bills;
   private final RoomUtilityDirectory directory;
@@ -60,20 +61,20 @@ public class RoomUtilityReportService {
     String accused = req.accusedStudentId();
     if (actor.equals(accused)) throw conflict("Không thể tự báo cáo chính mình");
     if (!members.contains(accused)) throw conflict("Người bị báo không thuộc kỳ hóa đơn này");
-    var existing = reports.findByBillIdAndReporterId(b.getId(), actor).orElse(null);
+    var existing = reports.findByBill_IdAndReporter_Id(b.getId(), actor).orElse(null);
     if (existing != null && existing.currentStatus() != UtilityReportStatus.WITHDRAWN)
       throw conflict("Bạn đã gửi báo cáo cho hóa đơn này");
-    String representative = directory.representativeOf(b.getRoomId());
-    if (representative == null) representative = b.getRepresentativeId();
+    String representative = directory.representativeOf(b.roomId());
+    if (representative == null) representative = b.representativeId();
     var r = existing == null ? new RoomUtilityReport() : existing;
     if (existing == null) {
       r.setId(UUID.randomUUID().toString());
-      r.setBillId(b.getId());
-      r.setRoomId(b.getRoomId());
-      r.setReporterId(actor);
+      r.setBill(b);
+      r.setRoom(references.room(b.roomId()));
+      r.setReporter(references.student(actor));
     }
     r.setRepresentativeId(representative == null ? "" : representative);
-    r.setAccusedStudentId(accused);
+    r.setAccusedStudent(references.student(accused));
     r.setType(
         accused.equals(representative)
             ? UtilityReportType.REPRESENTATIVE_COLLECTED
@@ -123,14 +124,14 @@ public class RoomUtilityReportService {
     current.requireStudent();
     String actor = current.getCurrentUserId();
     var r = report(reportId);
-    if (!r.getReporterId().equals(actor))
+    if (!r.reporterId().equals(actor))
       throw new ApiException(HttpStatus.FORBIDDEN, "Chỉ người gửi được rút báo cáo");
     if (r.currentStatus() != UtilityReportStatus.PENDING)
       throw conflict("Chỉ rút được báo cáo đang chờ xét");
-    var b = lockedBill(r.getBillId());
+    var b = lockedBill(r.billId());
     r.setStatus(UtilityReportStatus.WITHDRAWN);
     r.setWithdrawnAt(clock.now());
-    notifier.audit("WITHDRAW_ROOM_UTILITY_REPORT", r.getId(), Map.of("billId", r.getBillId()));
+    notifier.audit("WITHDRAW_ROOM_UTILITY_REPORT", r.getId(), Map.of("billId", r.billId()));
     escalation.advance(b.getId(), clock.now());
     return dto(r, b, actor, false);
   }
@@ -144,19 +145,19 @@ public class RoomUtilityReportService {
     var r = report(req.id());
     if (r.currentStatus() != UtilityReportStatus.PENDING)
       throw conflict("Báo cáo này không còn ở trạng thái chờ xét");
-    var b = lockedBill(r.getBillId());
+    var b = lockedBill(r.billId());
     if (b.getViolationRecordedAt() != null)
       throw conflict("Hóa đơn đã ghi lỗi, không thể xét báo cáo này");
     var now = clock.now();
     r.setStatus(req.decision());
     r.setReviewedAt(now);
-    r.setReviewedBy(current.getCurrentUserId());
+    r.setReviewedBy(references.user(current.getCurrentUserId()));
     r.setReviewNote(req.note().trim());
     boolean accepted = req.decision() == UtilityReportStatus.ACCEPTED;
     notifier.notifyStudents(
         b,
         "REPORT_REVIEWED:" + r.getId() + ":" + now.toEpochMilli(),
-        List.of(r.getReporterId(), r.accused()),
+        List.of(r.reporterId(), r.accused()),
         accepted ? "BQL đã chấp nhận báo cáo" : "BQL đã bác bỏ báo cáo",
         (accepted
                 ? "Khi hết ân hạn mà phòng chưa đóng, chỉ "
@@ -183,10 +184,10 @@ public class RoomUtilityReportService {
     String actor = current.getCurrentUserId();
     if (!staff
         && !directory.billMembers(b).contains(actor)
-        && !directory.members(b.getRoomId()).contains(actor))
+        && !directory.members(b.roomId()).contains(actor))
       throw new ApiException(HttpStatus.FORBIDDEN, "Bạn không thuộc hóa đơn phòng này");
-    return reports.findByBillIdOrderByCreatedAtAsc(billId).stream()
-        .filter(r -> staff || r.getReporterId().equals(actor) || r.accused().equals(actor))
+    return reports.findByBill_IdOrderByCreatedAtAsc(billId).stream()
+        .filter(r -> staff || r.reporterId().equals(actor) || r.accused().equals(actor))
         .map(r -> dto(r, b, actor, staff))
         .toList();
   }
@@ -202,7 +203,7 @@ public class RoomUtilityReportService {
     var result = new ArrayList<Report>();
     for (int i = list.size() - 1; i >= 0; i--) {
       var r = list.get(i);
-      bills.findById(r.getBillId()).ifPresent(b -> result.add(dto(r, b, actor, true)));
+      bills.findById(r.billId()).ifPresent(b -> result.add(dto(r, b, actor, true)));
     }
     return result;
   }
@@ -212,24 +213,24 @@ public class RoomUtilityReportService {
    * thấy người gửi.
    */
   public Report dto(RoomUtilityReport r, RoomUtilityBill b, String viewer, boolean staff) {
-    boolean mine = r.getReporterId().equals(viewer);
+    boolean mine = r.reporterId().equals(viewer);
     boolean aboutMe = r.accused().equals(viewer);
     boolean showReporter = staff || mine;
     return new Report(
         r.getId(),
-        r.getBillId(),
-        r.getRoomId(),
+        r.billId(),
+        r.roomId(),
         b.getRoomCode(),
         r.currentType(),
         r.currentStatus(),
-        showReporter ? r.getReporterId() : null,
-        showReporter ? directory.name(r.getReporterId()) : null,
+        showReporter ? r.reporterId() : null,
+        showReporter ? directory.name(r.reporterId()) : null,
         r.accused(),
         directory.name(r.accused()),
         r.getContent(),
         r.getCreatedAt(),
         r.getReviewedAt(),
-        r.getReviewedBy() == null ? null : directory.name(r.getReviewedBy()),
+        r.reviewedById() == null ? null : directory.name(r.reviewedById()),
         r.getReviewNote(),
         b.getGraceEndsAt(),
         mine,

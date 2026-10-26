@@ -1,20 +1,21 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import jakarta.persistence.EntityManager;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.PermissionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.RoleAccessResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.UserAccessResponse;
-import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RolePermission;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.models.UserPermission;
 import fit.se.smartdormitorymanagementsystemserver.models.UserPermissionConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.repository.RolePermissionRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserPermissionConfigurationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserPermissionRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import fit.se.smartdormitorymanagementsystemserver.security.PermissionCatalog;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -22,12 +23,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AccessControlService {
+    private final EntityManager entityManager;
     private final RolePermissionRepository rolePermissionRepository;
     private final AuditLogService auditLogService;
     private final UserRepository userRepository;
@@ -37,7 +41,7 @@ public class AccessControlService {
     private final PermissionService permissionService;
     private final BusinessNotifier notifier;
 
-    public AccessControlService(
+    public AccessControlService(EntityManager entityManager,
             RolePermissionRepository rolePermissionRepository,
             AuditLogService auditLogService,
             UserRepository userRepository,
@@ -46,6 +50,7 @@ public class AccessControlService {
             CurrentUserService currentUserService,
             PermissionService permissionService,
             BusinessNotifier notifier) {
+        this.entityManager = entityManager;
         this.rolePermissionRepository = rolePermissionRepository;
         this.auditLogService = auditLogService;
         this.userRepository = userRepository;
@@ -154,7 +159,7 @@ public class AccessControlService {
         preventLastAdminChange(target, newRole, target.isActive());
         UserRole before = target.getRole();
         if (before != newRole) {
-            userPermissionRepository.deleteByUserId(userId);
+            userPermissionRepository.deleteByUser_Id(userId);
             userPermissionConfigurationRepository.deleteById(userId);
         }
         target.setRole(newRole);
@@ -192,20 +197,31 @@ public class AccessControlService {
         }
 
         Set<String> before = permissionService.getEffectivePermissions(target);
-        userPermissionRepository.deleteByUserId(userId);
+        userPermissionRepository.deleteByUser_Id(userId);
         userPermissionRepository.flush();
         PermissionCatalog.orderedCodes(requestedCodes).forEach(code -> {
             UserPermission permission = new UserPermission();
-            permission.setUserId(userId);
+            permission.setUser(target);
             permission.setPermissionCode(code);
-            permission.setGrantedBy(actor.getId());
+            permission.setGrantedBy(actor);
             userPermissionRepository.save(permission);
         });
 
-        UserPermissionConfiguration configuration = new UserPermissionConfiguration();
-        configuration.setUserId(userId);
-        configuration.setConfiguredBy(actor.getId());
-        userPermissionConfigurationRepository.save(configuration);
+        UserPermissionConfiguration configuration = userPermissionConfigurationRepository.findById(userId).orElse(null);
+        boolean newConfiguration = configuration == null;
+        if (newConfiguration) {
+            configuration = new UserPermissionConfiguration();
+            configuration.setUser(target);
+        }
+        configuration.setConfiguredBy(actor);
+        configuration.setConfiguredAt(OffsetDateTime.now(ZoneOffset.UTC));
+        // Assigned shared IDs are not a reliable isNew signal. Persist the first configuration;
+        // updating an already managed one avoids Hibernate's transient @MapsId merge path.
+        if (newConfiguration) {
+            entityManager.persist(configuration);
+        } else {
+            userPermissionConfigurationRepository.save(configuration);
+        }
 
         Set<String> effectivePermissions = PermissionCatalog.orderedCodes(requestedCodes);
         if (!before.equals(effectivePermissions)) {

@@ -4,7 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface RoomUtilityBillRepository extends JpaRepository<RoomUtilityBill, String> {
-  java.util.List<RoomUtilityBill> findByRoomIdOrderByPeriodToDesc(String roomId);
+  java.util.List<RoomUtilityBill> findByRoom_IdOrderByPeriodToDesc(String roomId);
 
   java.util.List<RoomUtilityBill> findByStatusInOrderByDueAtAsc(
       java.util.Collection<String> statuses);

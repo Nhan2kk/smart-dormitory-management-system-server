@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Stat;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignStateResponse;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
@@ -106,7 +106,7 @@ public class StudentRegistrationTool extends StudentChatAiTool {
      */
     private RegistrationResponse latestRegistration() {
         String studentId = currentUserService.getCurrentStudent().getId();
-        return registrationRepository.findFirstByStudentIdOrderByCreatedAtDesc(studentId)
+        return registrationRepository.findFirstByStudent_IdOrderByCreatedAtDesc(studentId)
                 .map(RegistrationResponse::from)
                 .orElse(null);
     }

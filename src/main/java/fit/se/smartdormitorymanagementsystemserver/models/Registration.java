@@ -2,23 +2,15 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -31,13 +23,19 @@ public class Registration {
     @Column(length = 40, nullable = false, updatable = false)
     private String id;
 
-    /** Id của sinh viên (users.id). Không dùng FK ràng buộc cứng, cùng lý do với Bed.studentId. */
-    @Column(name = "student_id", nullable = false, length = 36)
-    private String studentId;
+    /** Id của sinh viên (users.id). Quan hệ tới students.user_id; chưa thêm FK vật lý ở giai đoạn 1. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Student student;
 
     /** Nullable for registrations created before campaigns are enabled. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "campaign_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private RegistrationCampaign campaign;
 
     /** Nhóm đối tượng của đợt mà đơn chiếm suất: mã khóa (vd "2026-2027") hoặc "ALL". Snapshot lúc đăng ký để
@@ -47,18 +45,26 @@ public class Registration {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "building_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Building building;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "floor_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Floor floor;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room room;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Bed bed;
 
     /** Thời hạn 6 tháng / 1 năm của đơn cũ; null với đơn của đợt có kỳ lưu trú cố định. */
@@ -140,5 +146,9 @@ public class Registration {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
     }
 }

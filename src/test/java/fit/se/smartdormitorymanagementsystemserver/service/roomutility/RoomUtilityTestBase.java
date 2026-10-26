@@ -9,6 +9,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
 import fit.se.smartdormitorymanagementsystemserver.service.*;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.*;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -69,21 +70,21 @@ abstract class RoomUtilityTestBase {
   void wire() {
     var config = new SepayProperties();
     config.setEnabled(true);
-    calculator = new BillMilestoneCalculator();
+    calculator = new BillMilestoneCalculator(EntityReferenceFixtures.resolver());
     clock = new RoomUtilityClock();
     directory = new RoomUtilityDirectory(beds, users, accounts);
-    notifier = new RoomUtilityNotifier(outbox, directory, audit, current);
-    scheduleService = new RoomUtilityScheduleService(schedules, calculator, current, notifier, directory);
-    discipline = new RoomUtilityDisciplineService(proposals, violations, directory, notifier, current);
-    suspension = new RoomUtilitySuspensionService(bills, rooms, notifier, current);
+    notifier = new RoomUtilityNotifier(EntityReferenceFixtures.resolver(), outbox, directory, audit, current);
+    scheduleService = new RoomUtilityScheduleService(EntityReferenceFixtures.resolver(), schedules, calculator, current, notifier, directory);
+    discipline = new RoomUtilityDisciplineService(EntityReferenceFixtures.resolver(), proposals, violations, directory, notifier, current);
+    suspension = new RoomUtilitySuspensionService(EntityReferenceFixtures.resolver(), bills, rooms, notifier, current);
     violationService =
-        new RoomUtilityViolationService(
+        new RoomUtilityViolationService(EntityReferenceFixtures.resolver(),
             violations, reports, directory, notifier, discipline, suspension, calculator, current);
     escalation =
         new RoomUtilityEscalationService(
             bills, reports, scheduleService, calculator, notifier, violationService, discipline);
     reportService =
-        new RoomUtilityReportService(
+        new RoomUtilityReportService(EntityReferenceFixtures.resolver(),
             reports, bills, directory, notifier, escalation, current, clock);
     assembler =
         new RoomUtilityBillAssembler(
@@ -96,7 +97,7 @@ abstract class RoomUtilityTestBase {
             current,
             clock);
     service =
-        new RoomUtilityService(
+        new RoomUtilityService(EntityReferenceFixtures.resolver(),
             rooms,
             beds,
             accounts,
@@ -123,8 +124,8 @@ abstract class RoomUtilityTestBase {
     room.setId("room");
     room.setCode("A101");
     account = new RoomUtilityAccount();
-    account.setRoomId("room");
-    account.setRepresentativeId("s1");
+    account.setRoom(EntityReferenceFixtures.reference(Room.class, "room"));
+    account.setRepresentative(EntityReferenceFixtures.reference(Student.class, "s1"));
     account.setLastClosedAt(Instant.parse("2026-01-01T00:00:00Z"));
     actor = new User();
     actor.setId("s1");
@@ -154,7 +155,7 @@ abstract class RoomUtilityTestBase {
         .when(current)
         .requireStudent();
     lenient()
-        .when(beds.findByRoomIdOrderByCodeAsc("room"))
+        .when(beds.findByRoom_IdOrderByCodeAsc("room"))
         .thenReturn(List.of(bed("s1"), bed("s2")));
   }
 
@@ -172,7 +173,7 @@ abstract class RoomUtilityTestBase {
 
   Bed bed(String id) {
     var b = new Bed();
-    b.setStudentId(id);
+    b.setStudent(EntityReferenceFixtures.reference(Student.class, id));
     b.setStatus(BedStatus.OCCUPIED);
     return b;
   }
@@ -181,10 +182,10 @@ abstract class RoomUtilityTestBase {
   RoomUtilityBill bill() {
     var b = new RoomUtilityBill();
     b.setId("bill");
-    b.setRoomId("room");
+    b.setRoom(EntityReferenceFixtures.reference(Room.class, "room"));
     b.setRoomCode("A101");
     b.setMemberIds("s1,s2");
-    b.setRepresentativeId("s1");
+    b.setRepresentative(EntityReferenceFixtures.reference(Student.class, "s1"));
     b.setStatus(RoomUtilityBill.STATUS_PENDING);
     b.setPeriodFrom(Instant.parse("2026-01-01T00:00:00Z"));
     b.setPeriodTo(Instant.parse("2026-02-01T00:00:00Z"));
@@ -211,7 +212,7 @@ abstract class RoomUtilityTestBase {
     b.setServiceState(RoomServiceState.NORMAL);
     lenient().when(bills.findLockedById("bill")).thenReturn(Optional.of(b));
     lenient().when(bills.findById("bill")).thenReturn(Optional.of(b));
-    lenient().when(bills.findByRoomIdOrderByPeriodToDesc("room")).thenReturn(List.of(b));
+    lenient().when(bills.findByRoom_IdOrderByPeriodToDesc("room")).thenReturn(List.of(b));
     return b;
   }
 
@@ -219,11 +220,11 @@ abstract class RoomUtilityTestBase {
   RoomUtilityReport report(String reporter, String accused, UtilityReportStatus status) {
     var r = new RoomUtilityReport();
     r.setId("report-" + reporter);
-    r.setBillId("bill");
-    r.setRoomId("room");
-    r.setReporterId(reporter);
+    r.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, "bill"));
+    r.setRoom(EntityReferenceFixtures.reference(Room.class, "room"));
+    r.setReporter(EntityReferenceFixtures.reference(Student.class, reporter));
     r.setRepresentativeId("s1");
-    r.setAccusedStudentId(accused);
+    r.setAccusedStudent(EntityReferenceFixtures.reference(Student.class, accused));
     r.setType(
         "s1".equals(accused)
             ? UtilityReportType.REPRESENTATIVE_COLLECTED

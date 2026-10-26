@@ -96,7 +96,7 @@ public record RoomCheckoutRequestResponse(
                 && request.getOutstandingDebt().signum() > 0;
         return new RoomCheckoutRequestResponse(
                 request.getId(),
-                request.getStudentId(),
+                request.studentId(),
                 request.getStudentCode(),
                 request.getStudentName(),
                 request.getFaculty(),

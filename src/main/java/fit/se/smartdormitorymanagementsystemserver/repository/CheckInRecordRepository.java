@@ -9,16 +9,16 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CheckInRecordRepository extends JpaRepository<CheckInRecord, String> {
-    Optional<CheckInRecord> findFirstByStudentIdAndStatusOrderByCreatedAtDesc(
+    Optional<CheckInRecord> findFirstByStudent_IdAndStatusOrderByCreatedAtDesc(
             String studentId, CheckInStatus status);
 
-    Optional<CheckInRecord> findFirstByStudentIdAndCheckInTypeAndStatusOrderByCreatedAtDesc(
+    Optional<CheckInRecord> findFirstByStudent_IdAndCheckInTypeAndStatusOrderByCreatedAtDesc(
             String studentId, CheckInType type, CheckInStatus status);
 
-    Optional<CheckInRecord> findFirstByStudentIdAndCheckInTypeOrderByCreatedAtDesc(
+    Optional<CheckInRecord> findFirstByStudent_IdAndCheckInTypeOrderByCreatedAtDesc(
             String studentId, CheckInType type);
 
-    Optional<CheckInRecord> findFirstByStudentIdAndRoomIdOrderByCreatedAtDesc(String studentId, String roomId);
+    Optional<CheckInRecord> findFirstByStudent_IdAndRoom_IdOrderByCreatedAtDesc(String studentId, String roomId);
 
     boolean existsByRoomTransferRequestId(String roomTransferRequestId);
 
@@ -26,14 +26,14 @@ public interface CheckInRecordRepository extends JpaRepository<CheckInRecord, St
 
     List<CheckInRecord> findByRoomTransferRequestIdIn(Collection<String> roomTransferRequestIds);
 
-    boolean existsByStudentIdAndCheckInTypeAndStatusAndLockedAtIsNull(
+    boolean existsByStudent_IdAndCheckInTypeAndStatusAndLockedAtIsNull(
             String studentId, CheckInType type, CheckInStatus status);
 
-    List<CheckInRecord> findByStudentIdAndStatus(String studentId, CheckInStatus status);
+    List<CheckInRecord> findByStudent_IdAndStatus(String studentId, CheckInStatus status);
 
     List<CheckInRecord> findByStatusAndCheckInTypeAndRemindedAtIsNull(
             CheckInStatus status, fit.se.smartdormitorymanagementsystemserver.enums.CheckInType checkInType);
 
     /** Các biên bản nhận phòng của một phòng theo trạng thái (dùng để xác định mốc đầu kỳ điện nước). */
-    List<CheckInRecord> findByRoomIdAndStatus(String roomId, CheckInStatus status);
+    List<CheckInRecord> findByRoom_IdAndStatus(String roomId, CheckInStatus status);
 }

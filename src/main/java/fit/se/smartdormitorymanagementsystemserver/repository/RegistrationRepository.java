@@ -2,36 +2,36 @@ package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
+import jakarta.persistence.LockModeType;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.time.OffsetDateTime;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import jakarta.persistence.LockModeType;
 
 public interface RegistrationRepository
         extends JpaRepository<Registration, String>, JpaSpecificationExecutor<Registration> {
-    Optional<Registration> findFirstByStudentIdOrderByCreatedAtDesc(String studentId);
+    Optional<Registration> findFirstByStudent_IdOrderByCreatedAtDesc(String studentId);
 
     List<Registration> findByStatusIn(List<RegistrationStatus> statuses);
 
-    List<Registration> findByStudentIdIn(Collection<String> studentIds);
+    List<Registration> findByStudent_IdIn(Collection<String> studentIds);
 
-    List<Registration> findByStudentIdAndStatusIn(String studentId, List<RegistrationStatus> statuses);
+    List<Registration> findByStudent_IdAndStatusIn(String studentId, List<RegistrationStatus> statuses);
 
     boolean existsByBedIdAndStatusIn(String bedId, List<RegistrationStatus> statuses);
 
     /** Ràng buộc 1 đơn / giường / đợt (gọi khi đang giữ khóa bản ghi đợt). */
-    boolean existsByBedIdAndCampaignIdAndStatusIn(String bedId, String campaignId, List<RegistrationStatus> statuses);
+    boolean existsByBedIdAndCampaign_IdAndStatusIn(String bedId, String campaignId, List<RegistrationStatus> statuses);
 
     List<Registration> findByBedIdAndStatusIn(String bedId, List<RegistrationStatus> statuses);
 
-    List<Registration> findByCampaignIdAndStatusIn(String campaignId, List<RegistrationStatus> statuses);
+    List<Registration> findByCampaign_IdAndStatusIn(String campaignId, List<RegistrationStatus> statuses);
 
     /** Đơn theo kỳ đã duyệt, tới ngày bắt đầu ở nhưng chưa bàn giao giường. */
     @Query("select registration from Registration registration where registration.status = :status "
@@ -40,13 +40,13 @@ public interface RegistrationRepository
     List<Registration> findDueForBedHandover(
             @Param("status") RegistrationStatus status, @Param("today") java.time.LocalDate today);
 
-    boolean existsByCampaignId(String campaignId);
+    boolean existsByCampaign_Id(String campaignId);
 
-    long countByCampaignIdAndStatusIn(String campaignId, List<RegistrationStatus> statuses);
+    long countByCampaign_IdAndStatusIn(String campaignId, List<RegistrationStatus> statuses);
 
-    long countByCampaignIdAndCohortAndStatusIn(String campaignId, String cohort, List<RegistrationStatus> statuses);
+    long countByCampaign_IdAndCohortAndStatusIn(String campaignId, String cohort, List<RegistrationStatus> statuses);
 
-    long countByCampaignIdAndBuildingIdAndStatusIn(
+    long countByCampaign_IdAndBuildingIdAndStatusIn(
             String campaignId, String buildingId, List<RegistrationStatus> statuses);
 
     /** Đơn đang chiếm suất theo [cohort, buildingId, status] — gom nhóm để thống kê đợt bằng 1 truy vấn. */

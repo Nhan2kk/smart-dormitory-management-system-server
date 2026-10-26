@@ -46,7 +46,7 @@ public record RegistrationResponse(
     public static RegistrationResponse from(Registration registration) {
         return new RegistrationResponse(
                 registration.getId(),
-                registration.getStudentId(),
+                registration.studentId(),
                 registration.getCampaign() != null ? registration.getCampaign().getId() : null,
                 registration.getCampaign() != null ? registration.getCampaign().getCode() : null,
                 registration.getBuilding().getId(),

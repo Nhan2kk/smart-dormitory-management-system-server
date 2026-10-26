@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.refund;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.refund.RefundLogDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RefundLog;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class RefundLogService {
+    private final EntityReferenceResolver references;
   /** Ngày giờ theo giờ Việt Nam. */
   public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -35,10 +37,11 @@ public class RefundLogService {
   private final StudentRepository students;
   private final AttachmentService attachments;
 
-  public RefundLogService(
+  public RefundLogService(EntityReferenceResolver references,
       RefundLogRepository logs,
       StudentRepository students,
       AttachmentService attachments) {
+        this.references = references;
     this.logs = logs;
     this.students = students;
     this.attachments = attachments;
@@ -55,7 +58,7 @@ public class RefundLogService {
     log.setRequestId(entry.requestId());
     log.setRoomCode(entry.roomCode());
     log.setTargetRoomCode(entry.targetRoomCode());
-    log.setStudentId(entry.studentId());
+    log.setStudent(references.student(entry.studentId()));
     Student student = students.findById(entry.studentId()).orElse(null);
     if (student != null) {
       log.setStudentCode(student.getStudentCode());
@@ -73,7 +76,7 @@ public class RefundLogService {
     log.setRefundedAt(entry.refundedAt());
     User actor = entry.actor();
     if (actor != null) {
-      log.setRefundedById(actor.getId());
+      log.setRefundedBy(references.user(actor.getId()));
       log.setRefundedByUsername(actor.getUsername());
       log.setRefundedByName(actor.getFullName());
     }
@@ -156,7 +159,7 @@ public class RefundLogService {
         l.getRequestId(),
         l.getRoomCode(),
         l.getTargetRoomCode(),
-        l.getStudentId(),
+        l.studentId(),
         l.getStudentCode(),
         l.getStudentName(),
         l.getAccountHolder(),

@@ -56,7 +56,7 @@ public record SupportMaintenanceRequestResponse(
             List<StudentFeedbackHistoryItemResponse> studentFeedbackHistory) {
         return new SupportMaintenanceRequestResponse(
                 request.getId(),
-                request.getStudentId(),
+                request.studentId(),
                 request.getStudentCode(),
                 request.getStudentName(),
                 request.getFaculty(),
@@ -77,12 +77,12 @@ public record SupportMaintenanceRequestResponse(
                 request.getProcessedBy(),
                 request.getProcessedAt(),
                 request.getSource().toWireValue(),
-                request.getOriginCheckInAssetId(),
+                request.originCheckInAssetId(),
                 request.getReceivedAt(),
                 request.getRepairedAt(),
                 request.getCostAmount(),
                 request.getCostResponsibility() != null ? request.getCostResponsibility().toWireValue() : null,
-                request.getBillId(),
+                request.billId(),
                 bill,
                 request.getCompletedAt(),
                 request.getCompletedBy(),

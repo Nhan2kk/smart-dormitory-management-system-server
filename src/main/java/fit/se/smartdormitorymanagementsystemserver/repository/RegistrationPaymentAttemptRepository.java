@@ -8,10 +8,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface RegistrationPaymentAttemptRepository extends JpaRepository<RegistrationPaymentAttempt, String> {
     Optional<RegistrationPaymentAttempt> findByPaymentCode(String code);
-    Optional<RegistrationPaymentAttempt> findFirstByRegistrationIdOrderByCreatedAtDesc(String id);
-    Optional<RegistrationPaymentAttempt> findFirstByRegistrationIdAndStatusOrderByCreatedAtDesc(
+    Optional<RegistrationPaymentAttempt> findFirstByRegistration_IdOrderByCreatedAtDesc(String id);
+    Optional<RegistrationPaymentAttempt> findFirstByRegistration_IdAndStatusOrderByCreatedAtDesc(
             String id, PaymentAttemptStatus status);
-    List<RegistrationPaymentAttempt> findByRegistrationIdAndStatus(String id, PaymentAttemptStatus status);
+    List<RegistrationPaymentAttempt> findByRegistration_IdAndStatus(String id, PaymentAttemptStatus status);
     boolean existsByPaymentCode(String code);
     List<RegistrationPaymentAttempt> findByStatus(PaymentAttemptStatus status);
 }

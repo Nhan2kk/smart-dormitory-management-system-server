@@ -2,16 +2,16 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.StudentFeedbackHistoryItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceConfirmRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRepairRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestResponse;
-import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.StudentFeedbackHistoryItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.IssueLocation;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenancePriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceSource;
@@ -114,7 +114,7 @@ public class SupportMaintenanceRequestService {
         request.setIssueLocation(IssueLocation.ROOM);
         request.setPriority(SupportMaintenancePriority.MEDIUM);
         request.setSource(SupportMaintenanceSource.CHECK_IN);
-        request.setOriginCheckInAssetId(asset.getId());
+        request.setOriginCheckInAsset(asset);
         if (residency != null) {
             request.setBuilding(residency.getBuilding());
             request.setRoom(residency.getRoom());
@@ -129,14 +129,14 @@ public class SupportMaintenanceRequestService {
         validatePage(page, size);
         String studentId = currentUserService.getCurrentStudent().getId();
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
-        return PageResponse.from(requestRepository.findByStudentId(studentId, pageable).map(this::toResponseWithAutoConfirm));
+        return PageResponse.from(requestRepository.findByStudent_Id(studentId, pageable).map(this::toResponseWithAutoConfirm));
     }
 
     @Transactional
     public SupportMaintenanceRequestResponse getById(String id) {
         SupportMaintenanceRequest request = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!request.getStudentId().equals(user.getId())) {
+        if (!request.studentId().equals(user.getId())) {
             currentUserService.requireStaff();
         }
         return toResponseWithAutoConfirm(request);
@@ -175,8 +175,8 @@ public class SupportMaintenanceRequestService {
         applyProcessing(request, processRequest);
         // Báo cáo sự cố khi nhận phòng gắn với một tài sản: BQL tiếp nhận = xác nhận tài sản hư hao,
         // tài sản chuyển sang Bảo trì.
-        if (request.getOriginCheckInAssetId() != null) {
-            assetService.markUnderMaintenance(request.getOriginCheckInAssetId());
+        if (request.originCheckInAssetId() != null) {
+            assetService.markUnderMaintenance(request.originCheckInAssetId());
         }
         notifyStudent(request, "RECEIVED", "Yêu cầu đã được tiếp nhận", "Nhân viên đã tiếp nhận yêu cầu sửa chữa của bạn.", NotifyKind.INFO);
         return toResponse(requestRepository.save(request));
@@ -225,12 +225,12 @@ public class SupportMaintenanceRequestService {
 
         if (responsibility == CostResponsibility.STUDENT && costAmount != null && costAmount.signum() > 0) {
             var bill = billService.createFromSupportMaintenance(request, currentUserService.getCurrentUser().getUsername());
-            request.setBillId(bill.getId());
+            request.setBill(bill);
         }
 
-        if (request.getOriginCheckInAssetId() != null) {
+        if (request.originCheckInAssetId() != null) {
             assetService.addMaintenanceRecord(
-                    request.getOriginCheckInAssetId(),
+                    request.originCheckInAssetId(),
                     new AssetMaintenanceRecordRequest(
                             LocalDate.now(),
                             request.getDescription(),
@@ -248,7 +248,7 @@ public class SupportMaintenanceRequestService {
     public SupportMaintenanceRequestResponse confirmByStudent(String id, SupportMaintenanceConfirmRequest confirmRequest) {
         Student student = currentUserService.getCurrentStudent();
         SupportMaintenanceRequest request = findOrThrow(id);
-        if (!request.getStudentId().equals(student.getId())) {
+        if (!request.studentId().equals(student.getId())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu");
         }
         if (request.getStatus() != SupportMaintenanceStatus.REPAIRED) {
@@ -289,8 +289,8 @@ public class SupportMaintenanceRequestService {
             request.setStatus(SupportMaintenanceStatus.REOPENED);
             request.setReopenCount(request.getReopenCount() + 1);
             // Chưa sửa xong: tài sản vẫn Bảo trì (đặt lại phòng khi BQL đã đổi tay trước đó).
-            if (request.getOriginCheckInAssetId() != null) {
-                assetService.markUnderMaintenance(request.getOriginCheckInAssetId());
+            if (request.originCheckInAssetId() != null) {
+                assetService.markUnderMaintenance(request.originCheckInAssetId());
             }
             if (request.getProcessedBy() != null) {
                 notifier.staffMember("MAINTENANCE", request.getId(), "REOPENED:" + request.getReopenCount(),
@@ -307,8 +307,8 @@ public class SupportMaintenanceRequestService {
 
     /** Yêu cầu gắn với tài sản (sự cố khi nhận phòng) đã hoàn tất: tài sản từ Bảo trì về Tốt. */
     private void restoreAssetIfAny(SupportMaintenanceRequest request) {
-        if (request.getOriginCheckInAssetId() != null) {
-            assetService.markRepairedGood(request.getOriginCheckInAssetId());
+        if (request.originCheckInAssetId() != null) {
+            assetService.markRepairedGood(request.originCheckInAssetId());
         }
     }
 
@@ -348,7 +348,7 @@ public class SupportMaintenanceRequestService {
 
     private void notifyStudent(SupportMaintenanceRequest request, String transition, String title,
             String content, NotifyKind kind) {
-        notifier.student("MAINTENANCE", request.getId(), transition, request.getStudentId(), title, content,
+        notifier.student("MAINTENANCE", request.getId(), transition, request.studentId(), title, content,
                 kind, NotificationPriority.IMPORTANT, "/student/requests?kind=supportMaintenance&id=" + request.getId());
     }
 
@@ -377,7 +377,7 @@ public class SupportMaintenanceRequestService {
     }
 
     private void applyStudentSnapshot(SupportMaintenanceRequest request, Student student) {
-        request.setStudentId(student.getId());
+        request.setStudent(student);
         request.setStudentCode(student.getStudentCode());
         request.setStudentName(student.getFullName());
         request.setFaculty(student.getFaculty());
@@ -416,7 +416,7 @@ public class SupportMaintenanceRequestService {
         return SupportMaintenanceRequestResponse.from(
                 request,
                 attachmentService.resolveSummaries(request.getAttachmentIds()),
-                billService.findByIdOrNull(request.getBillId()),
+                billService.findByIdOrNull(request.billId()),
                 attachmentService.resolveSummaries(request.getStudentFeedbackAttachmentIds()),
                 feedbackHistory);
     }

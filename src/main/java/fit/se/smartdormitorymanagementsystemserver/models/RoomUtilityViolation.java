@@ -6,6 +6,8 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /**
  * Lỗi vi phạm nội quy tài chính (chậm đóng điện nước) của MỘT sinh viên. Hóa đơn tính theo phòng,
@@ -24,17 +26,29 @@ public class RoomUtilityViolation {
   @Column(length = 36)
   private String id;
 
-  @Column(nullable = false, length = 36)
-  private String billId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "bill_id", nullable = false, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private RoomUtilityBill bill;
 
-  @Column(nullable = false, length = 36)
-  private String roomId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Room room;
 
   @Column(nullable = false, length = 30)
   private String roomCode;
 
-  @Column(nullable = false, length = 36)
-  private String studentId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Student student;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 30)
@@ -50,16 +64,24 @@ public class RoomUtilityViolation {
   private Instant createdAt;
 
   /** Báo cáo dẫn tới lỗi này (null nếu ghi lỗi cả phòng). */
-  @Column(length = 36)
-  private String reportId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "report_id", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private RoomUtilityReport report;
 
   /** Null ở dữ liệu cũ = ACTIVE. */
   @Enumerated(EnumType.STRING)
   @Column(length = 20)
   private ViolationStatus status;
 
-  @Column(length = 36)
-  private String revokedBy;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "revoked_by", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private User revokedBy;
 
   private Instant revokedAt;
 
@@ -70,4 +92,24 @@ public class RoomUtilityViolation {
   public ViolationStatus currentStatus() {
     return status == null ? ViolationStatus.ACTIVE : status;
   }
+
+    public String billId() {
+        return bill == null ? null : bill.getId();
+    }
+
+    public String roomId() {
+        return room == null ? null : room.getId();
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
+    }
+
+    public String reportId() {
+        return report == null ? null : report.getId();
+    }
+
+    public String revokedById() {
+        return revokedBy == null ? null : revokedBy.getId();
+    }
 }

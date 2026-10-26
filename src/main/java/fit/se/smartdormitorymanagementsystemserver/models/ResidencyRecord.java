@@ -2,22 +2,15 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /** Hồ sơ lưu trú của sinh viên — trước khi triển khai 5 luồng tự phục vụ, resource này chưa tồn
  * tại trong backend (FE mới chỉ mock trang quản trị /records). Mỗi bản ghi là 1 sự kiện trong
@@ -32,8 +25,12 @@ public class ResidencyRecord {
     @Column(length = 36, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "student_id", nullable = false, length = 36)
-    private String studentId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Student student;
 
     /** Mã sinh viên (snapshot từ Student.studentCode tại thời điểm ghi nhận), theo cùng phong cách
      * denormalize với RoomTransferRequest/RoomCheckoutRequest/SupportMaintenanceRequest. */
@@ -51,44 +48,72 @@ public class ResidencyRecord {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "building_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Building building;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "floor_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Floor floor;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room room;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Bed bed;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "old_building_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Building oldBuilding;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "old_floor_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Floor oldFloor;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "old_room_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room oldRoom;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "old_bed_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Bed oldBed;
 
-    @Column(name = "registration_id", length = 40)
-    private String registrationId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "registration_id", nullable = true, columnDefinition = "varchar(40)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Registration registration;
 
-    @Column(name = "room_transfer_request_id", length = 40)
-    private String roomTransferRequestId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "room_transfer_request_id", nullable = true, columnDefinition = "varchar(40)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private RoomTransferRequest roomTransferRequest;
 
-    @Column(name = "room_checkout_request_id", length = 40)
-    private String roomCheckoutRequestId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "room_checkout_request_id", nullable = true, columnDefinition = "varchar(40)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private RoomCheckoutRequest roomCheckoutRequest;
 
     @Column(name = "effective_date", nullable = false)
     private OffsetDateTime effectiveDate;
@@ -125,5 +150,21 @@ public class ResidencyRecord {
             effectiveDate = OffsetDateTime.now(ZoneOffset.UTC);
         }
         createdAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
+    }
+
+    public String registrationId() {
+        return registration == null ? null : registration.getId();
+    }
+
+    public String roomTransferRequestId() {
+        return roomTransferRequest == null ? null : roomTransferRequest.getId();
+    }
+
+    public String roomCheckoutRequestId() {
+        return roomCheckoutRequest == null ? null : roomCheckoutRequest.getId();
     }
 }

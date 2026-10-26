@@ -1,7 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import fit.se.smartdormitorymanagementsystemserver.service.refund.RefundEntry;
-
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRoomTransferCreateRequest;
@@ -10,17 +9,15 @@ import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientRes
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.AssetChecklistItemResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferAcceptRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferApproveRequest;
-import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferInspectionRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferAssetEvaluationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferForceCompleteRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferInspectionRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferMarkRefundedRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferPricePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferProcessRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
@@ -29,6 +26,8 @@ import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
 import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Asset;
@@ -54,6 +53,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferAssetEvaluationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferRequestRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.refund.RefundEntry;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -61,8 +61,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -75,12 +73,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RoomTransferRequestService {
+    private final EntityReferenceResolver references;
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter VN_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -110,7 +109,7 @@ public class RoomTransferRequestService {
     @org.springframework.beans.factory.annotation.Autowired
     private RoomUtilityService roomUtilities;
 
-    public RoomTransferRequestService(
+    public RoomTransferRequestService(EntityReferenceResolver references,
             RoomTransferRequestRepository requestRepository,
             RoomTransferAssetEvaluationRepository assetEvaluationRepository,
             CurrentUserService currentUserService,
@@ -133,6 +132,7 @@ public class RoomTransferRequestService {
             BusinessNotifier notifier,
             RefundRecordingSupport refundRecordingSupport,
             @Value("${app.room-transfer.settlement-deadline-days:3}") long settlementDeadlineDays) {
+        this.references = references;
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
         this.currentUserService = currentUserService;
@@ -163,7 +163,7 @@ public class RoomTransferRequestService {
         // Chưa kiểm tra tài sản phòng vừa nhận thì chưa được chuyển tiếp — nếu không, lần duyệt kế
         // tiếp sẽ đền bù cho hư hỏng mà sinh viên chưa từng có dịp ghi nhận. Đường chuyển sớm hợp lệ là
         // POST /student/check-in/{id}/room-transfer-request (createFromCheckIn — không qua đây).
-        if (checkInRecordRepository.existsByStudentIdAndCheckInTypeAndStatusAndLockedAtIsNull(
+        if (checkInRecordRepository.existsByStudent_IdAndCheckInTypeAndStatusAndLockedAtIsNull(
                 student.getId(), CheckInType.ROOM_TRANSFER, CheckInStatus.PENDING)) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -243,17 +243,17 @@ public class RoomTransferRequestService {
             String originCheckInId,
             Boolean priceDifferenceAcknowledged,
             LocalDate preferredInspectionDate) {
-        if (roomCheckoutRequestRepository.existsActiveByStudentId(student.getId())) {
+        if (roomCheckoutRequestRepository.existsActiveByStudent_Id(student.getId())) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "Bạn đang có yêu cầu trả phòng chưa hoàn tất, không thể tạo yêu cầu chuyển phòng");
         }
-        if (requestRepository.existsByStudentIdAndStatusIn(student.getId(), RoomTransferStatus.AWAITING_PROCESSING)) {
+        if (requestRepository.existsByStudent_IdAndStatusIn(student.getId(), RoomTransferStatus.AWAITING_PROCESSING)) {
             throw new ApiException(
                     HttpStatus.CONFLICT, "Bạn đã có 1 yêu cầu chuyển phòng đang chờ xử lý");
         }
         validateInspectionDate(preferredInspectionDate);
-        if (requestRepository.existsByStudentIdAndStatus(student.getId(), RoomTransferStatus.AWAITING_SETTLEMENT)) {
+        if (requestRepository.existsByStudent_IdAndStatus(student.getId(), RoomTransferStatus.AWAITING_SETTLEMENT)) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "Bạn đang có 1 yêu cầu chuyển phòng chờ tất toán, vui lòng hoàn tất trước khi tạo yêu cầu mới");
@@ -318,7 +318,7 @@ public class RoomTransferRequestService {
             request.setPriceDifferenceAcknowledgedAt(OffsetDateTime.now(ZoneOffset.UTC));
             request.setAcknowledgedPriceDifference(priceDifference);
         }
-        request.setOriginCheckInId(originCheckInId);
+        request.setOriginCheckIn(references.checkInRecord(originCheckInId));
         request.setPreferredInspectionDate(preferredInspectionDate);
         applyStudentSnapshot(request, student);
         request.setCurrentBuilding(current.getBuilding());
@@ -341,14 +341,14 @@ public class RoomTransferRequestService {
         validatePage(page, size);
         String studentId = currentUserService.getCurrentStudent().getId();
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
-        return toPageResponse(requestRepository.findByStudentId(studentId, pageable).map(this::syncSettlement));
+        return toPageResponse(requestRepository.findByStudent_Id(studentId, pageable).map(this::syncSettlement));
     }
 
     @Transactional
     public RoomTransferRequestResponse getById(String id) {
         RoomTransferRequest request = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!request.getStudentId().equals(user.getId())) {
+        if (!request.studentId().equals(user.getId())) {
             currentUserService.requireStaff();
         }
         return toResponse(syncSettlement(request));
@@ -361,7 +361,7 @@ public class RoomTransferRequestService {
     public RoomTransferPricePreviewResponse previewPriceDifference(String id) {
         RoomTransferRequest request = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!request.getStudentId().equals(user.getId())) {
+        if (!request.studentId().equals(user.getId())) {
             currentUserService.requireStaff();
         }
         if (!RoomTransferStatus.AWAITING_PROCESSING.contains(request.getStatus())) {
@@ -370,8 +370,8 @@ public class RoomTransferRequestService {
                     "Yêu cầu đã được xử lý — xem chênh lệch chính thức qua chi tiết yêu cầu");
         }
         return toPricePreviewResponse(
-                calculatePriceBreakdown(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom()),
-                recipientOf(request.getStudentId()));
+                calculatePriceBreakdown(request.studentId(), request.getCurrentRoom(), request.getDesiredRoom()),
+                recipientOf(request.studentId()));
     }
 
     private RefundRecipientResponse recipientOf(String studentId) {
@@ -441,7 +441,7 @@ public class RoomTransferRequestService {
         if (request.getCurrentRoom() == null) {
             return List.of();
         }
-        return assetChecklistBuilder.build(request.getStudentId(), request.getCurrentRoom().getId());
+        return assetChecklistBuilder.build(request.studentId(), request.getCurrentRoom().getId());
     }
 
     /** Bước 1 của BQL: tiếp nhận yêu cầu và chốt ngày kiểm tra tài sản phòng cũ (có thể giữ nguyên ngày sinh viên
@@ -511,7 +511,7 @@ public class RoomTransferRequestService {
     public RoomTransferRequestResponse approve(String id, RoomTransferApproveRequest processRequest) {
         currentUserService.requireStaff();
         RoomTransferRequest request = findOrThrow(id);
-        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.getStudentId(), true);
+        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.studentId(), true);
         if (request.getStatus() != RoomTransferStatus.INSPECTED) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -530,7 +530,7 @@ public class RoomTransferRequestService {
         // Chênh lệch giá phòng — dương nghĩa là phòng mới đắt hơn (SV phải nộp thêm), âm nghĩa là
         // phòng mới rẻ hơn (KTX phải hoàn trả lại phần chênh lệch cho SV).
         BigDecimal priceDifference =
-                calculatePriceDifference(request.getStudentId(), request.getCurrentRoom(), request.getDesiredRoom());
+                calculatePriceDifference(request.studentId(), request.getCurrentRoom(), request.getDesiredRoom());
 
         // Có chênh lệch giá thì sinh viên phải đã xác nhận sẽ thanh toán/nhận mới được duyệt (các bước tiếp theo).
         if (priceDifference.signum() != 0 && !request.isPriceDifferenceAcknowledged()) {
@@ -684,7 +684,7 @@ public class RoomTransferRequestService {
     public RoomTransferRequestResponse forceComplete(String id, RoomTransferForceCompleteRequest processRequest) {
         currentUserService.requireStaff();
         RoomTransferRequest request = findOrThrow(id);
-        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.getStudentId(), true);
+        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.studentId(), true);
         if (request.getStatus() != RoomTransferStatus.AWAITING_SETTLEMENT
                 && request.getStatus() != RoomTransferStatus.EXPIRED) {
             throw new ApiException(
@@ -724,8 +724,8 @@ public class RoomTransferRequestService {
             return request;
         }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        if (isFinanciallyClear(request) && !roomUtilities.canDepart(request.getCurrentRoom().getId(),request.getStudentId())) return request;
-        if (isFinanciallyClear(request) && roomUtilities.canDepart(request.getCurrentRoom().getId(),request.getStudentId())) {
+        if (isFinanciallyClear(request) && !roomUtilities.canDepart(request.getCurrentRoom().getId(),request.studentId())) return request;
+        if (isFinanciallyClear(request) && roomUtilities.canDepart(request.getCurrentRoom().getId(),request.studentId())) {
             completeTransfer(request, now);
             request.setStatus(RoomTransferStatus.APPROVED);
             request.setSettledAt(now);
@@ -760,7 +760,7 @@ public class RoomTransferRequestService {
      * (allMatch trên stream rỗng luôn true) — đúng cho trường hợp chỉ chờ hoàn trả, không có bill. */
     private void notifyStudent(RoomTransferRequest request, String transition, String title,
             String content, NotifyKind kind) {
-        notifier.student("ROOM_TRANSFER", request.getId(), transition, request.getStudentId(), title,
+        notifier.student("ROOM_TRANSFER", request.getId(), transition, request.studentId(), title,
                 content, kind, NotificationPriority.IMPORTANT, "/student/requests?kind=roomTransfer&id=" + request.getId());
     }
 
@@ -780,20 +780,20 @@ public class RoomTransferRequestService {
     /** Đổi giường thật + cập nhật hồ sơ lưu trú — chỉ gọi khi thực sự hoàn tất (không cần tất toán,
      * đã tất toán xong, hoặc BQL xác nhận hoàn tất ngoài quy trình). */
     private void completeTransfer(RoomTransferRequest request, OffsetDateTime now) {
-        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.getStudentId(), true);
+        roomUtilities.assertDeparture(request.getCurrentRoom().getId(), request.studentId(), true);
         Bed oldBed = request.getCurrentBed();
         if (oldBed != null) {
             oldBed.setStatus(BedStatus.AVAILABLE);
-            oldBed.setStudentId(null);
+            oldBed.setStudent(null);
             bedRepository.save(oldBed);
-            roomUtilities.afterDeparture(request.getCurrentRoom().getId(),request.getStudentId());
+            roomUtilities.afterDeparture(request.getCurrentRoom().getId(),request.studentId());
         }
         Bed desiredBed = request.getDesiredBed();
         desiredBed.setStatus(BedStatus.OCCUPIED);
-        desiredBed.setStudentId(request.getStudentId());
+        desiredBed.setStudent(request.getStudent());
         bedRepository.save(desiredBed);
 
-        studentRepository.findById(request.getStudentId()).ifPresent(student -> {
+        studentRepository.findById(request.studentId()).ifPresent(student -> {
             StudentPlacement.moveTo(
                     student,
                     request.getDesiredBuilding(),
@@ -804,7 +804,7 @@ public class RoomTransferRequestService {
         });
 
         residencyRecordService.recordRoomTransfer(
-                request.getStudentId(),
+                request.studentId(),
                 request.getId(),
                 request.getCurrentBuilding(),
                 request.getCurrentFloor(),
@@ -842,7 +842,7 @@ public class RoomTransferRequestService {
         if (request.getCurrentRoom() == null) {
             return BigDecimal.ZERO;
         }
-        List<Asset> assets = assetRepository.findByRoomId(request.getCurrentRoom().getId());
+        List<Asset> assets = assetRepository.findByRoom_Id(request.getCurrentRoom().getId());
         Map<String, RoomTransferApproveRequest.AssetInspectionItem> itemsByAssetId = new HashMap<>();
         if (items != null) {
             for (RoomTransferApproveRequest.AssetInspectionItem item : items) {
@@ -953,7 +953,7 @@ public class RoomTransferRequestService {
     }
 
     private void applyStudentSnapshot(RoomTransferRequest request, Student student) {
-        request.setStudentId(student.getId());
+        request.setStudent(student);
         request.setStudentCode(student.getStudentCode());
         request.setStudentName(student.getFullName());
         request.setFaculty(student.getFaculty());
@@ -973,7 +973,7 @@ public class RoomTransferRequestService {
                 ? Map.of()
                 : checkInRecordRepository.findByRoomTransferRequestIdIn(ids).stream()
                         .collect(Collectors.toMap(
-                                CheckInRecord::getRoomTransferRequestId, checkIn -> checkIn, (x, y) -> x));
+                                CheckInRecord::roomTransferRequestId, checkIn -> checkIn, (x, y) -> x));
         return PageResponse.from(page.map(request -> toResponse(request, checkInsByRequestId.get(request.getId()))));
     }
 
@@ -996,7 +996,7 @@ public class RoomTransferRequestService {
                 assetEvaluations,
                 settlementBills,
                 postTransferCheckIn,
-                recipientOf(request.getStudentId()));
+                recipientOf(request.studentId()));
     }
 
     private RoomTransferRequest findOrThrow(String id) {

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
@@ -14,6 +15,8 @@ import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -26,8 +29,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -38,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ResidencyRecordService {
+    private final EntityReferenceResolver references;
     private static final DateTimeFormatter CODE_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     /** Năm học nhập học bắt đầu từ tháng 8 (theo {@link StudentCohortResolver}). */
@@ -47,10 +49,11 @@ public class ResidencyRecordService {
     private final StudentRepository studentRepository;
     private final RegistrationRepository registrationRepository;
 
-    public ResidencyRecordService(
+    public ResidencyRecordService(EntityReferenceResolver references,
             ResidencyRecordRepository residencyRecordRepository,
             StudentRepository studentRepository,
             RegistrationRepository registrationRepository) {
+        this.references = references;
         this.residencyRecordRepository = residencyRecordRepository;
         this.studentRepository = studentRepository;
         this.registrationRepository = registrationRepository;
@@ -80,7 +83,7 @@ public class ResidencyRecordService {
 
     /** Lần ở hiện tại (hồ sơ mới nhất) của sinh viên: chuyển phòng/trả phòng giữ nguyên thời hạn đăng ký. */
     private void inheritStayPeriod(ResidencyRecord record, String studentId) {
-        residencyRecordRepository.findFirstByStudentIdOrderByEffectiveDateDesc(studentId).ifPresent(previous -> {
+        residencyRecordRepository.findFirstByStudent_IdOrderByEffectiveDateDesc(studentId).ifPresent(previous -> {
             record.setPricingPeriod(previous.getPricingPeriod());
             record.setExpectedEndDate(previous.getExpectedEndDate());
             record.setStayStartDate(previous.getStayStartDate());
@@ -91,14 +94,14 @@ public class ResidencyRecordService {
     @Transactional(readOnly = true)
     public Optional<ResidencyRecord> findCurrent(String studentId) {
         return residencyRecordRepository
-                .findFirstByStudentIdOrderByEffectiveDateDesc(studentId)
+                .findFirstByStudent_IdOrderByEffectiveDateDesc(studentId)
                 .filter(record -> record.getRecordType() != ResidencyRecordType.CHECKOUT);
     }
 
     @Transactional(readOnly = true)
     public ResidencyRecordResponse getCurrentOrThrow(String studentId) {
         return findCurrent(studentId)
-                .map(record -> ResidencyRecordResponse.from(record, studentNames(List.of(record)).get(record.getStudentId())))
+                .map(record -> ResidencyRecordResponse.from(record, studentNames(List.of(record)).get(record.studentId())))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Sinh viên chưa có nơi ở hiện tại"));
     }
 
@@ -106,13 +109,13 @@ public class ResidencyRecordService {
     public ResidencyRecord recordNewStay(
             String studentId, String registrationId, Building building, Floor floor, Room room, Bed bed) {
         ResidencyRecord record = new ResidencyRecord();
-        record.setStudentId(studentId);
+        record.setStudent(references.student(studentId));
         record.setRecordType(ResidencyRecordType.NEW);
         record.setBuilding(building);
         record.setFloor(floor);
         record.setRoom(room);
         record.setBed(bed);
-        record.setRegistrationId(registrationId);
+        record.setRegistration(references.registration(registrationId));
         if (registrationId != null) {
             registrationRepository.findById(registrationId).ifPresent(registration -> {
                 record.setPricingPeriod(registration.getPricingPeriod());
@@ -138,7 +141,7 @@ public class ResidencyRecordService {
             Room newRoom,
             Bed newBed) {
         ResidencyRecord record = new ResidencyRecord();
-        record.setStudentId(studentId);
+        record.setStudent(references.student(studentId));
         record.setRecordType(ResidencyRecordType.ROOM_TRANSFER);
         record.setOldBuilding(oldBuilding);
         record.setOldFloor(oldFloor);
@@ -148,7 +151,7 @@ public class ResidencyRecordService {
         record.setFloor(newFloor);
         record.setRoom(newRoom);
         record.setBed(newBed);
-        record.setRoomTransferRequestId(roomTransferRequestId);
+        record.setRoomTransferRequest(references.roomTransferRequest(roomTransferRequestId));
         inheritStayPeriod(record, studentId);
         // Giá tháng đang áp dụng := giá phòng mới tại thời điểm chuyển; ngày hết hạn ở giữ nguyên.
         if (record.getMonthlyPrice() != null && newRoom != null && newRoom.getPrice() != null) {
@@ -168,13 +171,13 @@ public class ResidencyRecordService {
             Bed bed,
             String endedReason) {
         ResidencyRecord record = new ResidencyRecord();
-        record.setStudentId(studentId);
+        record.setStudent(references.student(studentId));
         record.setRecordType(ResidencyRecordType.CHECKOUT);
         record.setBuilding(building);
         record.setFloor(floor);
         record.setRoom(room);
         record.setBed(bed);
-        record.setRoomCheckoutRequestId(roomCheckoutRequestId);
+        record.setRoomCheckoutRequest(references.roomCheckoutRequest(roomCheckoutRequestId));
         record.setEndedReason(endedReason);
         inheritStayPeriod(record, studentId);
         applyStudentAndCode(record, studentId);
@@ -218,7 +221,7 @@ public class ResidencyRecordService {
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "effectiveDate"));
         Specification<ResidencyRecord> specification = (root, query, cb) -> cb.conjunction();
         if (studentId != null && !studentId.isBlank()) {
-            specification = specification.and((root, query, cb) -> cb.equal(root.get("studentId"), studentId));
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("student").get("id"), studentId));
         }
         if (keyword != null && !keyword.isBlank()) {
             specification = specification.and(keywordFilter(keyword.trim().toLowerCase(Locale.ROOT)));
@@ -236,7 +239,7 @@ public class ResidencyRecordService {
         Page<ResidencyRecord> records = residencyRecordRepository.findAll(specification, pageable);
         Map<String, String> names = studentNames(records.getContent());
         return PageResponse.from(
-                records.map(record -> ResidencyRecordResponse.from(record, names.get(record.getStudentId()))));
+                records.map(record -> ResidencyRecordResponse.from(record, names.get(record.studentId()))));
     }
 
     /** Lọc hồ sơ lưu trú theo niên khóa (năm học nhập học) của sinh viên. */
@@ -258,7 +261,7 @@ public class ResidencyRecordService {
                                     cb.or(
                                             cb.equal(cb.trim(student.get("course")), normalizedCohort),
                                             cb.equal(cb.trim(student.get("course")), spacedCohort)))));
-            return root.get("studentId").in(byCohort);
+            return root.get("student").get("id").in(byCohort);
         };
     }
 
@@ -271,14 +274,14 @@ public class ResidencyRecordService {
             byName.select(student.get("id")).where(cb.like(cb.lower(student.get("fullName")), pattern));
             return cb.or(
                     cb.like(cb.lower(root.get("studentCode")), pattern),
-                    cb.equal(root.get("studentId"), keyword),
-                    root.get("studentId").in(byName));
+                    cb.equal(root.get("student").get("id"), keyword),
+                    root.get("student").get("id").in(byName));
         };
     }
 
     /** Họ tên sinh viên của các hồ sơ, tra một lần cho cả trang. */
     private Map<String, String> studentNames(List<ResidencyRecord> records) {
-        Set<String> ids = records.stream().map(ResidencyRecord::getStudentId).collect(Collectors.toSet());
+        Set<String> ids = records.stream().map(ResidencyRecord::studentId).collect(Collectors.toSet());
         Map<String, String> names = new HashMap<>();
         if (!ids.isEmpty()) {
             studentRepository.findAllById(ids).forEach(student -> names.put(student.getId(), student.getFullName()));

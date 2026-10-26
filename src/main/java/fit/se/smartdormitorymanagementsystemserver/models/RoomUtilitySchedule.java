@@ -3,6 +3,8 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import jakarta.persistence.*;
 import java.time.Instant;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /**
  * Một phiên bản cấu hình lịch chốt, hạn đóng và các mốc xử lý khi chậm đóng điện nước. Mỗi lần BQL
@@ -71,8 +73,16 @@ public class RoomUtilitySchedule {
   /** Thời điểm phiên bản này bắt đầu có hiệu lực. */
   private Instant effectiveFrom;
 
-  @Column(length = 36)
-  private String createdBy;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "created_by", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private User creator;
 
   private Instant createdAt;
+
+    public String createdById() {
+        return creator == null ? null : creator.getId();
+    }
 }

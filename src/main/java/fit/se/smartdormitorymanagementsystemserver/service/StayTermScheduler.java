@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
@@ -51,6 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 public class StayTermScheduler {
+    private final EntityReferenceResolver references;
     private static final Logger log = LoggerFactory.getLogger(StayTermScheduler.class);
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -74,7 +76,7 @@ public class StayTermScheduler {
     private final TransactionTemplate tx;
     private final CampaignReminderConfigurationService reminderConfiguration;
 
-    public StayTermScheduler(
+    public StayTermScheduler(EntityReferenceResolver references,
             RegistrationRepository registrationRepository,
             RegistrationCampaignRepository campaignRepository,
             CampaignTermReminderRepository reminderRepository,
@@ -90,6 +92,7 @@ public class StayTermScheduler {
             AuditLogService auditLogService,
             PlatformTransactionManager transactionManager,
             CampaignReminderConfigurationService reminderConfiguration) {
+        this.references = references;
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
         this.reminderRepository = reminderRepository;
@@ -161,13 +164,13 @@ public class StayTermScheduler {
             Registration registration = record.getRegistration();
             String place = StayTermHandover.placeOf(registration);
             String start = registration.getStayStartDate().format(DATE);
-            notifier.student("CHECKIN", record.getId(), "NOT_CHECKED_IN_REMINDER", record.getStudentId(),
+            notifier.student("CHECKIN", record.getId(), "NOT_CHECKED_IN_REMINDER", record.studentId(),
                     "Bạn chưa nhận phòng",
                     "Bạn được nhận phòng " + place + " từ ngày " + start + " nhưng chưa hoàn tất biên bản nhận phòng.",
                     NotifyKind.WARNING, NotificationPriority.NORMAL, "/student/check-in");
-            String code = studentRepository.findById(record.getStudentId())
+            String code = studentRepository.findById(record.studentId())
                     .map(student -> student.getStudentCode() + " - " + student.getFullName())
-                    .orElse(record.getStudentId());
+                    .orElse(record.studentId());
             notifier.staff("CHECKIN", record.getId(), "NOT_CHECKED_IN_REMINDER", "Sinh viên chưa nhận phòng",
                     "Sinh viên " + code + " chưa nhận phòng " + place + " sau 7 ngày kể từ ngày bắt đầu ở " + start
                             + ".",
@@ -204,13 +207,13 @@ public class StayTermScheduler {
             long daysLeft = ChronoUnit.DAYS.between(today, campaign.getStayEndDate());
             Integer milestone = dueMilestone(daysLeft, milestones);
             if (milestone == null
-                    || reminderRepository.existsByCampaignIdAndKindAndMilestoneLessThanEqual(
+                    || reminderRepository.existsByCampaign_IdAndKindAndMilestoneLessThanEqual(
                             id, CampaignTermReminder.NEXT_CAMPAIGN, milestone)
                     || campaignService.findNextCampaign(campaign).isPresent()) {
                 return;
             }
             CampaignTermReminder reminder = new CampaignTermReminder();
-            reminder.setCampaignId(id);
+            reminder.setCampaign(references.registrationCampaign(id));
             reminder.setKind(CampaignTermReminder.NEXT_CAMPAIGN);
             reminder.setMilestone(milestone);
             reminderRepository.save(reminder);
@@ -244,12 +247,12 @@ public class StayTermScheduler {
             List<String> ids = residents(campaign).stream().map(Registration::getId).toList();
             each(ids, id -> registrationRepository.findById(id).ifPresent(registration -> {
                 if (renewsSameBed(registration)
-                        || checkoutRepository.existsByStudentIdAndRequestTypeAndExpectedCheckoutDate(
-                                registration.getStudentId(), RoomCheckoutRequestType.TERM_END,
+                        || checkoutRepository.existsByStudent_IdAndRequestTypeAndExpectedCheckoutDate(
+                                registration.studentId(), RoomCheckoutRequestType.TERM_END,
                                 registration.getStayEndDate())) {
                     return;
                 }
-                studentRepository.findById(registration.getStudentId())
+                studentRepository.findById(registration.studentId())
                         .ifPresent(student -> checkoutService.createTermEnd(student, registration.getStayEndDate()));
             }));
         }
@@ -261,7 +264,7 @@ public class StayTermScheduler {
      */
     private List<Registration> residents(RegistrationCampaign campaign) {
         return registrationRepository
-                .findByCampaignIdAndStatusIn(campaign.getId(), List.of(RegistrationStatus.APPROVED))
+                .findByCampaign_IdAndStatusIn(campaign.getId(), List.of(RegistrationStatus.APPROVED))
                 .stream()
                 .filter(registration -> registration.hasStayTerm() && registration.getBedHandedOverAt() != null)
                 .toList();
@@ -275,7 +278,7 @@ public class StayTermScheduler {
         return registrationRepository.findByBedIdAndStatusIn(
                 registration.getBed().getId(), TermBedPolicy.HOLDING_STATUSES).stream()
                 .anyMatch(other -> !other.getId().equals(registration.getId())
-                        && other.getStudentId().equals(registration.getStudentId())
+                        && other.studentId().equals(registration.studentId())
                         && other.hasStayTerm()
                         && other.getStayStartDate().isAfter(registration.getStayEndDate()));
     }
@@ -286,12 +289,12 @@ public class StayTermScheduler {
         List<String> ids = campaignRepository.findStayTermEndingBetween(today, today.plusDays(TERM_END_NOTICE_DAYS))
                 .stream().map(RegistrationCampaign::getId).toList();
         each(ids, id -> campaignRepository.findById(id).ifPresent(campaign -> {
-            if (reminderRepository.existsByCampaignIdAndKindAndMilestone(
+            if (reminderRepository.existsByCampaign_IdAndKindAndMilestone(
                     id, CampaignTermReminder.TERM_END_NOTICE, TERM_END_NOTICE_DAYS)) {
                 return;
             }
             CampaignTermReminder reminder = new CampaignTermReminder();
-            reminder.setCampaignId(id);
+            reminder.setCampaign(references.registrationCampaign(id));
             reminder.setKind(CampaignTermReminder.TERM_END_NOTICE);
             reminder.setMilestone(TERM_END_NOTICE_DAYS);
             reminderRepository.save(reminder);
@@ -299,7 +302,7 @@ public class StayTermScheduler {
             residents(campaign).stream()
                     .filter(registration -> !renewsSameBed(registration))
                     .forEach(registration -> notifier.student("REGISTRATION", registration.getId(),
-                            "TERM_ENDING_3_DAYS", registration.getStudentId(), "Còn 3 ngày hết kỳ lưu trú",
+                            "TERM_ENDING_3_DAYS", registration.studentId(), "Còn 3 ngày hết kỳ lưu trú",
                             "Kỳ lưu trú kết thúc ngày " + end + ". Vui lòng dọn phòng và thanh toán các khoản còn nợ"
                                     + " trước khi trả phòng.",
                             NotifyKind.WARNING, NotificationPriority.IMPORTANT, "/student/requests"));

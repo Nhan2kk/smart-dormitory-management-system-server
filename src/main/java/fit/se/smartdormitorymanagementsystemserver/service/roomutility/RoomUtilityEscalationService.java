@@ -47,7 +47,7 @@ public class RoomUtilityEscalationService {
     calculator.fillMissing(
         b,
         policy,
-        b.getScheduleId() != null ? b.getScheduleId() : schedules.snapshotIdAt(b.getIssuedAt()));
+        b.scheduleId() != null ? b.scheduleId() : schedules.snapshotIdAt(b.getIssuedAt()));
     handleDueSoon(b, now);
     if (!now.isBefore(b.getDueAt())) {
       handleOverdue(b, now);
@@ -142,7 +142,7 @@ public class RoomUtilityEscalationService {
   private void handleGraceEnd(RoomUtilityBill b, RoomUtilityPolicy policy, Instant now) {
     if (b.getViolationRecordedAt() != null || now.isBefore(b.getGraceEndsAt())) return;
     long pending =
-        reports.findByBillIdOrderByCreatedAtAsc(b.getId()).stream()
+        reports.findByBill_IdOrderByCreatedAtAsc(b.getId()).stream()
             .filter(r -> r.currentStatus() == UtilityReportStatus.PENDING)
             .count();
     if (pending > 0) {

@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /**
  * Nhật ký một lần KTX hoàn tiền cho sinh viên. Ghi một lần lúc BQL xác nhận đã hoàn (kèm minh chứng)
@@ -52,8 +54,12 @@ public class RefundLog {
 
   // ── Sinh viên nhận tiền (chụp lúc hoàn) ────────────────────────────────────────
 
-  @Column(name = "student_id", nullable = false, length = 36)
-  private String studentId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Student student;
 
   @Column(length = 30)
   private String studentCode;
@@ -100,8 +106,12 @@ public class RefundLog {
   @Column(name = "refunded_at", nullable = false)
   private OffsetDateTime refundedAt;
 
-  @Column(length = 36)
-  private String refundedById;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "refunded_by_id", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private User refundedBy;
 
   @Column(length = 100)
   private String refundedByUsername;
@@ -117,4 +127,12 @@ public class RefundLog {
   private String note;
 
   private OffsetDateTime createdAt;
+
+    public String studentId() {
+        return student == null ? null : student.getId();
+    }
+
+    public String refundedById() {
+        return refundedBy == null ? null : refundedBy.getId();
+    }
 }

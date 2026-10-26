@@ -127,9 +127,9 @@ public class SepayReconciliationService {
     private Specification<SepayTransaction> specification(SepayTransactionStatus status, String keyword) {
         List<String> studentIds = keyword == null || keyword.isBlank() ? List.of() : studentsMatching(keyword);
         List<String> registrationIds = studentIds.isEmpty() ? List.of()
-                : registrations.findByStudentIdIn(studentIds).stream().map(Registration::getId).toList();
+                : registrations.findByStudent_IdIn(studentIds).stream().map(Registration::getId).toList();
         List<String> studentBillIds = studentIds.stream()
-                .flatMap(studentId -> bills.findByStudentId(studentId).stream()).map(Bill::getId).toList();
+                .flatMap(studentId -> bills.findByStudent_Id(studentId).stream()).map(Bill::getId).toList();
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isNotNull(root.get("attemptId")));
@@ -140,14 +140,14 @@ public class SepayReconciliationService {
                         cb.like(cb.lower(root.<String>get("code")), like),
                         cb.like(cb.lower(root.<String>get("content")), like),
                         cb.like(cb.lower(root.<String>get("referenceCode")), like),
-                        cb.like(cb.lower(root.<String>get("registrationId")), like),
-                        cb.like(cb.lower(root.<String>get("billId")), like),
-                        cb.like(cb.lower(root.<String>get("roomUtilityBillId")), like)));
+                        cb.like(cb.lower(root.get("registration").get("id")), like),
+                        cb.like(cb.lower(root.get("bill").get("id")), like),
+                        cb.like(cb.lower(root.get("roomUtilityBill").get("id")), like)));
                 if (keyword.trim().chars().allMatch(Character::isDigit)) {
                     any.add(cb.equal(root.get("id"), Long.parseLong(keyword.trim())));
                 }
-                if (!registrationIds.isEmpty()) any.add(root.get("registrationId").in(registrationIds));
-                if (!studentBillIds.isEmpty()) any.add(root.get("billId").in(studentBillIds));
+                if (!registrationIds.isEmpty()) any.add(root.get("registration").get("id").in(registrationIds));
+                if (!studentBillIds.isEmpty()) any.add(root.get("bill").get("id").in(studentBillIds));
                 predicates.add(cb.or(any.toArray(Predicate[]::new)));
             }
             return cb.and(predicates.toArray(Predicate[]::new));
@@ -176,26 +176,26 @@ public class SepayReconciliationService {
         billAttempts.findAllById(attemptIds)
                 .forEach(attempt -> expectedByAttempt.put(attempt.getId(), attempt.getAmountVnd()));
         if(roomAttempts!=null)roomAttempts.findAllById(attemptIds).forEach(a -> expectedByAttempt.put(a.getId(),a.getAmountVnd()));
-        var roomById = roomBills==null ? java.util.Map.<String,fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill>of() : roomBills.findAllById(rows.stream().map(SepayTransaction::getRoomUtilityBillId).filter(Objects::nonNull).distinct().toList()).stream().collect(Collectors.toMap(fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill::getId,Function.identity()));
+        var roomById = roomBills==null ? java.util.Map.<String,fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill>of() : roomBills.findAllById(rows.stream().map(SepayTransaction::roomUtilityBillId).filter(Objects::nonNull).distinct().toList()).stream().collect(Collectors.toMap(fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill::getId,Function.identity()));
         Map<String, Registration> registrationById = registrations.findAllById(
-                        rows.stream().map(SepayTransaction::getRegistrationId).filter(Objects::nonNull).distinct().toList())
+                        rows.stream().map(SepayTransaction::registrationId).filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Registration::getId, Function.identity()));
         Map<String, Bill> billById = bills.findAllById(
-                        rows.stream().map(SepayTransaction::getBillId).filter(Objects::nonNull).distinct().toList())
+                        rows.stream().map(SepayTransaction::billId).filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Bill::getId, Function.identity()));
         List<String> studentIds = Stream.concat(
-                        registrationById.values().stream().map(Registration::getStudentId),
-                        billById.values().stream().map(Bill::getStudentId))
+                        registrationById.values().stream().map(Registration::studentId),
+                        billById.values().stream().map(Bill::studentId))
                 .distinct().toList();
         Map<String, Student> studentById = directory.students(studentIds);
         Map<String, Registration> placements = directory.placements(
-                billById.values().stream().map(Bill::getStudentId).distinct().toList());
+                billById.values().stream().map(Bill::studentId).distinct().toList());
         return rows.stream().map(tx -> {
-            var roomBill=roomById.get(tx.getRoomUtilityBillId());
-            Registration registration = registrationById.get(tx.getRegistrationId());
-            Bill bill = billById.get(tx.getBillId());
-            String studentId = registration != null ? registration.getStudentId()
-                    : bill == null ? null : bill.getStudentId();
+            var roomBill=roomById.get(tx.roomUtilityBillId());
+            Registration registration = registrationById.get(tx.registrationId());
+            Bill bill = billById.get(tx.billId());
+            String studentId = registration != null ? registration.studentId()
+                    : bill == null ? null : bill.studentId();
             Student student = studentId == null ? null : studentById.get(studentId);
             Registration placement = registration != null ? registration
                     : studentId == null ? null : placements.get(studentId);
@@ -213,9 +213,9 @@ public class SepayReconciliationService {
                     expectedByAttempt.get(tx.getAttemptId()),
                     tx.getProcessingStatus().name(),
                     tx.getReviewReason() == null ? null : tx.getReviewReason().name(),
-                    roomBill!=null ? "ROOM_UTILITY" : tx.getBillId() != null ? "BILL" : "REGISTRATION",
-                    tx.getRegistrationId(),
-                    roomBill==null ? tx.getBillId() : roomBill.getId(),
+                    roomBill!=null ? "ROOM_UTILITY" : tx.billId() != null ? "BILL" : "REGISTRATION",
+                    tx.registrationId(),
+                    roomBill==null ? tx.billId() : roomBill.getId(),
                     roomBill==null ? title : "Điện nước phòng "+roomBill.getRoomCode(),
                     student == null ? null : student.getStudentCode(),
                     student == null ? null : student.getFullName(),

@@ -9,12 +9,14 @@ import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -108,7 +110,7 @@ class FixedStayTermTests {
     private static Registration holder(RegistrationCampaign campaign, Bed bed, LocalDate stayEnd) {
         Registration registration = new Registration();
         registration.setId("REG-" + campaign.getId());
-        registration.setStudentId("old-student");
+        registration.setStudent(EntityReferenceFixtures.reference(Student.class, "old-student"));
         registration.setCampaign(campaign);
         registration.setBed(bed);
         registration.setStatus(RegistrationStatus.APPROVED);
@@ -125,7 +127,7 @@ class FixedStayTermTests {
         Bed bed = new Bed();
         bed.setId("bed-1");
         bed.setStatus(BedStatus.OCCUPIED);
-        bed.setStudentId("old-student");
+        bed.setStudent(EntityReferenceFixtures.reference(Student.class, "old-student"));
 
         RegistrationRepository repository = Mockito.mock(RegistrationRepository.class);
         TermBedPolicy policy = new TermBedPolicy(repository);

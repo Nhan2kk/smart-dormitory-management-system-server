@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.payment;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
@@ -16,13 +17,15 @@ import org.springframework.stereotype.Component;
 /** Xử lý tiền SePay trả cho hoá đơn phát sinh (webhook gọi khi mã thanh toán thuộc một hoá đơn). */
 @Component
 public class BillSepayPaymentHandler {
+    private final EntityReferenceResolver references;
     private final BillPaymentAttemptRepository attempts;
     private final BillRepository bills;
     private final BillPaymentCompletion completion;
     private final RegistrationPaymentPublisher publisher;
 
-    public BillSepayPaymentHandler(BillPaymentAttemptRepository attempts, BillRepository bills,
+    public BillSepayPaymentHandler(EntityReferenceResolver references, BillPaymentAttemptRepository attempts, BillRepository bills,
             BillPaymentCompletion completion, RegistrationPaymentPublisher publisher) {
+        this.references = references;
         this.attempts = attempts;
         this.bills = bills;
         this.completion = completion;
@@ -47,16 +50,16 @@ public class BillSepayPaymentHandler {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         attempt.setStatus(PaymentAttemptStatus.PAID);
         attempt.setPaidAt(now);
-        attempt.setSepayTransactionId(sepayTransactionId);
+        attempt.setSepayTransaction(references.sepayTransaction(sepayTransactionId));
         attempts.save(attempt);
-        for (BillPaymentAttempt other : attempts.findByBillIdAndStatus(bill.getId(), PaymentAttemptStatus.PENDING)) {
+        for (BillPaymentAttempt other : attempts.findByBill_IdAndStatus(bill.getId(), PaymentAttemptStatus.PENDING)) {
             if (!other.getId().equals(attempt.getId())) {
                 other.setStatus(PaymentAttemptStatus.EXPIRED);
                 attempts.save(other);
             }
         }
         Bill saved = completion.completeBySepay(bill, attempt.getPaymentCode(), sepayTransactionId, now);
-        publisher.publishBill(saved.getStudentId(), new BillPaymentEvent(saved.getId(), attempt.getId(), "PAID",
+        publisher.publishBill(saved.studentId(), new BillPaymentEvent(saved.getId(), attempt.getId(), "PAID",
                 saved.getStatus().name(), now, attempt.getAmountVnd()));
         return null;
     }

@@ -76,7 +76,7 @@ public class StudentResidencyResolver {
         }
         List<String> ids = students.stream().map(Student::getId).toList();
         Set<String> checkoutPending = new HashSet<>(entityManager.createQuery(
-                        "select distinct r.studentId from RoomCheckoutRequest r where r.studentId in :ids and "
+                        "select distinct r.student.id from RoomCheckoutRequest r where r.student.id in :ids and "
                                 + "(r.status in :inProgress or (r.status = :approved and r.vacatedAt is null))",
                         String.class)
                 .setParameter("ids", ids)
@@ -84,7 +84,7 @@ public class StudentResidencyResolver {
                 .setParameter("approved", RoomCheckoutStatus.APPROVED)
                 .getResultList());
         Set<String> awaitingCheckIn = new HashSet<>(entityManager.createQuery(
-                        "select distinct c.studentId from CheckInRecord c where c.studentId in :ids "
+                        "select distinct c.student.id from CheckInRecord c where c.student.id in :ids "
                                 + "and c.checkInType = :type and c.status = :pending and c.lockedAt is null",
                         String.class)
                 .setParameter("ids", ids)
@@ -92,7 +92,7 @@ public class StudentResidencyResolver {
                 .setParameter("pending", CheckInStatus.PENDING)
                 .getResultList());
         Set<String> registering = new HashSet<>(entityManager.createQuery(
-                        "select distinct r.studentId from Registration r where r.studentId in :ids "
+                        "select distinct r.student.id from Registration r where r.student.id in :ids "
                                 + "and r.status in :statuses",
                         String.class)
                 .setParameter("ids", ids)
@@ -170,8 +170,8 @@ public class StudentResidencyResolver {
     private Predicate activeCheckout(Root<Student> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
         Subquery<String> sub = query.subquery(String.class);
         Root<RoomCheckoutRequest> request = sub.from(RoomCheckoutRequest.class);
-        sub.select(request.get("studentId")).where(
-                cb.equal(request.get("studentId"), root.get("id")),
+        sub.select(request.get("student").get("id")).where(
+                cb.equal(request.get("student").get("id"), root.get("id")),
                 cb.or(
                         request.get("status").in(CHECKOUT_IN_PROGRESS),
                         cb.and(cb.equal(request.get("status"), RoomCheckoutStatus.APPROVED),
@@ -182,8 +182,8 @@ public class StudentResidencyResolver {
     private Predicate pendingCheckIn(Root<Student> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
         Subquery<String> sub = query.subquery(String.class);
         Root<CheckInRecord> record = sub.from(CheckInRecord.class);
-        sub.select(record.get("studentId")).where(
-                cb.equal(record.get("studentId"), root.get("id")),
+        sub.select(record.get("student").get("id")).where(
+                cb.equal(record.get("student").get("id"), root.get("id")),
                 cb.equal(record.get("checkInType"), CheckInType.REGISTRATION),
                 cb.equal(record.get("status"), CheckInStatus.PENDING),
                 cb.isNull(record.get("lockedAt")));
@@ -193,8 +193,8 @@ public class StudentResidencyResolver {
     private Predicate registering(Root<Student> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
         Subquery<String> sub = query.subquery(String.class);
         Root<Registration> registration = sub.from(Registration.class);
-        sub.select(registration.get("studentId")).where(
-                cb.equal(registration.get("studentId"), root.get("id")),
+        sub.select(registration.get("student").get("id")).where(
+                cb.equal(registration.get("student").get("id"), root.get("id")),
                 registration.get("status").in(REGISTERING_STATUSES));
         return cb.exists(sub);
     }

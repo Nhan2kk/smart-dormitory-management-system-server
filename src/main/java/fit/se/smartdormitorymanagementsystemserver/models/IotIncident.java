@@ -2,23 +2,18 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentSeverity;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
-import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
+import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Data
 @Builder
@@ -40,8 +35,12 @@ public class IotIncident {
     @Column(name = "room_code", nullable = false, length = 30)
     private String roomCode;
 
-    @Column(name = "room_id", length = 36)
-    private String roomId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "room_id", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Room room;
 
     @Column(name = "data_source", nullable = false, length = 20)
     @Builder.Default
@@ -95,14 +94,22 @@ public class IotIncident {
     @Builder.Default
     private String notificationStatus = "PENDING";
 
-    @Column(name = "acknowledged_by", length = 36)
-    private String acknowledgedBy;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "acknowledged_by", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User acknowledgedBy;
 
     @Column(name = "acknowledged_at")
     private OffsetDateTime acknowledgedAt;
 
-    @Column(name = "resolved_by", length = 36)
-    private String resolvedBy;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "resolved_by", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User resolvedBy;
 
     @Column(name = "resolved_at")
     private OffsetDateTime resolvedAt;
@@ -115,8 +122,12 @@ public class IotIncident {
     @Column(length = 20)
     private IotIncidentVerdict verdict;
 
-    @Column(name = "verdict_by", length = 36)
-    private String verdictBy;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "verdict_by", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User verdictBy;
 
     @Column(name = "verdict_at")
     private OffsetDateTime verdictAt;
@@ -150,5 +161,21 @@ public class IotIncident {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String roomId() {
+        return room == null ? null : room.getId();
+    }
+
+    public String acknowledgedById() {
+        return acknowledgedBy == null ? null : acknowledgedBy.getId();
+    }
+
+    public String resolvedById() {
+        return resolvedBy == null ? null : resolvedBy.getId();
+    }
+
+    public String verdictById() {
+        return verdictBy == null ? null : verdictBy.getId();
     }
 }

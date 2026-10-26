@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
 import java.math.BigDecimal;
@@ -44,7 +45,7 @@ class BillServiceOffsetTests {
     void creditCoversAllDebtsAndLeavesSurplusForPayout() {
         Bill a = bill("A", "100000", BillStatus.PENDING, 5);
         Bill b = bill("B", "150000", BillStatus.FAILED, 1);
-        when(billRepository.findByStudentId(STUDENT)).thenReturn(List.of(b, a));
+        when(billRepository.findByStudent_Id(STUDENT)).thenReturn(List.of(b, a));
 
         BigDecimal applied = billService.offsetDebtWithCredit(STUDENT, new BigDecimal("9350000"));
 
@@ -58,7 +59,7 @@ class BillServiceOffsetTests {
     void creditSmallerThanDebtPaysOldestFirstAndReducesTheNextBill() {
         Bill oldest = bill("Cũ", "100000", BillStatus.PENDING, 10);
         Bill newest = bill("Mới", "250000", BillStatus.PENDING, 1);
-        when(billRepository.findByStudentId(STUDENT)).thenReturn(List.of(newest, oldest));
+        when(billRepository.findByStudent_Id(STUDENT)).thenReturn(List.of(newest, oldest));
 
         BigDecimal applied = billService.offsetDebtWithCredit(STUDENT, new BigDecimal("180000"));
 
@@ -73,7 +74,7 @@ class BillServiceOffsetTests {
     void paidAndCancelledBillsAreIgnoredAndZeroCreditChangesNothing() {
         Bill paid = bill("Đã trả", "100000", BillStatus.PAID, 3);
         Bill pending = bill("Nợ", "50000", BillStatus.PENDING, 2);
-        when(billRepository.findByStudentId(STUDENT)).thenReturn(List.of(paid, pending));
+        when(billRepository.findByStudent_Id(STUDENT)).thenReturn(List.of(paid, pending));
 
         assertMoney("0", billService.offsetDebtWithCredit(STUDENT, BigDecimal.ZERO));
         assertEquals(BillStatus.PENDING, pending.getStatus());

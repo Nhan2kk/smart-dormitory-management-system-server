@@ -10,6 +10,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -31,9 +32,9 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
 
   @Test
   void representativeCannotLeaveBeforeSuccessorAccepts() {
-    account.setProposedRepresentativeId("s2");
+    account.setProposedRepresentative(EntityReferenceFixtures.reference(Student.class, "s2"));
     assertThrows(ApiException.class, () -> service.assertDeparture("room", "s1", false));
-    account.setRepresentativeId("s2");
+    account.setRepresentative(EntityReferenceFixtures.reference(Student.class, "s2"));
     assertDoesNotThrow(() -> service.assertDeparture("room", "s1", false));
   }
 
@@ -45,13 +46,13 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
 
   @Test
   void acceptanceMustComeFromNomineeAndUpdatesResponsibility() {
-    account.setProposedRepresentativeId("s2");
+    account.setProposedRepresentative(EntityReferenceFixtures.reference(Student.class, "s2"));
     assertThrows(ApiException.class, () -> service.respond("room", true));
     actor.setId("s2");
     account.setDebtConfirmedAt(Instant.now());
     service.respond("room", true);
-    assertEquals("s2", account.getRepresentativeId());
-    assertNull(account.getProposedRepresentativeId());
+    assertEquals("s2", account.representativeId());
+    assertNull(account.proposedRepresentativeId());
     assertNull(account.getDebtConfirmedAt());
     verify(handovers).save(any());
     verify(outbox).save(any());
@@ -60,19 +61,19 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
   @Test
   void departedNomineeCannotAccept() {
     actor.setId("s3");
-    account.setProposedRepresentativeId("s3");
+    account.setProposedRepresentative(EntityReferenceFixtures.reference(Student.class, "s3"));
     assertThrows(ApiException.class, () -> service.respond("room", true));
-    assertEquals("s1", account.getRepresentativeId());
+    assertEquals("s1", account.representativeId());
   }
 
   @Test
   void administratorCanReplaceAfterExplicitConfirmation() {
     loginStaff();
-    account.setProposedRepresentativeId("s3");
+    account.setProposedRepresentative(EntityReferenceFixtures.reference(Student.class, "s3"));
     account.setDebtConfirmedAt(Instant.now());
     service.assign(new Assignment("room", "s2", true, "s1"));
-    assertEquals("s2", account.getRepresentativeId());
-    assertNull(account.getProposedRepresentativeId());
+    assertEquals("s2", account.representativeId());
+    assertNull(account.proposedRepresentativeId());
     assertNull(account.getDebtConfirmedAt());
     verify(handovers).save(any());
     verify(outbox).save(any());
@@ -84,16 +85,16 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     assertThrows(
         ApiException.class,
         () -> service.assign(new Assignment("room", "s2", true, "previous-representative")));
-    assertEquals("s1", account.getRepresentativeId());
+    assertEquals("s1", account.representativeId());
     verifyNoInteractions(handovers, outbox);
   }
 
   @Test
   void emptyRoomRepresentativeCanBeAssignedWithoutConfirmation() {
     loginStaff();
-    account.setRepresentativeId(null);
+    account.setRepresentative(null);
     service.assign(new Assignment("room", "s2"));
-    assertEquals("s2", account.getRepresentativeId());
+    assertEquals("s2", account.representativeId());
   }
 
   @Test
@@ -101,7 +102,7 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     loginStaff();
     assertThrows(
         ApiException.class, () -> service.assign(new Assignment("room", "outsider", true, "s1")));
-    assertEquals("s1", account.getRepresentativeId());
+    assertEquals("s1", account.representativeId());
   }
 
   @Test
@@ -112,7 +113,7 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
 
   @Test
   void outstandingRoomDebtRequiresStaffConfirmationAtApproval() {
-    when(bills.findByRoomIdOrderByPeriodToDesc("room")).thenReturn(List.of(bill()));
+    when(bills.findByRoom_IdOrderByPeriodToDesc("room")).thenReturn(List.of(bill()));
     assertThrows(ApiException.class, () -> service.assertDeparture("room", "s2", true));
     account.setDebtConfirmedAt(Instant.now());
     assertDoesNotThrow(() -> service.assertDeparture("room", "s2", true));
@@ -123,28 +124,28 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     var bill = bill();
     bill.setIssuedAt(Instant.now());
     account.setDebtConfirmedAt(Instant.now().minusSeconds(60));
-    when(bills.findByRoomIdOrderByPeriodToDesc("room")).thenReturn(List.of(bill));
+    when(bills.findByRoom_IdOrderByPeriodToDesc("room")).thenReturn(List.of(bill));
     assertThrows(ApiException.class, () -> service.assertDeparture("room", "s2", true));
   }
 
   @Test
   void finalResidentMustSettleEvenIfStaffConfirmedDebt() {
-    when(beds.findByRoomIdOrderByCodeAsc("room")).thenReturn(List.of(bed("s1")));
-    when(bills.findByRoomIdOrderByPeriodToDesc("room")).thenReturn(List.of(bill()));
+    when(beds.findByRoom_IdOrderByCodeAsc("room")).thenReturn(List.of(bed("s1")));
+    when(bills.findByRoom_IdOrderByPeriodToDesc("room")).thenReturn(List.of(bill()));
     account.setDebtConfirmedAt(Instant.now());
     assertThrows(ApiException.class, () -> service.assertDeparture("room", "s1", true));
   }
 
   @Test
   void finalResidentNeedsCurrentCutoff() {
-    when(beds.findByRoomIdOrderByCodeAsc("room")).thenReturn(List.of(bed("s1")));
+    when(beds.findByRoom_IdOrderByCodeAsc("room")).thenReturn(List.of(bed("s1")));
     assertFalse(service.canDepart("room", "s1"));
     account.setLastClosedAt(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS));
     var finalBill = bill();
     finalBill.setStatus("PAID");
     finalBill.setFinalSettlement(true);
     finalBill.setPeriodTo(account.getLastClosedAt());
-    when(bills.findByRoomIdOrderByPeriodToDesc("room")).thenReturn(List.of(finalBill));
+    when(bills.findByRoom_IdOrderByPeriodToDesc("room")).thenReturn(List.of(finalBill));
     assertTrue(service.canDepart("room", "s1"));
   }
 
@@ -153,7 +154,7 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     var b = bill();
     when(bills.findLockedById("bill")).thenReturn(Optional.of(b));
     var a = new RoomUtilityPaymentAttempt();
-    a.setBillId("bill");
+    a.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, "bill"));
     assertEquals(SepayReviewReason.AMOUNT_MISMATCH, service.settle(a, 249999, 1));
     assertEquals("PENDING", b.getStatus());
     verifyNoInteractions(outbox);
@@ -165,7 +166,7 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     b.setStatus("PAID");
     when(bills.findLockedById("bill")).thenReturn(Optional.of(b));
     var a = new RoomUtilityPaymentAttempt();
-    a.setBillId("bill");
+    a.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, "bill"));
     assertEquals(SepayReviewReason.ALREADY_PAID, service.settle(a, 250000, 2));
     verifyNoInteractions(outbox);
   }
@@ -176,15 +177,15 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     when(bills.findLockedById("bill")).thenReturn(Optional.of(b));
     var a = new RoomUtilityPaymentAttempt();
     a.setId("attempt");
-    a.setBillId("bill");
-    a.setStudentId("s1");
+    a.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, "bill"));
+    a.setStudent(EntityReferenceFixtures.reference(Student.class, "s1"));
     a.setStatus("EXPIRED");
-    account.setRepresentativeId("s2");
+    account.setRepresentative(EntityReferenceFixtures.reference(Student.class, "s2"));
     assertNull(service.settle(a, 250000, 7));
     assertEquals("PAID", b.getStatus());
     assertEquals(RoomUtilityBillStage.PAID, b.getStage());
-    assertEquals("s1", b.getPaidBy());
-    assertEquals(7L, b.getSepayTransactionId());
+    assertEquals("s1", b.paidById());
+    assertEquals(7L, b.sepayTransactionId());
     verify(outbox).save(any());
   }
 
@@ -203,8 +204,8 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
       when(bills.findLockedById("bill")).thenReturn(Optional.of(b));
       var a = new RoomUtilityPaymentAttempt();
       a.setId("attempt");
-      a.setBillId("bill");
-      a.setStudentId("s1");
+      a.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, "bill"));
+      a.setStudent(EntityReferenceFixtures.reference(Student.class, "s1"));
       assertNull(service.settle(a, 250000, 99));
       verify(current, never()).requireCurrentUser();
     } finally {
@@ -216,7 +217,7 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
   void repeatedIssueReturnsOriginalBillWithoutBillingAgain() {
     var b = bill();
     account.setLastClosedAt(b.getPeriodTo());
-    when(bills.findByRoomIdOrderByPeriodToDesc("room")).thenReturn(List.of(b));
+    when(bills.findByRoom_IdOrderByPeriodToDesc("room")).thenReturn(List.of(b));
     var result = service.issueInternal(new Issue("room", b.getPeriodTo(), false));
     assertEquals("bill", result.id());
     verifyNoInteractions(telemetry);
@@ -295,7 +296,7 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
   @Test
   void noNewUsageAllowsZeroFinalSettlementWithoutRebilling() {
     loginStaff();
-    when(beds.findByRoomIdOrderByCodeAsc("room")).thenReturn(List.of(bed("s1")));
+    when(beds.findByRoom_IdOrderByCodeAsc("room")).thenReturn(List.of(bed("s1")));
     var result = service.preview(new Issue("room", account.getLastClosedAt(), true));
     assertEquals(BigDecimal.ZERO, result.amount());
     assertEquals(result.from(), result.to());
@@ -348,7 +349,7 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     assertEquals(result.periodTo(), account.getLastClosedAt());
     // Hạn theo lịch (10/02) đã qua so với hiện tại nên được đẩy tới ít nhất 3 ngày sau phát hành.
     assertTrue(result.dueAt().isAfter(Instant.now().plus(Duration.ofDays(2))));
-    assertEquals("schedule", saved.getScheduleId());
+    assertEquals("schedule", saved.scheduleId());
     assertEquals(saved.getDueAt().atZone(BillMilestoneCalculator.ZONE).plusDays(5).toInstant(), saved.getGraceEndsAt());
     assertEquals(8, saved.getDailyReminderHour());
     assertEquals(RoomUtilityBillStage.IN_TERM, saved.getStage());
@@ -368,8 +369,8 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     assertEquals("KTX02345678", result.paymentCode());
     var capture = ArgumentCaptor.forClass(RoomUtilityPaymentAttempt.class);
     verify(attempts).save(capture.capture());
-    assertEquals("s1", capture.getValue().getStudentId());
-    assertEquals("bill", capture.getValue().getBillId());
+    assertEquals("s1", capture.getValue().studentId());
+    assertEquals("bill", capture.getValue().billId());
   }
 
   @Test
@@ -407,8 +408,8 @@ class RoomUtilityServiceTests extends RoomUtilityTestBase {
     assertEquals("CASH", b.getPaymentMethod());
     assertEquals("BL-001", b.getCashReceiptNo());
     assertEquals("proof", b.getCashProofIds());
-    assertEquals("staff", b.getCashCollectedBy());
-    assertEquals("s2", b.getPaidBy());
+    assertEquals("staff", b.cashCollectedById());
+    assertEquals("s2", b.paidById());
     assertEquals("PAID", result.status());
     assertEquals(RoomUtilityBillStage.PAID, result.stage());
     assertThrows(

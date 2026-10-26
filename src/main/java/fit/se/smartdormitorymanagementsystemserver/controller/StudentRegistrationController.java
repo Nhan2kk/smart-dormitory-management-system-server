@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilityRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilitySnapshot;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedHoldRequest;
@@ -14,7 +15,6 @@ import fit.se.smartdormitorymanagementsystemserver.service.payment.RegistrationP
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -39,14 +39,14 @@ public class StudentRegistrationController {
         return ResponseEntity.ok(service.create(request));
     }
 
-    @GetMapping
+    @PostMapping("/mine")
     public ResponseEntity<RegistrationResponse> getRegistration() {
         return ResponseEntity.ok(service.getMine());
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<RegistrationResponse> getRegistration(@PathVariable String id) {
-        return ResponseEntity.ok(service.getById(id));
+    @PostMapping("/detail")
+    public ResponseEntity<RegistrationResponse> getRegistration(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(service.getById(request.id()));
     }
 
     @PostMapping("/{id}/payment-init")

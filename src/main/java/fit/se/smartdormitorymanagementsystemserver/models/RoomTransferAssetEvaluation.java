@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /** Kết quả BQL kiểm tra 1 tài sản của phòng cũ khi duyệt yêu cầu chuyển phòng — nếu có hư hao thì
  * kèm chi phí đền bù và bên chịu trách nhiệm (giống cơ chế của SupportMaintenanceRequest). */
@@ -36,10 +38,14 @@ public class RoomTransferAssetEvaluation {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_transfer_request_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private RoomTransferRequest roomTransferRequest;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "asset_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Asset asset;
 
     @Enumerated(EnumType.STRING)

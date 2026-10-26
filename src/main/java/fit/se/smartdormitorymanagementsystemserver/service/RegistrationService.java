@@ -1,6 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.RegistrationPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilitySnapshot;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedHoldResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationPricePreviewResponse;
@@ -8,20 +10,22 @@ import fit.se.smartdormitorymanagementsystemserver.dto.registration.Registration
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
+import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
-import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
+import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignAudience;
+import fit.se.smartdormitorymanagementsystemserver.models.RegistrationPaymentAttempt;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
@@ -31,20 +35,16 @@ import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignAudienceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignBuildingQuotaRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationPaymentAttemptRepository;
-import fit.se.smartdormitorymanagementsystemserver.models.RegistrationPaymentAttempt;
-import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
-import fit.se.smartdormitorymanagementsystemserver.dto.payment.RegistrationPaymentEvent;
-import fit.se.smartdormitorymanagementsystemserver.service.payment.RegistrationPaymentPublisher;
-import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
+import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.payment.RegistrationPaymentPublisher;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
@@ -55,8 +55,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -176,18 +176,18 @@ public class RegistrationService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tòa không thuộc phạm vi đợt đăng ký");
         }
         requireGenderMatch(student, floor);
-        long occupied = registrationRepository.countByCampaignIdAndStatusIn(campaign.getId(), ACTIVE_STATUSES);
+        long occupied = registrationRepository.countByCampaign_IdAndStatusIn(campaign.getId(), ACTIVE_STATUSES);
         if (occupied >= campaign.getTotalQuota()) {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đăng ký đã hết chỉ tiêu");
         }
         boolean allCohorts = RegistrationCampaignService.ALL_AUDIENCE.equals(audience.getAudienceCode());
         if (!allCohorts && audience.getQuota() != null
-                && registrationRepository.countByCampaignIdAndCohortAndStatusIn(
+                && registrationRepository.countByCampaign_IdAndCohortAndStatusIn(
                         campaign.getId(), audience.getAudienceCode(), ACTIVE_STATUSES) >= audience.getQuota()) {
             throw new ApiException(HttpStatus.CONFLICT, "Khóa " + audience.getAudienceCode() + " đã hết lượt đăng ký");
         }
-        buildingQuotaRepository.findByCampaignIdAndBuildingId(campaign.getId(), building.getId()).ifPresent(quota -> {
-            long used = registrationRepository.countByCampaignIdAndBuildingIdAndStatusIn(
+        buildingQuotaRepository.findByCampaign_IdAndBuildingId(campaign.getId(), building.getId()).ifPresent(quota -> {
+            long used = registrationRepository.countByCampaign_IdAndBuildingIdAndStatusIn(
                     campaign.getId(), building.getId(), ACTIVE_STATUSES);
             if (used >= quota.getQuota()) {
                 throw new ApiException(HttpStatus.CONFLICT, building.getName() + " đã hết chỗ trong đợt đăng ký này");
@@ -202,7 +202,7 @@ public class RegistrationService {
         if (preBooked && termBedPolicy.preBookableFrom(bed, campaign) == null) {
             throw new ApiException(HttpStatus.CONFLICT, "Giường đã được chọn bởi sinh viên khác");
         }
-        if (registrationRepository.existsByBedIdAndCampaignIdAndStatusIn(bed.getId(), campaign.getId(), ACTIVE_STATUSES)) {
+        if (registrationRepository.existsByBedIdAndCampaign_IdAndStatusIn(bed.getId(), campaign.getId(), ACTIVE_STATUSES)) {
             throw new ApiException(HttpStatus.CONFLICT, "Giường đã được đặt cho đợt này", "BED_TAKEN", null);
         }
         if (bedAvailability.heldByOther(bed.getId(), student.getId())) {
@@ -210,7 +210,7 @@ public class RegistrationService {
         }
 
         Registration registration = new Registration();
-        registration.setStudentId(student.getId());
+        registration.setStudent(student);
         registration.setCampaign(campaign);
         registration.setCohort(audience.getAudienceCode());
         registration.setBuilding(building);
@@ -240,7 +240,7 @@ public class RegistrationService {
         // Đặt trước giường đang có người: không đổi trạng thái giường, bàn giao vào ngày bắt đầu ở.
         if (!preBooked) {
             bed.setStatus(BedStatus.RESERVED);
-            bed.setStudentId(student.getId());
+            bed.setStudent(student);
             bedRepository.save(bed);
         }
         bedAvailability.consume(student.getId(), bed.getId());
@@ -278,7 +278,7 @@ public class RegistrationService {
         boolean selectable = bed.getStatus() == BedStatus.AVAILABLE
                 || termBedPolicy.preBookableFrom(bed, campaign) != null;
         if (!selectable || bed.getRoom().getStatus() == RoomStatus.MAINTENANCE
-                || (campaign != null && registrationRepository.existsByBedIdAndCampaignIdAndStatusIn(
+                || (campaign != null && registrationRepository.existsByBedIdAndCampaign_IdAndStatusIn(
                         bed.getId(), campaign.getId(), ACTIVE_STATUSES))) {
             throw new ApiException(HttpStatus.CONFLICT, "Giường đã được chọn bởi sinh viên khác", "BED_TAKEN", null);
         }
@@ -375,7 +375,7 @@ public class RegistrationService {
      * mỗi đợt.
      */
     void requireCanRegister(String studentId, RegistrationCampaign campaign) {
-        for (Registration active : registrationRepository.findByStudentIdAndStatusIn(studentId, ACTIVE_STATUSES)) {
+        for (Registration active : registrationRepository.findByStudent_IdAndStatusIn(studentId, ACTIVE_STATUSES)) {
             if (campaign != null && active.getCampaign() != null
                     && active.getCampaign().getId().equals(campaign.getId())) {
                 throw new ApiException(HttpStatus.CONFLICT, "Bạn đã đăng ký đợt này", "ALREADY_REGISTERED", null);
@@ -394,7 +394,7 @@ public class RegistrationService {
     public RegistrationResponse getMine() {
         Student student = currentUserService.getCurrentStudent();
         Registration registration = registrationRepository
-                .findFirstByStudentIdOrderByCreatedAtDesc(student.getId())
+                .findFirstByStudent_IdOrderByCreatedAtDesc(student.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Chưa có đăng ký KTX nào"));
         registration = registrationRepository.findLockedById(registration.getId()).orElseThrow();
         expireIfNeeded(registration);
@@ -425,7 +425,7 @@ public class RegistrationService {
     public RegistrationResponse cancel(String id) {
         Student student = currentUserService.getCurrentStudent();
         Registration registration = findLockedOrThrow(id);
-        if (!registration.getStudentId().equals(student.getId())) {
+        if (!registration.studentId().equals(student.getId())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký");
         }
         if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
@@ -461,7 +461,7 @@ public class RegistrationService {
     public RegistrationResponse getById(String id) {
         Registration registration = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!registration.getStudentId().equals(user.getId())) {
+        if (!registration.studentId().equals(user.getId())) {
             currentUserService.requireStaff();
         }
         return RegistrationResponse.from(registration);
@@ -517,7 +517,7 @@ public class RegistrationService {
         bedRepository.save(bed);
 
         residencyRecordService.recordNewStay(
-                registration.getStudentId(),
+                registration.studentId(),
                 registration.getId(),
                 registration.getBuilding(),
                 registration.getFloor(),
@@ -535,7 +535,7 @@ public class RegistrationService {
         CheckInRecord checkIn = checkInRecordFactory.createForApprovedRegistration(saved);
         // Hồ sơ sinh viên: vị trí mới + bắt đầu lưu trú từ ngày bắt đầu tính tiền phòng; xoá ngày kết thúc của
         // lần ở trước (nếu không, sinh viên ở lại KTX lần 2 vẫn bị tính là "Đã trả phòng").
-        studentRepository.findById(registration.getStudentId()).ifPresent(student -> {
+        studentRepository.findById(registration.studentId()).ifPresent(student -> {
             StudentPlacement.startStay(
                     student,
                     registration.getBuilding(),
@@ -578,13 +578,13 @@ public class RegistrationService {
     /** Đơn gia hạn cùng giường: sinh viên đang ở chính giường này với một đơn Đã duyệt khác. */
     boolean isSameBedRenewal(Registration registration) {
         Bed bed = registration.getBed();
-        if (!registration.getStudentId().equals(bed.getStudentId()) || bed.getStatus() != BedStatus.OCCUPIED) {
+        if (!registration.studentId().equals(bed.studentId()) || bed.getStatus() != BedStatus.OCCUPIED) {
             return false;
         }
         return registrationRepository.findByBedIdAndStatusIn(bed.getId(), List.of(RegistrationStatus.APPROVED))
                 .stream()
                 .anyMatch(other -> !other.getId().equals(registration.getId())
-                        && other.getStudentId().equals(registration.getStudentId()));
+                        && other.studentId().equals(registration.studentId()));
     }
 
     @Transactional
@@ -633,7 +633,7 @@ public class RegistrationService {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đăng ký chưa mở");
         }
         List<RegistrationCampaignAudience> audiences =
-                campaignAudienceRepository.findByCampaignIdOrderByRegistrationStartAsc(campaign.getId());
+                campaignAudienceRepository.findByCampaign_IdOrderByRegistrationStartAsc(campaign.getId());
         RegistrationCampaignAudience audience = StudentRegistrationCampaignService.matchAudience(audiences, cohort);
         if (audience == null) {
             if (cohort == null) {
@@ -709,21 +709,21 @@ public class RegistrationService {
     }
 
     private void expirePaymentAttempts(Registration registration) {
-        for (var attempt : paymentAttempts.findByRegistrationIdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
+        for (var attempt : paymentAttempts.findByRegistration_IdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
             attempt.setStatus(PaymentAttemptStatus.EXPIRED);
             paymentAttempts.save(attempt);
         }
     }
 
     private void publishPaymentState(Registration registration, String state) {
-        paymentPublisher.publish(registration.getStudentId(), new RegistrationPaymentEvent(
+        paymentPublisher.publish(registration.studentId(), new RegistrationPaymentEvent(
                 registration.getId(), null, state, registration.getStatus().name(), null,
                 registration.getTotalAmount().longValue()));
     }
 
     private void notifyStudent(Registration registration, String transition, String title, String content,
             NotifyKind kind) {
-        notifier.student("REGISTRATION", registration.getId(), transition, registration.getStudentId(),
+        notifier.student("REGISTRATION", registration.getId(), transition, registration.studentId(),
                 title, content, kind, NotificationPriority.IMPORTANT, "/student/register-dorm");
     }
 
@@ -751,7 +751,7 @@ public class RegistrationService {
     private Map<String, Object> registrationState(Registration registration) {
         return Map.of(
                 "status", registration.getStatus().name(),
-                "studentId", registration.getStudentId(),
+                "studentId", registration.studentId(),
                 "campaignId", registration.getCampaign() != null ? registration.getCampaign().getId() : "",
                 "buildingId", registration.getBuilding().getId(),
                 "floorId", registration.getFloor().getId(),
@@ -770,9 +770,9 @@ public class RegistrationService {
     private void releaseBed(Registration registration) {
         Bed bed = registration.getBed();
         // Giường đặt trước (đang có người khác) không thuộc đơn này: không đổi trạng thái.
-        if (bed.getStatus() == BedStatus.RESERVED && registration.getStudentId().equals(bed.getStudentId())) {
+        if (bed.getStatus() == BedStatus.RESERVED && registration.studentId().equals(bed.studentId())) {
             bed.setStatus(BedStatus.AVAILABLE);
-            bed.setStudentId(null);
+            bed.setStudent(null);
             bedRepository.save(bed);
         }
     }

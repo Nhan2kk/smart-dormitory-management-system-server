@@ -12,10 +12,12 @@ import static org.mockito.Mockito.when;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.SepayReviewReason;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.BillPaymentAttempt;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -36,10 +38,10 @@ class BillSepayPaymentHandlerTest {
     BillPaymentAttempt attempt;
 
     @BeforeEach void setup() {
-        handler = new BillSepayPaymentHandler(attempts, bills, completion, publisher);
+        handler = new BillSepayPaymentHandler(EntityReferenceFixtures.resolver(), attempts, bills, completion, publisher);
         bill = new Bill();
         bill.setId("BILL-1");
-        bill.setStudentId("student-1");
+        bill.setStudent(EntityReferenceFixtures.reference(Student.class, "student-1"));
         bill.setStatus(BillStatus.PENDING);
         bill.setAmount(new BigDecimal("200000"));
         attempt = new BillPaymentAttempt();
@@ -55,12 +57,12 @@ class BillSepayPaymentHandlerTest {
         BillPaymentAttempt other = new BillPaymentAttempt();
         other.setId("attempt-2");
         other.setStatus(PaymentAttemptStatus.PENDING);
-        when(attempts.findByBillIdAndStatus("BILL-1", PaymentAttemptStatus.PENDING)).thenReturn(List.of(other));
+        when(attempts.findByBill_IdAndStatus("BILL-1", PaymentAttemptStatus.PENDING)).thenReturn(List.of(other));
         when(completion.completeBySepay(eq(bill), eq("KTXBILL2345"), eq(7L), any())).thenReturn(bill);
 
         assertNull(handler.settle(attempt, 200_000, 7L));
         assertEquals(PaymentAttemptStatus.PAID, attempt.getStatus());
-        assertEquals(7L, attempt.getSepayTransactionId());
+        assertEquals(7L, attempt.sepayTransactionId());
         assertEquals(PaymentAttemptStatus.EXPIRED, other.getStatus());
         verify(publisher).publishBill(eq("student-1"), any());
     }

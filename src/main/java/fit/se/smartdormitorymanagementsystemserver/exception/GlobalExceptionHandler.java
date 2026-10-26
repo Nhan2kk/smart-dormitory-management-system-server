@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -47,6 +48,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleNoResourceFound(
             NoResourceFoundException exception, HttpServletRequest request) {
         return buildResponse(HttpStatus.NOT_FOUND, "Không tìm thấy API", request.getRequestURI());
+    }
+
+    /** Gọi sai method (vd. GET tới API đã chuyển sang POST) là lỗi của client, không phải lỗi hệ thống. */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMethodNotSupported(
+            HttpRequestMethodNotSupportedException exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.METHOD_NOT_ALLOWED,
+                "API không hỗ trợ phương thức " + exception.getMethod(), request.getRequestURI());
     }
 
     @ExceptionHandler(Exception.class)

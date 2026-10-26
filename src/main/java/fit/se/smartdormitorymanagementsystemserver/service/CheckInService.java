@@ -11,14 +11,14 @@ import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransfer
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
-import fit.se.smartdormitorymanagementsystemserver.models.Registration;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
+import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInAssetEvaluation;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
+import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
@@ -28,8 +28,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferReques
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -77,7 +77,7 @@ public class CheckInService {
     public CheckInRecordResponse getMine() {
         Student student = currentUserService.getCurrentStudent();
         CheckInRecord record = checkInRecordRepository
-                .findFirstByStudentIdAndStatusOrderByCreatedAtDesc(student.getId(), CheckInStatus.PENDING)
+                .findFirstByStudent_IdAndStatusOrderByCreatedAtDesc(student.getId(), CheckInStatus.PENDING)
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND, "Không có biên bản nhận phòng nào đang chờ xử lý"));
         return toResponse(record);
@@ -133,7 +133,7 @@ public class CheckInService {
         record.setLockedAt(now);
         checkInRecordRepository.save(record);
         // Nhận phòng là mốc đầu kỳ điện nước của phòng (nếu phòng chưa có kỳ đang chạy).
-        roomUtilityService.startOnCheckIn(record.getRoom().getId(), record.getStudentId(), now.toInstant());
+        roomUtilityService.startOnCheckIn(record.getRoom().getId(), record.studentId(), now.toInstant());
         notifier.staff("CHECKIN", record.getId(), "COMPLETED", "Sinh viên đã nhận phòng",
                 "Sinh viên đã hoàn tất biên bản nhận phòng.", NotifyKind.SUCCESS,
                 NotificationPriority.NORMAL, "/records");
@@ -186,10 +186,10 @@ public class CheckInService {
                 .map(evaluation -> HandoverAssetResponse.from(
                         evaluation, attachmentService.resolveSummaries(evaluation.getEvidenceAttachmentIds())))
                 .toList();
-        RoomTransferLocationResponse previousLocation = record.getRoomTransferRequestId() == null
+        RoomTransferLocationResponse previousLocation = record.roomTransferRequestId() == null
                 ? null
                 : roomTransferRequestRepository
-                        .findById(record.getRoomTransferRequestId())
+                        .findById(record.roomTransferRequestId())
                         .map(request -> RoomTransferLocationResponse.of(
                                 request.getCurrentBuilding(),
                                 request.getCurrentFloor(),
@@ -208,7 +208,7 @@ public class CheckInService {
         CheckInRecord record = checkInRecordRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy biên bản nhận phòng"));
-        if (!record.getStudentId().equals(student.getId())) {
+        if (!record.studentId().equals(student.getId())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy biên bản nhận phòng");
         }
         return record;

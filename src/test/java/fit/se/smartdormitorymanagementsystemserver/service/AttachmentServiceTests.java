@@ -3,11 +3,14 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Attachment;
 import fit.se.smartdormitorymanagementsystemserver.repository.AttachmentRepository;
-import java.util.List;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +23,7 @@ class AttachmentServiceTests {
     private final AttachmentRepository repository=mock(AttachmentRepository.class);
     private final CurrentUserService user=mock(CurrentUserService.class);
     private final CloudinaryStorageService storage=mock(CloudinaryStorageService.class);
-    private final AttachmentService service=new AttachmentService(repository,user,storage,"attachments");
+    private final AttachmentService service=new AttachmentService(EntityReferenceFixtures.resolver(), repository,user,storage,"attachments");
     @BeforeEach void setup() {
         when(user.getCurrentUserId()).thenReturn("user-1");
         when(storage.upload(any(),anyString(),anyString(),anyString())).thenAnswer(invocation ->

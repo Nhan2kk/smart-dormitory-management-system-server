@@ -35,8 +35,8 @@ public class PaymentStudentDirectory {
     public Map<String, Registration> placements(Collection<String> studentIds) {
         if (studentIds.isEmpty()) return Map.of();
         Map<String, Registration> result = new HashMap<>();
-        Map<String, List<Registration>> byStudent = registrations.findByStudentIdIn(studentIds).stream()
-                .collect(Collectors.groupingBy(Registration::getStudentId));
+        Map<String, List<Registration>> byStudent = registrations.findByStudent_IdIn(studentIds).stream()
+                .collect(Collectors.groupingBy(Registration::studentId));
         Comparator<Registration> newest = Comparator.comparing(Registration::getCreatedAt);
         byStudent.forEach((studentId, list) -> list.stream()
                 .filter(registration -> registration.getStatus() == RegistrationStatus.APPROVED)

@@ -1,5 +1,9 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.RequestBody;
+import fit.se.smartdormitorymanagementsystemserver.dto.bill.StudentBillSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResponse;
@@ -8,11 +12,9 @@ import fit.se.smartdormitorymanagementsystemserver.service.BillService;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.BillPaymentService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -31,17 +33,16 @@ public class StudentBillController {
         this.paymentService = paymentService;
     }
 
-    @GetMapping
+    @PostMapping("/search")
     public ResponseEntity<PageResponse<BillResponse>> getBills(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String status) {
-        return ResponseEntity.ok(service.getMine(page, size, status));
+            @RequestBody(required = false) StudentBillSearchRequest request) {
+        StudentBillSearchRequest filter = request == null ? StudentBillSearchRequest.defaults() : request;
+        return ResponseEntity.ok(service.getMine(filter.page(), filter.size(), filter.status()));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<BillResponse> getBill(@PathVariable String id) {
-        return ResponseEntity.ok(service.getById(id));
+    @PostMapping("/detail")
+    public ResponseEntity<BillResponse> getBill(@Valid @RequestBody IdRequest request) {
+        return ResponseEntity.ok(service.getById(request.id()));
     }
 
     @PostMapping("/{id}/payment-init")

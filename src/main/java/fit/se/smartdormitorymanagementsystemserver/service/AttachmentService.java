@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.attachment.AttachmentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.AttachmentKind;
@@ -22,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
  * vào filesystem của server nữa. */
 @Service
 public class AttachmentService {
+    private final EntityReferenceResolver references;
     private static final java.util.concurrent.Semaphore UPLOAD_SLOTS = new java.util.concurrent.Semaphore(8, true);
     private static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
 
@@ -30,11 +32,12 @@ public class AttachmentService {
     private final CloudinaryStorageService storage;
     private final String folder;
 
-    public AttachmentService(
+    public AttachmentService(EntityReferenceResolver references,
             AttachmentRepository attachmentRepository,
             CurrentUserService currentUserService,
             CloudinaryStorageService storage,
             @Value("${app.cloudinary.attachments-folder:sdms/attachments}") String folder) {
+        this.references = references;
         this.attachmentRepository = attachmentRepository;
         this.currentUserService = currentUserService;
         this.storage = storage;
@@ -98,7 +101,7 @@ public class AttachmentService {
                     attachment.setContentType(file.getContentType());
                     attachment.setSizeBytes(file.getSize());
                     attachment.setKind(resolveKind(file.getContentType()));
-                    attachment.setUploadedBy(owner);
+                    attachment.setUploader(references.user(owner));
                     return attachment;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();

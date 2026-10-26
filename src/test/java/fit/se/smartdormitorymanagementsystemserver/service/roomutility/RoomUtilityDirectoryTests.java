@@ -5,10 +5,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityAccountRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +23,7 @@ class RoomUtilityDirectoryTests {
     var reserved = bed(BedStatus.RESERVED, "s2");
     var available = bed(BedStatus.AVAILABLE, "s3");
     var unassigned = bed(BedStatus.OCCUPIED, null);
-    when(beds.findByRoomIdOrderByCodeAsc("A102"))
+    when(beds.findByRoom_IdOrderByCodeAsc("A102"))
         .thenReturn(List.of(occupied, reserved, available, unassigned, occupied));
     var directory = new RoomUtilityDirectory(
         beds, mock(UserRepository.class), mock(RoomUtilityAccountRepository.class));
@@ -34,7 +36,7 @@ class RoomUtilityDirectoryTests {
   private Bed bed(BedStatus status, String studentId) {
     var bed = new Bed();
     bed.setStatus(status);
-    bed.setStudentId(studentId);
+    bed.setStudent(EntityReferenceFixtures.reference(Student.class, studentId));
     return bed;
   }
 }

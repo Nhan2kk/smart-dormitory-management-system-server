@@ -2,12 +2,14 @@ package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import fit.se.smartdormitorymanagementsystemserver.models.*;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.time.*;
 import org.junit.jupiter.api.Test;
 
 /** Tính hạn đóng và các mốc theo giờ Việt Nam. */
 class BillMilestoneCalculatorTests {
-  private final BillMilestoneCalculator calculator = new BillMilestoneCalculator();
+  private final BillMilestoneCalculator calculator = new BillMilestoneCalculator(EntityReferenceFixtures.resolver());
 
   private static Instant vn(String localDateTime) {
     return LocalDateTime.parse(localDateTime).atZone(BillMilestoneCalculator.ZONE).toInstant();

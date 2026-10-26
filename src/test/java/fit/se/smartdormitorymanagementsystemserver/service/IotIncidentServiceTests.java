@@ -17,6 +17,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentSeverity;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentType;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.IotIncident;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
@@ -26,6 +27,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.NotifyRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -48,7 +50,7 @@ class IotIncidentServiceTests {
 
     @BeforeEach
     void setUp() {
-        service = new IotIncidentService(
+        service = new IotIncidentService(EntityReferenceFixtures.resolver(),
                 incidentRepository,
                 mock(NotifyRepository.class),
                 mock(CurrentUserService.class),

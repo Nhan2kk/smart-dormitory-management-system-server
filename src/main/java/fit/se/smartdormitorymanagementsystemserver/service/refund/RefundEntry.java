@@ -46,7 +46,7 @@ public record RefundEntry(
     return new RefundEntry(
         RefundSource.ROOM_CHECKOUT,
         request.getId(),
-        request.getStudentId(),
+        request.studentId(),
         code(request.getRoom()),
         null,
         request.getRefundPayoutAmount(),
@@ -71,7 +71,7 @@ public record RefundEntry(
     return new RefundEntry(
         RefundSource.ROOM_TRANSFER,
         request.getId(),
-        request.getStudentId(),
+        request.studentId(),
         code(request.getCurrentRoom()),
         code(request.getDesiredRoom()),
         amount,

@@ -47,7 +47,7 @@ public class RegistrationPaymentService {
         if (registration.getPaymentDeadline() == null
                 || !now.plusSeconds(properties.getQrMinRemainingSeconds()).isBefore(registration.getPaymentDeadline()))
             throw new ApiException(HttpStatus.CONFLICT, "Payment window closed", "PAYMENT_WINDOW_CLOSED", null);
-        RegistrationPaymentAttempt attempt = attempts.findFirstByRegistrationIdOrderByCreatedAtDesc(id).orElse(null);
+        RegistrationPaymentAttempt attempt = attempts.findFirstByRegistration_IdOrderByCreatedAtDesc(id).orElse(null);
         if (attempt == null || attempt.getStatus() != PaymentAttemptStatus.PENDING
                 || !attempt.getQrExpiresAt().isAfter(now.plusSeconds(30))) {
             expireAttemptsOf(registration);
@@ -70,9 +70,9 @@ public class RegistrationPaymentService {
     public PaymentStatusResponse getStatus(String id) {
         Registration registration = ownedLocked(id);
         registrationService.expireIfNeeded(registration);
-        var attempt = attempts.findFirstByRegistrationIdOrderByCreatedAtDesc(id).orElse(null);
+        var attempt = attempts.findFirstByRegistration_IdOrderByCreatedAtDesc(id).orElse(null);
         if (registration.getStatus() == RegistrationStatus.APPROVED) {
-            attempt = attempts.findFirstByRegistrationIdAndStatusOrderByCreatedAtDesc(
+            attempt = attempts.findFirstByRegistration_IdAndStatusOrderByCreatedAtDesc(
                     id, PaymentAttemptStatus.PAID).orElse(attempt);
         }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
@@ -86,7 +86,7 @@ public class RegistrationPaymentService {
     }
 
     public void expireAttemptsOf(Registration registration) {
-        for (var attempt : attempts.findByRegistrationIdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
+        for (var attempt : attempts.findByRegistration_IdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
             attempt.setStatus(PaymentAttemptStatus.EXPIRED);
             attempts.save(attempt);
         }
@@ -96,7 +96,7 @@ public class RegistrationPaymentService {
         var student = currentUser.getCurrentStudent();
         Registration registration = registrations.findLockedById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Registration not found"));
-        if (!registration.getStudentId().equals(student.getId()))
+        if (!registration.studentId().equals(student.getId()))
             throw new ApiException(HttpStatus.NOT_FOUND, "Registration not found");
         return registration;
     }

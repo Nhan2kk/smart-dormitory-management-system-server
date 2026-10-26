@@ -8,8 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface BillPaymentAttemptRepository extends JpaRepository<BillPaymentAttempt, String> {
     Optional<BillPaymentAttempt> findByPaymentCode(String code);
-    Optional<BillPaymentAttempt> findFirstByBillIdOrderByCreatedAtDesc(String billId);
-    List<BillPaymentAttempt> findByBillIdAndStatus(String billId, PaymentAttemptStatus status);
+    Optional<BillPaymentAttempt> findFirstByBill_IdOrderByCreatedAtDesc(String billId);
+    List<BillPaymentAttempt> findByBill_IdAndStatus(String billId, PaymentAttemptStatus status);
     List<BillPaymentAttempt> findByStatus(PaymentAttemptStatus status);
     boolean existsByPaymentCode(String code);
 }

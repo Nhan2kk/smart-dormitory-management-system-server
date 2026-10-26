@@ -9,6 +9,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /**
  * Hóa đơn điện nước tổng của một phòng cho một kỳ. Số tiền, thành viên của kỳ và các mốc thời gian
@@ -40,8 +42,12 @@ public class RoomUtilityBill {
   @Column(length = 36)
   private String id;
 
-  @Column(nullable = false, length = 36)
-  private String roomId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Room room;
 
   @Column(nullable = false)
   private String roomCode;
@@ -56,8 +62,12 @@ public class RoomUtilityBill {
   private Instant issuedAt;
 
   /** Trưởng phòng lúc phát hành. */
-  @Column(length = 36)
-  private String representativeId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "representative_id", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Student representative;
 
   /** Thành viên của kỳ (chụp lúc phát hành), ngăn cách bằng dấu phẩy. Dùng để ghi lỗi từng người. */
   @Column(columnDefinition = "TEXT", nullable = false)
@@ -81,16 +91,29 @@ public class RoomUtilityBill {
 
   private boolean finalSettlement;
   private Instant paidAt;
-  private Long sepayTransactionId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "sepay_transaction_id", nullable = true,
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private SepayTransaction sepayTransaction;
 
-  @Column(length = 36)
-  private String paidBy;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "paid_by", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Student payer;
 
   // ── Mốc kế hoạch: tính một lần lúc phát hành (BillMilestoneCalculator) ─────────────────
 
   /** Phiên bản cấu hình đã dùng để tính các mốc. */
-  @Column(length = 36)
-  private String scheduleId;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "schedule_id", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private RoomUtilitySchedule schedule;
 
   /** Bắt đầu nhắc sắp hết hạn. */
   private Instant dueSoonAt;
@@ -164,8 +187,12 @@ public class RoomUtilityBill {
   private Instant serviceRestoredAt;
 
   /** Người BQL thực hiện thao tác dịch vụ gần nhất (tạm ngưng / không tạm ngưng / khôi phục). */
-  @Column(length = 36)
-  private String serviceActionBy;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "service_action_by", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private User serviceActionBy;
 
   /** Ghi chú của thao tác dịch vụ gần nhất. */
   @Column(columnDefinition = "TEXT")
@@ -186,8 +213,12 @@ public class RoomUtilityBill {
   @Column(columnDefinition = "TEXT")
   private String cashProofIds;
 
-  @Column(length = 36)
-  private String cashCollectedBy;
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "cash_collected_by", nullable = true, columnDefinition = "varchar(36)",
+          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private User cashCollectedBy;
 
   @Column(columnDefinition = "TEXT")
   private String cashNote;
@@ -227,4 +258,32 @@ public class RoomUtilityBill {
     else value = RoomUtilityBillStage.IN_TERM;
     return value;
   }
+
+    public String roomId() {
+        return room == null ? null : room.getId();
+    }
+
+    public String scheduleId() {
+        return schedule == null ? null : schedule.getId();
+    }
+
+    public String representativeId() {
+        return representative == null ? null : representative.getId();
+    }
+
+    public String paidById() {
+        return payer == null ? null : payer.getId();
+    }
+
+    public String serviceActionById() {
+        return serviceActionBy == null ? null : serviceActionBy.getId();
+    }
+
+    public String cashCollectedById() {
+        return cashCollectedBy == null ? null : cashCollectedBy.getId();
+    }
+
+    public Long sepayTransactionId() {
+        return sepayTransaction == null ? null : sepayTransaction.getId();
+    }
 }

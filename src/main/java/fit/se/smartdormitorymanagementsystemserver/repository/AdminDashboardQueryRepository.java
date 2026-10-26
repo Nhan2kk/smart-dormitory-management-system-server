@@ -86,7 +86,7 @@ public class AdminDashboardQueryRepository {
     /** Tổng tiền và số sinh viên còn hóa đơn chưa thanh toán đã quá hạn. */
     public Object[] sumOverdueBills(OffsetDateTime now) {
         return entityManager.createQuery("""
-                        select coalesce(sum(b.amount), 0), count(distinct b.studentId) from Bill b
+                        select coalesce(sum(b.amount), 0), count(distinct b.student.id) from Bill b
                         where b.status = :pending and b.dueDate < :now""", Object[].class)
                 .setParameter("pending", BillStatus.PENDING)
                 .setParameter("now", now)
@@ -168,7 +168,7 @@ public class AdminDashboardQueryRepository {
         return entityManager.createQuery("""
                         select count(s) from Student s
                         where s.endDate >= :today and s.endDate <= :until
-                          and s.id in (select b.studentId from Bed b where b.status = :occupied)""", Long.class)
+                          and s.id in (select b.student.id from Bed b where b.status = :occupied)""", Long.class)
                 .setParameter("today", today)
                 .setParameter("until", until)
                 .setParameter("occupied", BedStatus.OCCUPIED)

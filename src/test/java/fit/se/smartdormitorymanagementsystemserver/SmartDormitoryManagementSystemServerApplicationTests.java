@@ -7,19 +7,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import fit.se.smartdormitorymanagementsystemserver.models.RelationshipApiTestSupport;
 import fit.se.smartdormitorymanagementsystemserver.security.JwtService;
 import fit.se.smartdormitorymanagementsystemserver.service.StudentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-class SmartDormitoryManagementSystemServerApplicationTests {
+class SmartDormitoryManagementSystemServerApplicationTests extends RelationshipApiTestSupport {
     @Autowired
     private StudentService studentService;
 

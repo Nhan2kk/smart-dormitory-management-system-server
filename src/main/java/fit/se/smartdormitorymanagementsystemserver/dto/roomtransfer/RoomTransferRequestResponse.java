@@ -75,7 +75,7 @@ public record RoomTransferRequestResponse(
             RefundRecipientResponse refundRecipient) {
         return new RoomTransferRequestResponse(
                 request.getId(),
-                request.getStudentId(),
+                request.studentId(),
                 request.getStudentCode(),
                 request.getStudentName(),
                 request.getFaculty(),
@@ -99,7 +99,7 @@ public record RoomTransferRequestResponse(
                 request.getProcessedNote(),
                 request.getProcessedBy(),
                 request.getProcessedAt(),
-                request.getOriginCheckInId(),
+                request.originCheckInId(),
                 request.getAssetInspectionCompletedAt(),
                 assetEvaluations,
                 request.getPriceDifferenceAmount(),

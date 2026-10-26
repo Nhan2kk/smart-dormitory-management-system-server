@@ -5,8 +5,6 @@ import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillSourceType;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillType;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
@@ -19,7 +17,6 @@ import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -49,7 +46,7 @@ public class BillService {
     @Transactional
     public Bill createFromSupportMaintenance(SupportMaintenanceRequest request, String createdBy) {
         Bill bill = new Bill();
-        bill.setStudentId(request.getStudentId());
+        bill.setStudent(request.getStudent());
         bill.setStudentCode(request.getStudentCode());
         bill.setStudentName(request.getStudentName());
         bill.setBillType(BillType.MAINTENANCE_COST);
@@ -66,7 +63,7 @@ public class BillService {
     public Bill createFromCheckoutSettlement(
             RoomCheckoutRequest request, String title, String relatedAsset, BigDecimal amount, String createdBy) {
         Bill bill = new Bill();
-        bill.setStudentId(request.getStudentId());
+        bill.setStudent(request.getStudent());
         bill.setStudentCode(request.getStudentCode());
         bill.setStudentName(request.getStudentName());
         bill.setBillType(BillType.CHECKOUT_SETTLEMENT);
@@ -89,7 +86,7 @@ public class BillService {
             OffsetDateTime dueDate,
             String createdBy) {
         Bill bill = new Bill();
-        bill.setStudentId(request.getStudentId());
+        bill.setStudent(request.getStudent());
         bill.setStudentCode(request.getStudentCode());
         bill.setStudentName(request.getStudentName());
         bill.setBillType(BillType.ROOM_TRANSFER_SETTLEMENT);
@@ -115,7 +112,7 @@ public class BillService {
         String studentId = currentUserService.getCurrentStudent().getId();
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         BillStatus parsedStatus = parseStatusOrNull(status);
-        Specification<Bill> specification = (root, query, cb) -> cb.equal(root.get("studentId"), studentId);
+        Specification<Bill> specification = (root, query, cb) -> cb.equal(root.get("student").get("id"), studentId);
         if (parsedStatus != null) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("status"), parsedStatus));
         }
@@ -126,7 +123,7 @@ public class BillService {
     public BillResponse getById(String id) {
         Bill bill = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!bill.getStudentId().equals(user.getId())) {
+        if (!bill.studentId().equals(user.getId())) {
             currentUserService.requireStaff();
         }
         return BillResponse.from(bill);
@@ -170,7 +167,7 @@ public class BillService {
 
     @Transactional(readOnly = true)
     public List<Bill> findAllForStudent(String studentId) {
-        return billRepository.findByStudentId(studentId);
+        return billRepository.findByStudent_Id(studentId);
     }
 
     /** Cấn trừ `credit` (tiền KTX phải hoàn cho sinh viên khi trả phòng) vào các hoá đơn còn nợ (pending/failed) của
@@ -182,7 +179,7 @@ public class BillService {
         if (credit == null || credit.signum() <= 0) {
             return BigDecimal.ZERO;
         }
-        List<Bill> debts = billRepository.findByStudentId(studentId).stream()
+        List<Bill> debts = billRepository.findByStudent_Id(studentId).stream()
                 .filter(bill -> bill.getStatus() == BillStatus.PENDING || bill.getStatus() == BillStatus.FAILED)
                 .sorted(Comparator.comparing(Bill::getCreatedAt))
                 .toList();
@@ -221,7 +218,7 @@ public class BillService {
             String studentId, BillStatus status, BillType billType, String keyword) {
         Specification<Bill> specification = (root, query, cb) -> cb.conjunction();
         if (studentId != null) {
-            specification = specification.and((root, query, cb) -> cb.equal(root.get("studentId"), studentId));
+            specification = specification.and((root, query, cb) -> cb.equal(root.get("student").get("id"), studentId));
         }
         if (status != null) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("status"), status));

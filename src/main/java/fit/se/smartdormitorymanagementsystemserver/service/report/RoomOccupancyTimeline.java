@@ -38,15 +38,15 @@ public class RoomOccupancyTimeline {
       Collection<ResidencyRecord> records, Collection<Bed> beds, Instant now) {
     Map<String, List<Placement>> placements =
         records.stream()
-            .filter(r -> r.getStudentId() != null && r.getEffectiveDate() != null)
+            .filter(r -> r.studentId() != null && r.getEffectiveDate() != null)
             .collect(
                 Collectors.groupingBy(
-                    ResidencyRecord::getStudentId,
+                    ResidencyRecord::studentId,
                     Collectors.mapping(RoomOccupancyTimeline::placementOf, Collectors.toList())));
     placements.values().forEach(list -> list.sort(Comparator.comparing(Placement::at)));
     Map<String, Long> current =
         beds.stream()
-            .filter(b -> b.getStatus() == BedStatus.OCCUPIED && b.getStudentId() != null)
+            .filter(b -> b.getStatus() == BedStatus.OCCUPIED && b.studentId() != null)
             .collect(Collectors.groupingBy(b -> b.getRoom().getId(), Collectors.counting()));
     return new RoomOccupancyTimeline(placements, current, now);
   }

@@ -172,8 +172,8 @@ public class ServerIotTelemetryController {
                         "Thiết bị chưa được gán phòng: " + deviceId);
             }
             payload.put("roomCode", device.getRoomCode());
-            if (device.getRoomId() != null) {
-                payload.put("roomId", device.getRoomId());
+            if (device.roomId() != null) {
+                payload.put("roomId", device.roomId());
             }
             if (device.getBuildingCode() != null) {
                 payload.put("buildingCode", device.getBuildingCode());

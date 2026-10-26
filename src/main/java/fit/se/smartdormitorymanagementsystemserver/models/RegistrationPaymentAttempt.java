@@ -6,6 +6,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -13,6 +15,8 @@ import lombok.Data;
 public class RegistrationPaymentAttempt {
     @Id @Column(length = 40) private String id;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "registration_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Registration registration;
     @Column(name = "payment_code", length = 20, nullable = false, unique = true)
     private String paymentCode;
@@ -21,7 +25,12 @@ public class RegistrationPaymentAttempt {
     private PaymentAttemptStatus status = PaymentAttemptStatus.PENDING;
     @Column(name = "qr_expires_at", nullable = false) private OffsetDateTime qrExpiresAt;
     @Column(name = "paid_at") private OffsetDateTime paidAt;
-    @Column(name = "sepay_transaction_id") private Long sepayTransactionId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "sepay_transaction_id", nullable = true,
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private SepayTransaction sepayTransaction;
     @Column(name = "created_at", nullable = false, updatable = false) private OffsetDateTime createdAt;
     @Column(name = "updated_at", nullable = false) private OffsetDateTime updatedAt;
 
@@ -31,4 +40,8 @@ public class RegistrationPaymentAttempt {
         updatedAt = createdAt;
     }
     @PreUpdate void update() { updatedAt = OffsetDateTime.now(ZoneOffset.UTC); }
+
+    public Long sepayTransactionId() {
+        return sepayTransaction == null ? null : sepayTransaction.getId();
+    }
 }

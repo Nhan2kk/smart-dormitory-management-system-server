@@ -11,5 +11,5 @@ public interface AssetRepository
 
     boolean existsByCodeIgnoreCaseAndIdNot(String code, String id);
 
-    List<Asset> findByRoomId(String roomId);
+    List<Asset> findByRoom_Id(String roomId);
 }

@@ -12,27 +12,27 @@ import org.springframework.data.repository.query.Param;
 
 public interface RoomCheckoutRequestRepository
         extends JpaRepository<RoomCheckoutRequest, String>, JpaSpecificationExecutor<RoomCheckoutRequest> {
-    Page<RoomCheckoutRequest> findByStudentId(String studentId, Pageable pageable);
+    Page<RoomCheckoutRequest> findByStudent_Id(String studentId, Pageable pageable);
 
-    boolean existsByStudentIdAndStatus(String studentId, RoomCheckoutStatus status);
+    boolean existsByStudent_IdAndStatus(String studentId, RoomCheckoutStatus status);
 
-    List<RoomCheckoutRequest> findByStudentIdAndStatus(String studentId, RoomCheckoutStatus status);
+    List<RoomCheckoutRequest> findByStudent_IdAndStatus(String studentId, RoomCheckoutStatus status);
 
     List<RoomCheckoutRequest> findByStatusAndVacatedAtIsNull(RoomCheckoutStatus status);
 
     List<RoomCheckoutRequest> findByStatusIn(java.util.Collection<RoomCheckoutStatus> statuses);
 
     /** Yêu cầu trả phòng chưa kết thúc: đang xử lý (chờ tiếp nhận / kiểm tra / tất toán) hoặc đã duyệt nhưng sinh viên chưa dọn đi. */
-    @Query("select count(r) > 0 from RoomCheckoutRequest r where r.studentId = :studentId and ("
+    @Query("select count(r) > 0 from RoomCheckoutRequest r where r.student.id = :studentId and ("
             + "r.status in (fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.PENDING, "
             + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.INSPECTION_SCHEDULED, "
             + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.INSPECTED, "
             + "fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.AWAITING_SETTLEMENT) or "
             + "(r.status = fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus.APPROVED "
             + "and r.vacatedAt is null))")
-    boolean existsActiveByStudentId(@Param("studentId") String studentId);
+    boolean existsActiveByStudent_Id(@Param("studentId") String studentId);
 
-    boolean existsByStudentIdAndRequestTypeAndExpectedCheckoutDate(
+    boolean existsByStudent_IdAndRequestTypeAndExpectedCheckoutDate(
             String studentId, fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutRequestType requestType,
             java.time.LocalDate expectedCheckoutDate);
 

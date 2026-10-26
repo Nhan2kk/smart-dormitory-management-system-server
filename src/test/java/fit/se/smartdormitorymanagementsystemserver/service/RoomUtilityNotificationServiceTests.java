@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +19,7 @@ class RoomUtilityNotificationServiceTests {
     var service = new RoomUtilityNotificationService(outbox, bills, users, notify);
     var n = new RoomUtilityNotification();
     n.setId("event");
-    n.setBillId("bill");
+    n.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, "bill"));
     n.setReminder(true);
     when(outbox.findLockedById("event")).thenReturn(Optional.of(n));
     var b = new RoomUtilityBill();

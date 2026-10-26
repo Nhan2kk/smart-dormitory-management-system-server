@@ -9,18 +9,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceConfirmRequest;
 import fit.se.smartdormitorymanagementsystemserver.enums.IssueLocation;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenancePriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceSource;
 import fit.se.smartdormitorymanagementsystemserver.enums.SupportMaintenanceStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
-import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.SupportMaintenanceFeedbackRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.SupportMaintenanceRequestRepository;
-import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceConfirmRequest;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -60,13 +62,13 @@ class SupportMaintenanceReceiveTests {
     private SupportMaintenanceRequest pending(String assetId) {
         var request = new SupportMaintenanceRequest();
         request.setId("req-1");
-        request.setStudentId("s1");
+        request.setStudent(EntityReferenceFixtures.reference(Student.class, "s1"));
         request.setStatus(SupportMaintenanceStatus.PENDING);
         request.setIssueType(SupportMaintenanceIssueType.ELECTRICAL);
         request.setIssueLocation(IssueLocation.ROOM);
         request.setPriority(SupportMaintenancePriority.MEDIUM);
         request.setSource(assetId != null ? SupportMaintenanceSource.CHECK_IN : SupportMaintenanceSource.STUDENT_SUBMITTED);
-        request.setOriginCheckInAssetId(assetId);
+        request.setOriginCheckInAsset(EntityReferenceFixtures.reference(Asset.class, assetId));
         when(requests.findById("req-1")).thenReturn(Optional.of(request));
         return request;
     }

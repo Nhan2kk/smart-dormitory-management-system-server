@@ -11,13 +11,15 @@ import static org.mockito.Mockito.when;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
-import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +36,7 @@ class ResidencyRecordServiceTests {
         registrations = mock(RegistrationRepository.class);
         when(records.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(records.findTopByCodeStartingWithOrderByCodeDesc(any())).thenReturn(Optional.empty());
-        service = new ResidencyRecordService(records, mock(StudentRepository.class), registrations);
+        service = new ResidencyRecordService(EntityReferenceFixtures.resolver(), records, mock(StudentRepository.class), registrations);
     }
 
     private Registration registration(PricingPeriod period, OffsetDateTime paidAt) {
@@ -83,7 +85,7 @@ class ResidencyRecordServiceTests {
         previous.setRecordType(ResidencyRecordType.NEW);
         previous.setPricingPeriod(PricingPeriod.SIX_MONTHS);
         previous.setExpectedEndDate(OffsetDateTime.parse("2027-04-16T03:00:00Z"));
-        when(records.findFirstByStudentIdOrderByEffectiveDateDesc("s1")).thenReturn(Optional.of(previous));
+        when(records.findFirstByStudent_IdOrderByEffectiveDateDesc("s1")).thenReturn(Optional.of(previous));
 
         var transfer = service.recordRoomTransfer("s1", "rt-1", null, null, null, null, null, null, null, null);
         assertEquals(previous.getExpectedEndDate(), transfer.getExpectedEndDate());
@@ -110,12 +112,12 @@ class ResidencyRecordServiceTests {
         bed.setId("bed-a102-01");
         bed.setCode("A102-01");
         var latest = new ResidencyRecord();
-        latest.setStudentId("s1");
+        latest.setStudent(EntityReferenceFixtures.reference(Student.class, "s1"));
         latest.setRecordType(ResidencyRecordType.ROOM_TRANSFER);
         latest.setRoom(room);
         latest.setBed(bed);
         latest.setExpectedEndDate(OffsetDateTime.parse("2026-03-10T00:00:00+07:00"));
-        when(records.findFirstByStudentIdOrderByEffectiveDateDesc("s1")).thenReturn(Optional.of(latest));
+        when(records.findFirstByStudent_IdOrderByEffectiveDateDesc("s1")).thenReturn(Optional.of(latest));
 
         var result = service.getCurrentOrThrow("s1");
         assertEquals("A102", result.roomCode());
@@ -128,7 +130,7 @@ class ResidencyRecordServiceTests {
     void latestCheckoutDoesNotExposeThePreviousRoomAsCurrentResidence() {
         var latest = new ResidencyRecord();
         latest.setRecordType(ResidencyRecordType.CHECKOUT);
-        when(records.findFirstByStudentIdOrderByEffectiveDateDesc("s1")).thenReturn(Optional.of(latest));
+        when(records.findFirstByStudent_IdOrderByEffectiveDateDesc("s1")).thenReturn(Optional.of(latest));
         assertTrue(service.findCurrent("s1").isEmpty());
         assertThrows(ApiException.class, () -> service.getCurrentOrThrow("s1"));
     }

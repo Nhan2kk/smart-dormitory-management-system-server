@@ -215,8 +215,8 @@ public class FloorService {
     private boolean inUse(Floor floor) {
         List<String> roomIds = roomRepository.findByFloorId(floor.getId()).stream().map(Room::getId).toList();
         return !roomIds.isEmpty()
-                && (bedRepository.countByStatusAndRoomIdIn(BedStatus.OCCUPIED, roomIds) > 0
-                        || bedRepository.countByStatusAndRoomIdIn(BedStatus.RESERVED, roomIds) > 0);
+                && (bedRepository.countByStatusAndRoom_IdIn(BedStatus.OCCUPIED, roomIds) > 0
+                        || bedRepository.countByStatusAndRoom_IdIn(BedStatus.RESERVED, roomIds) > 0);
     }
 
     private FloorResponse toResponse(Floor floor) {
@@ -226,8 +226,8 @@ public class FloorService {
             return FloorResponse.from(floor, 0, 0, 0);
         }
         List<String> roomIds = rooms.stream().map(Room::getId).toList();
-        int totalBeds = (int) bedRepository.countByRoomIdIn(roomIds);
-        int occupiedBeds = (int) bedRepository.countByStatusAndRoomIdIn(BedStatus.OCCUPIED, roomIds);
+        int totalBeds = (int) bedRepository.countByRoom_IdIn(roomIds);
+        int occupiedBeds = (int) bedRepository.countByStatusAndRoom_IdIn(BedStatus.OCCUPIED, roomIds);
         return FloorResponse.from(floor, roomCount, totalBeds, occupiedBeds);
     }
 

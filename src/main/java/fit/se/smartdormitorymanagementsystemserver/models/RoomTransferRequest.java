@@ -1,21 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.CollectionTable;
-import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -24,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -33,8 +21,12 @@ public class RoomTransferRequest {
     @Column(length = 40, nullable = false, updatable = false)
     private String id;
 
-    @Column(name = "student_id", nullable = false, length = 36)
-    private String studentId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Student student;
 
     @Column(name = "student_code", length = 30)
     private String studentCode;
@@ -63,34 +55,50 @@ public class RoomTransferRequest {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "current_building_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Building currentBuilding;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "current_floor_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Floor currentFloor;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "current_room_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room currentRoom;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "current_bed_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Bed currentBed;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "desired_building_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Building desiredBuilding;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "desired_floor_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Floor desiredFloor;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "desired_room_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Room desiredRoom;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "desired_bed_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private Bed desiredBed;
 
     @Column(nullable = false, length = 500)
@@ -120,8 +128,12 @@ public class RoomTransferRequest {
     @Column(name = "processed_at")
     private OffsetDateTime processedAt;
 
-    @Column(name = "origin_check_in_id", length = 36)
-    private String originCheckInId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "origin_check_in_id", nullable = true, columnDefinition = "varchar(36)",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private CheckInRecord originCheckIn;
 
     /** Ngày sinh viên đề xuất BQL kiểm tra tài sản phòng cũ (null với yêu cầu tạo trước khi có bước kiểm tra). */
     @Column(name = "preferred_inspection_date")
@@ -144,6 +156,8 @@ public class RoomTransferRequest {
     private OffsetDateTime assetInspectionCompletedAt;
 
     @OneToMany(mappedBy = "roomTransferRequest", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private List<RoomTransferAssetEvaluation> assetEvaluations = new ArrayList<>();
 
     /** Chênh lệch tiền phòng (đã prorate theo số ngày còn lại của kỳ ở hiện tại) phải thu thêm —
@@ -224,7 +238,7 @@ public class RoomTransferRequest {
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
-            String prefix = originCheckInId != null ? "YCCP-CI-" : "YCCP-";
+            String prefix = originCheckIn != null ? "YCCP-CI-" : "YCCP-";
             id = prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
@@ -238,5 +252,13 @@ public class RoomTransferRequest {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String studentId() {
+        return student == null ? null : student.getId();
+    }
+
+    public String originCheckInId() {
+        return originCheckIn == null ? null : originCheckIn.getId();
     }
 }

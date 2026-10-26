@@ -58,7 +58,7 @@ public class StayBasisResolver {
                             && registration.getCampaign().getStayStartDate() != null
                     ? registration.getCampaign().getStayStartDate()
                     : registration.getStayStartDate();
-            BigDecimal monthlyPrice = residencyRecordRepository.findFirstByStudentIdOrderByEffectiveDateDesc(studentId)
+            BigDecimal monthlyPrice = residencyRecordRepository.findFirstByStudent_IdOrderByEffectiveDateDesc(studentId)
                     .filter(record -> record.getRecordType() != ResidencyRecordType.CHECKOUT)
                     .map(ResidencyRecord::getMonthlyPrice)
                     .orElse(registration.getMonthlyPrice());
@@ -69,7 +69,7 @@ public class StayBasisResolver {
                     registration, registration.getTotalMonths(), periodStart, monthlyPrice, true));
         }
         return checkInRecordRepository
-                .findFirstByStudentIdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
+                .findFirstByStudent_IdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
                 .filter(checkIn -> checkIn.getRegistration() != null
                         && checkIn.getRegistration().getPricingPeriod() != null
                         && checkIn.getStayStartDate() != null)
@@ -86,7 +86,7 @@ public class StayBasisResolver {
     public Optional<Registration> currentFixedTermRegistration(String studentId) {
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
         List<Registration> all = registrationRepository
-                .findByStudentIdAndStatusIn(studentId, List.of(RegistrationStatus.APPROVED));
+                .findByStudent_IdAndStatusIn(studentId, List.of(RegistrationStatus.APPROVED));
         List<Registration> approved = all.stream().filter(Registration::hasStayTerm).toList();
         boolean legacyStay = all.stream().anyMatch(registration -> registration.getPricingPeriod() != null);
         Comparator<Registration> byStart = Comparator.comparing(Registration::getStayStartDate);

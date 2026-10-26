@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.utilitytariff.TariffDtos;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityNotification;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffVersion;
@@ -19,6 +20,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityNotific
 import fit.se.smartdormitorymanagementsystemserver.repository.UtilityTariffVersionRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityDirectory;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityNotifier;
+import fit.se.smartdormitorymanagementsystemserver.support.EntityReferenceFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.math.BigDecimal;
@@ -53,7 +55,7 @@ class UtilityTariffPublicationTests {
         when(query.getSingleResult()).thenReturn(1);
         when(repository.findByCommodityOrderByEffectiveFromDesc("ELECTRICITY")).thenReturn(List.of());
         when(repository.saveAndFlush(any(UtilityTariffVersion.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        RoomUtilityNotifier notifier = new RoomUtilityNotifier(outbox, directory, audit, users);
+        RoomUtilityNotifier notifier = new RoomUtilityNotifier(EntityReferenceFixtures.resolver(), outbox, directory, audit, users);
         service = new UtilityTariffService(repository, new UtilityPricingService(repository),
                 users, audit, entityManager, notifier, directory);
     }
