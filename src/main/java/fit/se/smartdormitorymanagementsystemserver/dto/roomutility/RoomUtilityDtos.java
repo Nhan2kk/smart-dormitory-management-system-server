@@ -21,8 +21,13 @@ public final class RoomUtilityDtos {
   public record Assignment(
       @NotBlank String roomId,
       @NotBlank String studentId,
-      boolean confirmReplacement,
+      Boolean confirmReplacement,
       String expectedRepresentativeId) {
+    /** Jackson 3 không cho null vào kiểu boolean: FE không gửi trường này thì coi là false. */
+    public Assignment {
+      confirmReplacement = Boolean.TRUE.equals(confirmReplacement);
+    }
+
     public Assignment(String roomId, String studentId) {
       this(roomId, studentId, false, null);
     }
