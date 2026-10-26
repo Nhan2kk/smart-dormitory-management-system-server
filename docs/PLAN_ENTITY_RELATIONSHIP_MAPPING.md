@@ -1,5 +1,8 @@
 # Kế hoạch map lại quan hệ giữa các entity (PostgreSQL)
 
+> **Cập nhật local ngày 26/10/2026:** yêu cầu mới là mọi bảng PostgreSQL cùng thuộc một mạng quan hệ, các quan hệ khai báo trực tiếp trong entity, và gom service cùng đối tượng. Mục **16–18** là thiết kế/trạng thái hiện tại trên working tree `main`; các nhận định giai đoạn 1 về `NO_CONSTRAINT`, 68 quan hệ, không đổi schema và deploy không migration ở các mục cũ chỉ còn là mốc lịch sử. Migration đã áp dụng trên Supabase ngày 26/10/2026; kết quả và seed 21 bảng ở mục 18.
+
+
 > Phạm vi: `smart-dormitory-management-system-server`.
 > Chỉ áp dụng cho entity JPA lưu trong PostgreSQL. Các document MongoDB (`AuditLog`, `Notify`, `Announcement`) **không** thuộc phạm vi này.
 > Nhánh triển khai: `fix/update-map-entity`, mốc code trước refactor: `a4265d8`.
@@ -20,7 +23,7 @@
 | B1 | **Đầu vào của mọi API**: URL, method, path/query param, request body (tên trường, kiểu, định dạng ID dạng chuỗi) | Giữ nguyên endpoint, phân quyền, validation và trường DTO request; chỉ đổi lời gọi accessor entity trong thân hàm khi cần. **Ngoại lệ có chủ đích:** 42 API đọc dữ liệu dạng GET được đổi sang POST theo yêu cầu, cùng lúc cập nhật web và mobile (mục 15); tên trường bộ lọc, giá trị mặc định, phân quyền và response giữ nguyên |
 | B2 | **Đầu ra của mọi API**: mã HTTP, cấu trúc JSON, tên trường, giá trị (gồm cả các trường `studentId`, `billId`… trong response), thông báo lỗi | Giữ nguyên trường DTO response; cho phép sửa thân factory `from(...)`/mapper để lấy ID qua accessor mới. Kiểm chứng bằng so sánh response trước/sau (mục 9) |
 | B3 | **Kết quả nghiệp vụ**: cùng input thì cùng dữ liệu được ghi và cùng output | Mỗi commit chạy lại bộ kiểm thử hợp đồng API và các luồng end-to-end (mục 9) |
-| B4 | **Tên cột trong DB**: không đổi tên, không thêm hoặc xoá cột ở giai đoạn 1 | Quan hệ dùng đúng cột cũ: `@JoinColumn(name = "student_id")` |
+| B4 | **Tên cột và dữ liệu cũ** giữ nguyên; giai đoạn 1 không đổi schema | Yêu cầu nối toàn bộ bảng ở mục 16 bổ sung rõ 7 cột tham chiếu nullable và nới nullability cho sentinel đại diện; có migration riêng, không reset DB |
 | B5 | MongoDB không liên quan | Không đụng `AuditLog`, `Notify`, `Announcement`; tham chiếu Mongo → PostgreSQL vẫn là ID |
 | B6 | Khóa, version và thứ tự ghi trong luồng tiền/giường | Giữ `@Version`, truy vấn khóa, ranh giới transaction, idempotency webhook và thời điểm phát sự kiện sau commit |
 
@@ -81,7 +84,7 @@ public String studentId() {
 3. Accessor `xxxId()` (không có tiền tố `get`) trả ID từ proxy. Hibernate trả ID của proxy **mà không truy vấn DB**, nên hiệu năng giống hệt việc đọc chuỗi trước đây.
    - Không đặt tên `getStudentId()`, để tránh Spring Data và Jackson coi đó là một thuộc tính trùng tên (xem 2.4).
 4. `@ToString.Exclude` + `@EqualsAndHashCode.Exclude` trên **mọi** trường quan hệ, cả cũ lẫn mới.
-5. Chỉ quan hệ một chiều. Không thêm `@OneToMany` ngược, để không đổi hành vi cascade/orphanRemoval.
+5. Giai đoạn 1 chỉ có quan hệ một chiều. Mục 16 bổ sung chiều ngược trên 5 model gốc bằng `mappedBy`, LAZY, không cascade và không orphanRemoval; việc ghi vẫn ở phía entity con.
 6. `ConstraintMode.NO_CONSTRAINT` ở giai đoạn 1 chỉ ngăn Hibernate sinh FK vật lý; **không** tự đảm bảo mọi thao tác `persist`, `merge`, truy vấn hoặc dereference chấp nhận ID mồ côi. Phải có test thực tế ở mục 9. Bật FK là giai đoạn 2.
 7. Kiểu đích cụ thể nhất có thể:
    - `Student` cho ID sinh viên.
@@ -149,6 +152,8 @@ Ký hiệu:
 - `!` cột NOT NULL.
 - Bội số ghi theo chiều *entity nguồn → đích*.
 - Entity không khai báo `@Column(name)` dùng quy tắc mặc định camelCase → snake_case của Spring. Tên cột thực tế phải xác minh bằng `\d <bảng>` ở bước chuẩn bị (mục 6, bước 0).
+
+**Mốc danh mục giai đoạn 1:** 68 quan hệ dưới đây; các thay đổi bổ sung và giá trị kiểm toán cần giữ của yêu cầu hiện tại nằm ở mục 16. Danh mục test hiện có 76 quan hệ phía giữ khóa ngoại.
 
 ### 3.1 Người dùng & phân quyền
 
@@ -420,15 +425,17 @@ Chỉ làm khi cần; vẫn giữ B1–B3.
 
 ### 9.1 Test mapping (H2 trong bộ nhớ, Hibernate thật)
 Đã bổ sung `models/EntityRelationshipMappingTests.java`, đăng ký đủ 53 entity, không nạp Spring context, `.env`, PostgreSQL hoặc MongoDB:
-1. Mỗi quan hệ trong danh mục 68 dòng: lưu nguồn/đích, `flush()` + `clear()`, load lại nguồn, kiểm tra accessor ID, proxy LAZY và load đích.
+1. Mỗi quan hệ trong danh mục hiện tại 76 dòng: lưu nguồn/đích, `flush()` + `clear()`, load lại nguồn, kiểm tra accessor ID, proxy LAZY và load đích.
 2. Đo SQL quanh `getReference` và accessor: không phát sinh SELECT để lấy ID.
-3. Mỗi quan hệ có ca ID không tồn tại: `persist`/`flush`, load lại, Criteria theo ID và `merge` vẫn bảo toàn giá trị.
+3. Mỗi quan hệ có ca ID không tồn tại: `getReference` không SELECT; FK thật từ chối ghi dữ liệu mồ côi. Đây là thay đổi có chủ đích của mục 16 so với giai đoạn 1.
 4. Khởi tạo toàn bộ JPA repository qua `JpaRepositoryFactory` để kiểm tra derived query và JPQL, gồm alias trong subquery.
 5. Test riêng `UserPermissionConfiguration` cập nhật qua shared PK/merge; test sẵn có kiểm tra optimistic locking tài khoản phòng.
-6. `RoomUtilityReport.representativeId = ""` và `RolePermission.grantedBy = "SYSTEM"` giữ nguyên trong DB.
+6. Đại diện trống chuyển sang FK null nhưng accessor API vẫn trả `""`; giá trị kiểm toán `SYSTEM` giữ nguyên ở cột scalar cũ, tham chiếu người cấp riêng để null.
 7. Kiểm tra `null`/blank của resolver, đọc ID trên entity detach, `toString`/`hashCode` của Bill không dereference quan hệ.
 8. Thực thi Specification SePay thật với 3 loại thanh toán, các liên kết còn lại bằng `null`, tìm theo code và ID từng loại.
 9. Thực thi các Specification lưu trú, hồ sơ theo niên khóa/tên sinh viên, hóa đơn cá nhân/quản lý và đại diện đăng ký; thực thi `StudentResidencyResolver.resolve` và hai truy vấn dashboard bị ảnh hưởng, thay vì chỉ kiểm tra các interface repository.
+
+Bổ sung: kiểm tra đủ 53 entity có annotation quan hệ trực tiếp hoặc kế thừa; 5 collection chiều ngược đọc được entity con, LAZY, `toString`/`hashCode` không phát SQL và không cascade/orphanRemoval.
 
 `support/EntityReferenceFixtures` chỉ tạo object ID cho **unit test**. Test schema/persistence phải dùng `Session.getReference`, không dùng object giả vì Hibernate có thể coi nó là transient. Các test schema hoàn tiền/điện nước đã đăng ký đủ graph entity mới.
 
@@ -457,9 +464,10 @@ Các ca trên thực thi những đường Criteria bị đổi. Bộ snapshot H
 - `EntityRelationshipSchemaTests` đối chiếu metadata H2 của toàn bộ graph với `src/test/resources/entity-relationships-schema.txt`, được chụp **trước refactor**: tên/kiểu/độ dài/nullability cột, PK, FK và các cột index/unique index. Mốc không được tự cập nhật để làm test xanh.
 - Giai đoạn 1 trên PostgreSQL: chuẩn hóa phần nhiễu của `pg_dump --schema-only`, phần schema liên quan phải **không đổi**. Không cột mới, không FK mới; giữ cả độ dài, NOT NULL, index/unique và default. H2 xanh **không thay thế** đối chiếu PostgreSQL.
 - Giai đoạn 2: chỉ chênh các FK đã chủ động bật.
-- Đã bổ sung `EntityRelationshipPostgresUpgradeTests`: dựng schema từ **53 entity cũ tại `a4265d8`**, theo đúng chiến lược khởi tạo `ddl-auto=update` của code cũ, bằng fixture `entity-relationships-legacy-postgres.sql` chỉ dành cho test. Chèn dữ liệu mẫu trên schema đó khi ORM chạy `validate`, chụp mọi giá trị/cột/constraint/index, khởi động lại với mapping mới bằng `update` rồi `validate`, đọc lại đủ 68 liên kết và so sánh toàn bộ snapshot.
-- Kết quả PostgreSQL Docker: **67 bảng, 721 dòng và 68 ID quan hệ giữ nguyên**; sentinel `""`, `SYSTEM` và một ID mồ côi vẫn được giữ. Script kiểm kê orphan tìm đúng bản ghi mẫu mà không thay đổi dữ liệu.
-- Lưu ý được kiểm chứng bằng chính model cũ: DDL chế độ `create` và lần khởi tạo bằng `update` có thể khác **tên unique constraint**; `update` có thể sinh thêm unique index nếu schema trước đó chỉ có tên PostgreSQL tự đặt. Fixture dùng DDL `update` gốc để không quy nhầm hành vi sẵn có này cho refactor. DB đã có schema nên ưu tiên `validate` khi deploy.
+- `EntityRelationshipPostgresUpgradeTests` dựng schema từ 53 entity cũ ở `a4265d8`, nạp 70 dòng dữ liệu mẫu gồm username cũ, người dùng đã mất, sentinel `SYSTEM` và đại diện trống. Chạy **migration SQL tạo đầy đủ FK**, rồi khởi động ORM bằng `validate`; không nhờ Hibernate `update` tạo constraint.
+- Kiểm tra migration chạy lặp được; ID mồ côi làm toàn bộ transaction rollback, dữ liệu không bị sửa một phần. Kiểm tra toàn bộ giá trị cũ giữ nguyên, trừ sentinel đại diện `""` chuyển thành null đã nêu; API vẫn trả chuỗi rỗng như cũ.
+- Kết quả cần đạt: 67 bảng, 70 dòng mẫu giữ nguyên và thêm 1 snapshot DEFAULT kỹ thuật, 148 constraint FK thật, 0 bảng đứng riêng và 1 thành phần liên thông. Script SELECT kiểm kê đủ 148 FK không trả orphan.
+- Mốc schema giai đoạn 1 có trong Git tại `9f8fcb0:src/test/resources/entity-relationships-schema.txt`; file snapshot cũ riêng đã được dọn vì không còn test nào sử dụng. Mốc hiện tại ở `entity-relationships-schema.txt` đã duyệt phần chênh: 7 cột mới, 1 thay đổi nullability và các FK/index tương ứng. Không đổi PK, không đổi/xóa cột cũ.
 
 ### 9.4 Hiệu năng
 - Bật tạm `spring.jpa.properties.hibernate.generate_statistics=true` trên môi trường thử.
@@ -478,8 +486,8 @@ Kiểm thử tay, không sửa FE:
 
 ### 9.6 Build
 - Biên dịch: `.\mvnw.cmd -o -q -DskipTests compile`.
-- Chạy toàn bộ với PostgreSQL Docker: **`.\scripts\Test-EntityRelationships.ps1 -Offline`**. Cần Docker Desktop đang chạy và dependency Maven đã cache; bỏ `-Offline` nếu cần tải dependency.
-- Script dựng project Compose `sdms-relationship-retest`, chỉ publish `127.0.0.1:55483`, dùng `mapping_api_test` và `mapping_upgrade_test`. Nó dùng file môi trường trống riêng, không dùng volume triển khai, và dọn container/network test khi kết thúc. Có thể dùng `-Port <cổng>` hoặc `-KeepDatabase` để giữ DB test phục vụ kiểm tra.
+- Chạy toàn bộ với PostgreSQL Docker: **`.\scripts\Test-EntityRelationships.ps1 -Offline -Port 15483`**. Cần Docker Desktop đang chạy và dependency Maven đã cache; bỏ `-Offline` nếu cần tải dependency.
+- Script dựng project Compose `sdms-relationship-retest`, chỉ publish loopback (lượt này dùng `127.0.0.1:15483`; cổng mặc định 55483 bị Windows chặn trên máy hiện tại), dùng `mapping_api_test` và `mapping_upgrade_test`. Nó dùng file môi trường trống riêng, không dùng volume triển khai, và dọn container/network test khi kết thúc. Có thể dùng `-Port <cổng>` hoặc `-KeepDatabase` để giữ DB test phục vụ kiểm tra.
 - Môi trường Windows này cần truyền `-javaagent` Byte Buddy qua `-DargLine` để tránh cơ chế Mockito tự attach bị treo. Đây là tham số chạy test cục bộ, không thêm vào runtime ứng dụng.
 - Script tự tìm Byte Buddy agent trong Maven cache và truyền cấu hình test. Chạy `mvnw test` mặc định dùng H2 cho API và bỏ qua hai ca chỉ dành cho PostgreSQL; để kiểm đủ thì dùng script Docker.
 
@@ -533,31 +541,24 @@ Kiểm thử tay, không sửa FE:
 
 Tài liệu kỹ thuật đối chiếu: [Spring Data property expressions](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html), [Spring Data: nhận diện entity mới qua version/ID](https://docs.spring.io/spring-data/jpa/reference/3.5/jpa/entity-persistence.html), [Spring Boot: khởi tạo dữ liệu và schema](https://docs.spring.io/spring-boot/how-to/data-initialization.html), [Hibernate: proxy và getReference](https://docs.hibernate.org/orm/7.1/introduction/html_single/), [Hibernate: NotFound và eager fetching](https://docs.jboss.org/hibernate/orm/7.0/userguide/html_single/Hibernate_User_Guide.html#associations-not-found). Hành vi quyết định nghiệm thu vẫn là runtime 7.4.1.Final của dự án và bộ test thực tế.
 
-## 13. Trạng thái triển khai trên `fix/update-map-entity`
+## 13. Trạng thái local hiện tại trên `main`
 
 | Hạng mục | Trạng thái |
 |---|---|
-| 68 quan hệ, accessor ID, resolver dùng chung | Đã triển khai |
-| Lombok exclude cho quan hệ JPA cũ/mới | Đã triển khai |
-| Service, mapper/response factory, builder, callback entity | Đã cập nhật; hợp đồng HTTP/DTO giữ nguyên |
-| Derived query rõ đường dẫn, **28 lần xuất hiện JPQL** (20 annotation + 8 trực tiếp), 18 Criteria | Đã cập nhật |
-| 3 trường hoãn: IoT natural key, báo cáo có blank, cấp quyền SYSTEM | Đã giữ nguyên và ghi lý do ở 5.3, 5.4, 5.8 |
-| Script SELECT kiểm kê 68 quan hệ | Đã thêm; chưa chạy trên DB triển khai |
-| Biên dịch và toàn bộ test | **461 test xanh**, 0 failure/error/skipped, 64 suite; chạy bằng script Docker ở 9.6, gồm cả `SmartDormitoryManagementSystemServerApplicationTests` đã cô lập cấu hình |
-| Kiểm thử mới cho mapping/schema H2 | **143 ca** trong `EntityRelationshipMappingTests` (142) và `EntityRelationshipSchemaTests` (1), nằm trong 461 test ở trên |
-| API tích hợp và khởi động ứng dụng trên PostgreSQL Docker | **19 ca xanh**: 16 API regression + 3 application smoke; JWT, phân quyền và JPA thật, các dịch vụ ngoài được giả lập |
-| Nâng cấp schema PostgreSQL cũ sang mapping mới | **1 ca xanh**: 67 bảng, 721 dòng dữ liệu mẫu, 68 ID quan hệ giữ nguyên sau `update` và `validate`; kiểm tra cả constraint/index và orphan |
-| Ghi lần đầu các entity dùng shared PK | Đã sửa cấu hình quyền bằng `persist` khi mới; tài khoản phòng dùng version `Long` để Spring Data nhận diện mới; kiểm thử HTTP và cập nhật lần hai đã qua |
-| Snapshot schema H2 trước/sau | **Không đổi** tên/kiểu/độ dài/nullability cột, PK, FK và cấu trúc index/unique index |
-| Schema/DB triển khai thật, toàn bộ API snapshot trước/sau, FE E2E | Chưa thực hiện; PostgreSQL đã kiểm tra bằng schema cũ tái dựng và dữ liệu mẫu cô lập, chưa đối chiếu bản sao DB triển khai |
-| Bật FK/làm sạch dữ liệu (giai đoạn 2) | Chưa thực hiện; không thuộc thay đổi schema giai đoạn 1 |
-| Sơ đồ Figma `CD-ENTITIES` | Chưa cập nhật trực tiếp; cần đồng bộ theo danh mục đã chốt |
+| Mapping trực tiếp trong entity | 53 entity đều khai báo/kế thừa quan hệ JPA; 76 quan hệ phía giữ FK trong danh mục test, thêm 5 collection chiều ngược |
+| Toàn bộ bảng PostgreSQL | 67 bảng, 148 FK thật, 0 bảng đứng riêng, 1 mạng liên thông |
+| Gom service | Từ 72 xuống 66 class `@Service`; bỏ 6 service riêng, chuyển logic vào service cùng đối tượng ở mục 17 |
+| Hợp đồng API | Mốc trước khi gom gồm 267 khai báo endpoint và 2.041 trường DTO; test so sánh method/path, kiểu request/response, annotation quyền/validation |
+| Regression nghiệp vụ/API | 16 API test cũ + 8 test cho service đã gom và xóa phòng với FK; 3 application smoke test vẫn chạy |
+| Nâng cấp dữ liệu | Migration transaction, có preflight orphan và tạo đủ FK; test PostgreSQL giữ 67 bảng/70 dòng mẫu, kiểm tra chạy lặp và rollback; thêm 1 snapshot DEFAULT nội bộ |
+| Bộ test Docker | Kết quả lượt cuối được ghi ở mục 17.3 và Surefire |
+| DB triển khai / FE E2E | Supabase đã migration: 67 bảng, 148 FK validated, 7 cột mới, 0 orphan; Hibernate validate và đọc 53 entity thành công. Chưa deploy bản backend mới hoặc chạy FE E2E đầy đủ |
 
-Các điều chỉnh so với bản đầu đã được đưa vào từng mục, không chỉ ghi chú ở cuối: bổ sung giao dịch SePay của hóa đơn phòng, giữ sentinel thực tế, đổi `Bed.occupant` thành `student`, nối handover tới Room, sửa đích `originCheckInAssetId` thành Asset, giữ độ dài cột/shared PK, kiểm tra `merge`, bổ sung alias subquery/các JPQL trực tiếp và nhánh tìm kiếm `roomUtilityBillId`, sửa giả định về môi trường test.
-
-Kết quả test được lấy từ báo cáo Surefire trong `target/surefire-reports/`; lượt cuối ngày 26/10/2026 chạy `.\scripts\Test-EntityRelationships.ps1 -Offline` với PostgreSQL **15.17** trong image `postgres:15-alpine`. Script truyền Byte Buddy `-javaagent` cục bộ như ghi ở 9.6. Container/network test đã được dọn sau lượt chạy. Không đọc cấu hình bí mật hoặc chạy migration trên PostgreSQL triển khai trong lượt này. Chưa tự commit/push; toàn bộ thay đổi nằm trên working tree của nhánh đã chỉ định.
+Script kiểm kê chỉ đọc: `src/main/resources/database/relationship_orphans_check.sql` (148 FK, chạy sau migration). Script chuyển đổi: `scripts/migrate-connect-all-tables.sql`. Chưa commit/push hoặc deploy bản backend mới. Migration DB đã thực hiện như mục 18.
 
 ## 14. Deploy lại và giữ dữ liệu hiện có
+
+> **Đối với bản local mới ở mục 16:** phải chạy migration kết nối bảng trước khi dùng `validate`. Hướng dẫn “giai đoạn 1 không cần migration” dưới đây là lịch sử. Không cần xóa DB hoặc chạy lại seed cho thay đổi mới này. Các thao tác Supabase được ghi ở 14.1–14.2 là lịch sử có sẵn, không phải thao tác đã thực hiện trong lượt sửa local hiện tại.
 
 **Không cần xóa DB, truncate bảng hay chạy lại seed để áp dụng giai đoạn 1.** Mapping mới tiếp tục dùng đúng các cột ID cũ; không thêm FK trong giai đoạn này. Kiểm thử nâng cấp ở 9.3 xác nhận trên schema cũ tái dựng rằng dữ liệu và schema giữ nguyên khi khởi động bản mới.
 
@@ -568,7 +569,7 @@ JPA_DDL_AUTO=validate
 SQL_INIT_MODE=never
 ```
 
-`validate` kiểm tra schema khi khởi động; `never` tắt việc chạy SQL khởi tạo. Đây là cấu hình nên đặt rõ vì `application.properties` hiện mặc định lần lượt là `update` và `always`. Không đổi mặc định chung trong đợt refactor này vì môi trường dựng DB mới còn cần quy trình khởi tạo riêng.
+`validate` kiểm tra schema khi khởi động; `never` tắt việc chạy SQL khởi tạo. Đây là cấu hình nên đặt rõ vì `application.properties` hiện mặc định lần lượt là `update` và `never`. SQL seed chỉ nạp khi chủ động bật `always`. Không đổi mặc định chung trong đợt refactor này vì môi trường dựng DB mới còn cần quy trình khởi tạo riêng.
 
 Trình tự áp dụng:
 
@@ -614,7 +615,7 @@ Sau khi chạy:
    SPRING_PROFILES_ACTIVE=prod
    JPA_DDL_AUTO=update
    SQL_INIT_MODE=always
-   SQL_INIT_DATA_LOCATIONS=classpath:database/seed_current.sql
+   SQL_INIT_DATA_LOCATIONS=classpath:database/seed_current.sql,classpath:database/seed_relationship_defaults.sql
    ```
    Hibernate tạo bảng, rồi Spring nạp seed sau khi có bảng (`defer-datasource-initialization=true`).
 
@@ -644,7 +645,7 @@ Kiểm chứng trên PostgreSQL dùng một lần:
 - Khởi động lại với `validate` + `never` thành công, log không có lỗi.
 - `.env` local đã đổi từ `create-drop` sang `validate`; `SQL_INIT_MODE=never`.
 
-**Deploy chỉ cần:** `SPRING_PROFILES_ACTIVE=prod`, `JPA_DDL_AUTO=validate`, `SQL_INIT_MODE=never`, không đặt `SQL_INIT_DATA_LOCATIONS`.
+**Deploy DB hiện có:** `SPRING_PROFILES_ACTIVE=prod`, `JPA_DDL_AUTO=validate`, `SQL_INIT_MODE=never`. Cấu hình seed 21 bảng cho lần dựng DB trống hiện theo mục 18; `.env` đã ghim `SQL_INIT_DATA_LOCATIONS=classpath:database/seed_current.sql`.
 
 Phương án 14.1 (giữ 21 bảng) không dùng nữa; script của nó đã bị xoá. Các seed (`seed.sql`, `seed_facilities.sql`, `seed_current.sql`) được giữ để dựng lại DB khi cần.
 
@@ -727,3 +728,159 @@ Giới hạn kiểm chứng: 721 dòng là **dữ liệu mẫu do test tạo**, 
 - 9 tài liệu đặc tả/tích hợp còn ghi các GET cũ: `BE_ROOM_CHECKOUT_FLOW_SPEC.md`, `FE_ROOM_CHECKOUT_FLOW.md`, `FE_ROOM_TRANSFER_INSPECTION.md`, `FE_STUDENT_INTEGRATION.md`, `quy-trinh-chuyen-phong.md`, `room-transfer-check-in-be-spec.md`, `room-transfer-price-preview-fe-guide.md`, `room-transfer-refund-proof-be-spec.md`, `docs/FE_DORM_SETTLEMENT.md`. Cần cập nhật theo bảng 15.2.
 - Bộ Postman `postman/SDMS-Student-Flows.postman_collection.json` đã lỗi thời từ trước đợt này: đường dẫn như `/rooms`, `/registrations/me`, `/check-in/me` không khớp server hiện tại. Nên dựng lại theo route thật thay vì chỉ đổi method.
 - Kiểm thử tay trên FE thật (web + mobile) với server mới trước khi deploy, và deploy server cùng FE trong một đợt.
+
+
+## 16. Mọi bảng có quan hệ được khai báo trong entity
+
+### 16.1 Bảng/nhóm từng đứng riêng
+
+Đối chiếu schema đã commit ở `9f8fcb0` (mốc giai đoạn 1): **67 bảng, 72 FK, 26 thành phần liên thông**. Đây là khóa ngoại vật lý, không chỉ quan hệ dự kiến trong sơ đồ.
+
+**19 bảng không có FK đi hoặc đến:** `attachments`, `campaign_term_reminders`, `iot_devices`, `iot_incidents`, `permission_configurations`, `refund_log`, `role_permissions`, `room_utility_account`, `room_utility_bill`, `room_utility_discipline_proposal`, `room_utility_handover`, `room_utility_notification`, `room_utility_payment_attempt`, `room_utility_report`, `room_utility_schedule`, `room_utility_violation`, `sepay_transactions`, `user_permission_configurations`, `user_permissions`.
+
+Ngoài nhóm nghiệp vụ chính 31 bảng còn 6 nhóm nhỏ chưa nối vào nó:
+
+| Nhóm | Các bảng |
+|---|---|
+| Người dùng | `users`, `students`, `employees`, `student_emergency_contacts`, `refresh_tokens`, `password_reset_requests` |
+| Hóa đơn | `bills`, `bill_payment_attempts` |
+| Cấu hình nhắc hạn | `campaign_reminder_configurations`, `campaign_reminder_milestones` |
+| Nội quy | `regulation_categories`, `regulation_documents` |
+| Bảng giá | `utility_tariff_version`, `utility_tariff_tier` |
+| Chat AI | `chat_ai_configurations`, `chat_ai_data_sources`, `chat_ai_quick_questions` |
+
+Bản local bật FK cho 68 quan hệ đã map và bổ sung 8 quan hệ phù hợp nghiệp vụ, đưa **toàn bộ 67 bảng về một mạng 148 FK**. Quan hệ nằm trực tiếp trong các file `models/*.java`; `ForeignKeyGraph.java` chỉ là helper test đọc metadata để phát hiện bảng bị tách, không phải entity và không tạo quan hệ.
+
+### 16.2 Các quan hệ bổ sung
+
+| Entity / thuộc tính JPA | Entity đích | Cột FK |
+|---|---|---|
+| `RolePermission.grantedBy` | `User` | `granted_by_user_id` mới |
+| `RolePermission.configuration` | `PermissionConfiguration` | `configuration_id` mới |
+| `RoomUtilityReport.representative` | `Student` | `representative_id` cũ, cho phép null |
+| `ChatAiConfiguration.updatedBy` | `User` | `updated_by` mới |
+| `CampaignReminderConfiguration.updatedBy` | `User` | `updated_by` mới |
+| `RegulationDocument.creator` | `User` | `created_by_user_id` mới |
+| `UtilityTariffVersion.creator` | `User` | `created_by_user_id` mới |
+| `UtilityTariffVersion.activator` | `User` | `activated_by_user_id` mới |
+
+Phía model gốc có thêm `Building.floors`, `User.permissions`, `Student.emergencyContacts`, `PermissionConfiguration.rolePermissions`, `RegulationCategory.documents`: `@OneToMany(mappedBy = ...)`, LAZY, exclude khỏi Lombok, không cascade/orphanRemoval. `Employee` kế thừa `User`, dùng JOINED với `@PrimaryKeyJoinColumn`, không cần tạo một quan hệ giả trùng với kế thừa.
+
+Không nối tùy tiện mọi bảng trực tiếp với nhau. Mỗi cạnh phải mang ý nghĩa nghiệp vụ; các bảng phụ `@ElementCollection` đã liên kết với bảng chủ. `IotIncident.deviceId` là mã thiết bị nghiệp vụ có thể chưa đăng ký, vẫn giữ scalar; entity sự cố đã có quan hệ thật tới Room/User. MongoDB nằm ngoài phạm vi CSDL quan hệ này.
+
+### 16.3 Bảo toàn dữ liệu và API
+
+- Giữ nguyên cột kiểm toán `role_permissions.granted_by` (kể cả `SYSTEM`), `regulation_documents.created_by`, `utility_tariff_version.created_by/activated_by`. Các cột mới chỉ lưu tham chiếu User khi tìm được tài khoản theo ID hoặc username; người đã mất tài khoản vẫn giữ nguyên nhãn kiểm toán cũ. Response bảng giá tiếp tục trả username gốc từ snapshot, không dereference proxy để đổi lịch sử.
+- Báo cáo không có trưởng phòng: migration đổi `representative_id = ''` thành null để FK hợp lệ, accessor response vẫn trả `""` như trước.
+- Hai cấu hình mặc định Chat AI/nhắc hạn không có người cập nhật thì FK null; không tạo tài khoản hệ thống giả. Khi admin lưu, service gán `updatedBy` bằng người đang thao tác.
+- Set relation bằng reference không tải proxy; các getter ID vẫn không SELECT. Những thông tin kiểm toán dạng snapshot được service gán từ tài khoản đã biết.
+- Không thêm cascade xóa lịch sử. Xóa phòng trống dọn tài khoản điện nước hiện tại, tháo FK Room nullable của thiết bị/sự cố IoT và giữ nguyên bản ghi/mã phòng snapshot; toàn bộ trong transaction. Có lịch sử hóa đơn hoặc bàn giao đại diện thì trả conflict để giữ lịch sử, tránh lỗi FK 500. Đây là xử lý bổ sung cần thiết khi bật FK.
+
+### 16.4 Áp dụng trên DB hiện có
+
+1. Sao lưu DB và dừng backend. Thử toàn bộ quy trình trên bản sao trước.
+2. Chạy `scripts/migrate-connect-all-tables.sql` vào đúng DB/schema `public`. Script thêm 7 cột tham chiếu nullable, nới nullability của đại diện báo cáo, backfill những liên kết xác định được, tạo snapshot DEFAULT nội bộ cho lịch hóa đơn và kiểm tra đầy đủ 148 cạnh. Có orphan thì nêu bảng/cột và rollback toàn bộ; không tự xóa/sửa các bản ghi đó.
+3. Script tự tạo FK còn thiếu trong **cùng transaction**, không dựa vào `ddl-auto=update`. Chạy lặp không tạo trùng constraint hay đổi lại dữ liệu cũ. Chạy SELECT `relationship_orphans_check.sql` sau migration để kiểm kê lại.
+4. Khởi động bản build mới với `JPA_DDL_AUTO=validate`, `SQL_INIT_MODE=never`, giữ nguyên DB_URL/volume và các cấu hình tích hợp đang dùng. Không chạy seed hay reset DB.
+5. Smoke test đăng nhập, xem/tạo/cập nhật các đối tượng và các luồng FE trên môi trường thử; sau đó mới áp dụng môi trường thật. Việc rollback bản build sau migration cần thử trên bản sao; FK có thể chặn thao tác mà code cũ từng để lọt, nên giữ bản backup phục hồi.
+
+## 17. Gom service và kết quả kiểm chứng
+
+### 17.1 Các service đã gom
+
+| Service được bỏ | Logic chuyển vào |
+|---|---|
+| `RoomResidentService` | `RoomService`: danh sách sinh viên đang ở phòng |
+| `StudentEnrollmentService` | `StudentService`: tạo/nhập sinh viên và kiểm tra trùng |
+| `StudentRegistrationCampaignService` | `RegistrationCampaignService`: đợt dành cho sinh viên, điều kiện và chỉ tiêu |
+| `RegistrationRepresentativeService` | `RegistrationService`: lọc/tìm đăng ký và đại diện |
+| `UtilityPricingService` | `UtilityTariffService`: chọn bảng giá và tính tiền/preview |
+| `IotRoomSnapshotService` | `IotDeviceService`: snapshot phòng/thiết bị cho IoT |
+
+Giảm từ **72 xuống 66 class `@Service`**. Controller, AI tool, scheduler/caller liên quan chuyển sang service còn lại, không giữ facade ủy quyền chỉ để duy trì file cũ. Các method chuyển nguyên thuật toán và giữ `@Transactional`; bỏ dependency service tự gọi chính nó sau khi gom. Không gom chuyển phòng/trả phòng/thanh toán hay các đối tượng báo cáo/vi phạm/kỷ luật thành một class lớn: chúng có đối tượng và ranh giới giao dịch riêng.
+
+### 17.2 Kiểm tra hợp đồng và entity
+
+- `ApiContractCompatibilityTests` đối chiếu mốc chụp **trước khi gom**: 267 khai báo endpoint, 2.041 trường DTO, gồm method/path, kiểu tham số/response, annotation quyền và validation. Mốc nằm ở `api-contract-baseline.txt`; không cập nhật theo kết quả sau refactor. Thứ tự thuộc tính annotation được chuẩn hóa vì Java không đảm bảo thứ tự `Annotation.toString()` giữa các JVM.
+- `ConsolidatedDomainApiTests`: 8 test HTTP thật qua MockMvc/JWT/JPA cho cư dân phòng, tạo/nhập sinh viên và trùng dữ liệu, đợt đăng ký sinh viên, lọc đại diện, preview bảng giá và snapshot người tạo đã mất tài khoản, token snapshot IoT, xóa phòng trống và giữ lịch sử bàn giao.
+- `EntityRelationshipMappingTests`: round-trip 76 quan hệ, FK từ chối ID mồ côi, resolver/ID getter không SELECT, kiểm tra mọi entity có quan hệ thật, đọc 5 collection chiều ngược LAZY, repository/JPQL/Criteria thực thi được.
+- Schema PostgreSQL sau migration được `validate` trực tiếp, đếm constraint thật (không nhầm số cặp bảng với số FK). Không tác động DB triển khai trong các lượt test Docker.
+
+### 17.3 Lượt test cuối
+
+Lệnh: `.\scripts\Test-EntityRelationships.ps1 -Offline -Port 15483`. **491 test xanh trong 66 suite, 0 failure/error/skipped** trên PostgreSQL Docker 15.17. Kiểm tra migration giữ 67 bảng/70 dòng dữ liệu mẫu và thêm 1 snapshot DEFAULT kỹ thuật, tạo đủ 148 FK; container/network test đã dọn sau khi chạy. Kết quả chi tiết lấy từ `target/surefire-reports/` và `target/connect-tables-model-final.log`. PostgreSQL dùng container test riêng, không import `.env`, scheduler và các dịch vụ ngoài được cô lập; MongoDB/email/Cloudinary/AI/IoT được giả lập ở ranh giới tích hợp. FE E2E và dịch vụ ngoài thật chưa chạy.
+
+
+## 18. Supabase đã cập nhật và seed sẵn 21 bảng
+
+### 18.1 Kết quả áp dụng ngày 26/10/2026
+
+- Target là PostgreSQL **17.6** trên Supabase theo `.env`, schema `public`. Người dùng đã yêu cầu cập nhật DB và xác nhận sao lưu toàn bộ 67 bảng, gồm dữ liệu cá nhân/mật khẩu đã băm, vào thư mục `db-backups/` local.
+- Backup trước thay đổi: `db-backups/supabase-public-before-relations-20261026-214544.dump`, định dạng custom, **238.757 byte**, đọc lại được đủ 67 mục TABLE DATA. Thư mục backup đã thêm vào `.gitignore`.
+- Đã phục hồi backup trên PostgreSQL 17 Docker riêng, chạy migration, đối chiếu schema rồi kiểm tra Hibernate với các model thật trước khi áp dụng Supabase.
+- Migration Supabase đã **COMMIT**: 67 bảng, **148 FK validated**, 7 cột tham chiếu mới, 0 orphan; 1 mạng bảng liên thông. Không xóa DB, truncate, reset hoặc chạy lại seed trên DB hiện có.
+- Có 12 kết nối JDBC idle trước khi chạy. Không điều khiển tiến trình backend từ xa: transaction khóa ghi 67 bảng (`SHARE ROW EXCLUSIVE`), đặt lock timeout 5 giây và kiểm tra fingerprint/số dòng của mọi bảng trước/sau; nếu thay đổi giá trị cũ ngoài sentinel đại diện đã quy định thì rollback. Kiểm tra này đã qua trước COMMIT.
+- Backup có tổng 1.233 dòng; lần thống kê sau có 1.236 dòng vì hệ thống đang chạy ghi thêm 2 sự cố IoT và 1 refresh token. Không bảng nào giảm số dòng. Dữ liệu trong transaction migration được đối chiếu fingerprint và giữ nguyên.
+- Hibernate **validate trực tiếp trên Supabase** và đọc đủ 53 entity thành công, không chạy Spring scheduler/initializer/seed và không sửa schema tự động.
+- Chưa deploy code backend mới; cần đưa bản code tương ứng lên môi trường chạy để sử dụng đầy đủ các quan hệ/service mới.
+
+### 18.2 Seed khi dựng lại DB
+
+`src/main/resources/database/seed_current.sql` đã xuất lại từ Supabase **sau migration**, có đủ cột tham chiếu mới và đúng phạm vi 21 bảng ở 14.1. Các hướng dẫn cũ nói seed chạy lại sẽ reset giường/sinh viên chỉ áp dụng cho file seed cũ; bản hiện tại đã bỏ toàn bộ UPDATE/reset.
+
+- **21 bảng được chọn, 19 bảng có dữ liệu, tổng 1.197 dòng INSERT**. `user_permissions` và `user_permission_configurations` hiện không có bản ghi; chúng vẫn được Hibernate tạo và có FK đầy đủ, không thêm cấu hình quyền giả.
+- Dữ liệu chính: 234 tài khoản, 232 sinh viên, 420 liên hệ khẩn cấp; 4 tòa, 9 tầng, 30 phòng, 118 giường, 16 tài sản; 30 thiết bị, 27 attachment; 9 danh mục/13 văn bản nội quy; cấu hình AI cùng 8 nguồn/5 câu hỏi nhanh; 35 quyền vai trò và 2 cấu hình RBAC; 2 yêu cầu đặt lại mật khẩu theo phạm vi dữ liệu đã chọn.
+- File chỉ chứa **INSERT với tên cột rõ ràng và ON CONFLICT DO NOTHING**. Không UPDATE, DELETE, TRUNCATE, đặt lại giường/sinh viên, sửa quyền đang có, `SET search_path`, `set_config` hay chỉ thị `pg_dump` không tương thích Spring.
+- Đã tạo DB Docker trống từ entity hiện tại, chạy seed bằng **Spring ScriptUtils** như cơ chế SQL init của ứng dụng: số dòng 21 bảng đúng manifest, 148 FK, 0 orphan, Hibernate đọc đủ entity.
+- Đã sửa một giá trị giường trên DB test rồi chạy seed lần hai và so sánh fingerprint mọi bảng: **không giá trị đang có nào bị sửa**, không tăng số dòng do trùng dữ liệu.
+- `.env` local và các file mẫu đã ghim `SQL_INIT_DATA_LOCATIONS=classpath:database/seed_current.sql,classpath:database/seed_relationship_defaults.sql`. DB đang dùng vẫn giữ `JPA_DDL_AUTO=validate`, `SQL_INIT_MODE=never`.
+
+**Chỉ khi chủ động dựng một DB trống mới:**
+
+```dotenv
+SPRING_PROFILES_ACTIVE=prod
+JPA_DDL_AUTO=update
+SQL_INIT_MODE=always
+SQL_INIT_DATA_LOCATIONS=classpath:database/seed_current.sql,classpath:database/seed_relationship_defaults.sql
+```
+
+Hibernate tạo 67 bảng theo entity mới, sau đó seed nạp sẵn dữ liệu 21 bảng. Sau lần khởi động đầu thành công, chuyển về `JPA_DDL_AUTO=validate`, `SQL_INIT_MODE=never` để vận hành. Không cần nạp thêm `seed.sql`/`seed_facilities.sql` khi đã dùng bộ dữ liệu gốc này.
+
+File seed chứa dữ liệu riêng và mật khẩu đã băm, tiếp tục bị `.gitignore`; **máy build image phải có file này trong `src/main/resources/database/`**. Deploy từ Git trên máy khác cần cung cấp file qua cách quản lý dữ liệu riêng, không commit lên repository công khai. Đây là dữ liệu PostgreSQL/metadata file; không sao chép nội dung file Cloudinary hay MongoDB.
+
+### 18.3 Xuất lại seed sau này
+
+Lệnh chỉ đọc DB được cấu hình trong `.env` và cập nhật file seed local:
+
+```powershell
+python scripts/Refresh-CurrentSeed.py
+```
+
+Script chỉ xuất 21 bảng trong whitelist, dùng `pg_dump --column-inserts --on-conflict-do-nothing`, lọc bỏ các lệnh ngoài INSERT, kiểm tra số dòng trước khi ghi file và không in thông tin đăng nhập hoặc nội dung bản ghi. Cần client PostgreSQL `pg_dump`/`psql` trên PATH hoặc bản PostgreSQL 18 theo đường dẫn Windows chuẩn. Không tự chạy script này mỗi lần khởi động ứng dụng.
+
+
+### 18.4 Snapshot lịch điện nước DEFAULT khi bật FK
+
+Rà soát cuối phát hiện `BillMilestoneCalculator.apply` lưu `schedule_id = 'DEFAULT'` khi chưa có lịch do BQL tạo. Trước đây cột này không có FK nên ghi được; mô hình mới cần có đích thật để không trả 500 lúc phát hành hóa đơn đầu tiên.
+
+- Thêm `database/seed_relationship_defaults.sql` với đúng **1 dòng** `room_utility_schedule.id = 'DEFAULT'`, chính sách khớp hằng `RoomUtilityPolicy.DEFAULT`, `automatic_issue = false`, không có người tạo giả. `ON CONFLICT DO NOTHING` giữ nguyên cấu hình nếu đã tồn tại.
+- Dòng này là snapshot nội bộ trong bảng đã có, **không phải dữ liệu của một bảng mới hay lịch BQL tạo**. `RoomUtilityScheduleService` lọc ID DEFAULT ở truy vấn lịch đang áp dụng, lịch sử và tính kỳ chốt kế tiếp để response/hành vi nghiệp vụ giữ nguyên.
+- Migration tự tạo snapshot trước khi kiểm tra/bật FK. Khi dựng DB trống, nạp file này cùng `seed_current.sql`: bộ dữ liệu gốc vẫn đúng phạm vi 21 bảng/1.197 dòng; cộng thêm một dòng kỹ thuật phục vụ FK.
+- Đã INSERT duy nhất snapshot này trên Supabase trong transaction, không sửa dữ liệu cũ, không bật tự phát hành hóa đơn; FK vẫn đủ 148.
+- Regression mới lưu hóa đơn dùng DEFAULT với FK thật, kiểm tra chính sách, danh sách lịch rỗng như trước và không sinh kỳ chốt tự động. **Toàn bộ 491 test qua**, 0 failure/error/skipped.
+- Kiểm tra DB PostgreSQL 17 trống: Hibernate tạo schema → Spring nạp cả hai file seed → đủ 21 bảng dữ liệu gốc và snapshot nội bộ → chạy lại giữ nguyên fingerprint → 148 FK, 0 orphan, đủ 53 entity đọc được. Hibernate validate Supabase sau bổ sung cũng đã qua.
+
+**Trạng thái cuối:** DB Supabase và seed đã cập nhật; không xóa/tạo lại DB thật, không chạy seed reset lên dữ liệu đang vận hành. Code backend mới vẫn cần được deploy từ working tree hiện tại.
+
+
+## 19. Dọn file tạm và hành vi seed khi deploy
+
+Đã dọn các output sinh tự động trong `target/` (class build, log, script thao tác DB/smoke test dùng một lần, bản chụp và PostgreSQL test cũ), bản seed sao lưu cũ `db-backups/seed_current-before-relations-20261026.sql`, snapshot không được test dùng `src/test/resources/entity-relationships-phase1-schema.txt`, và script reset nghiệp vụ cũ `scripts/reset-business-data.sql` không còn phù hợp mô hình FK hiện tại.
+
+Giữ toàn bộ seed SQL, plan, source/test đang dùng, `scripts/migrate-connect-all-tables.sql` (test upgrade còn dùng), `scripts/Test-EntityRelationships.ps1`, `scripts/Refresh-CurrentSeed.py` và backup DB đầy đủ `db-backups/supabase-public-before-relations-20261026-214544.dump`. Backup và seed chứa dữ liệu riêng vẫn được gitignore. Cấu hình/entity/API không bị xóa.
+
+Kết quả kiểm tra trước khi dọn đã được ghi trong plan: **491 test, 0 lỗi/0 bỏ qua, 66 suite**; smoke test DB trống và Hibernate validate Supabase đều qua. Các log/report cũ trong `target/` đã dọn; chạy script test Docker để tạo lại kết quả khi cần.
+
+- Mặc định của `application.properties`, profile `prod`, `.env` local và các file mẫu đều là **`SQL_INIT_MODE=never`**. Deploy/restart không chạy lại các file seed SQL, dù `SQL_INIT_DATA_LOCATIONS` có liệt kê chúng.
+- Khi chủ động dựng DB trống: dùng `JPA_DDL_AUTO=update`, `SQL_INIT_MODE=always`, và hai file `seed_current.sql` + `seed_relationship_defaults.sql` như mục 18. Chuyển về `validate`/`never` sau khi khởi tạo xong.
+- Nếu đặt `SQL_INIT_MODE=always` thì SQL seed được gọi **mỗi lần khởi động**, không chỉ lần deploy đầu. `never` không vô hiệu các initializer Java; `PermissionDataInitializer` vẫn kiểm tra cấu hình quyền theo code, tách biệt với nạp file SQL.

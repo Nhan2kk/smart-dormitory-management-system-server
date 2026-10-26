@@ -5,16 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import fit.se.smartdormitorymanagementsystemserver.models.CampaignReminderConfiguration;
 import java.util.ArrayList;
 import java.util.List;
-import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Test;
 
 class CampaignReminderPersistenceTests {
-    @Test void milestonesSurviveReloadAndCanBeAddedEditedAndRemoved() {
-        try (var factory = new Configuration().addAnnotatedClass(CampaignReminderConfiguration.class)
-                .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
-                .setProperty("hibernate.connection.url", "jdbc:h2:mem:campaign_reminder_test;DB_CLOSE_DELAY=-1")
-                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
-                .buildSessionFactory()) {
+    @Test void milestonesSurviveReloadAndCanBeAddedEditedAndRemoved() throws Exception {
+        try (var factory = fit.se.smartdormitorymanagementsystemserver.models.EntityRelationshipSchemaTests
+                .configuration("campaign_reminder_test").buildSessionFactory()) {
             factory.inTransaction(session -> {
                 var configuration = new CampaignReminderConfiguration();
                 configuration.setId("DEFAULT");

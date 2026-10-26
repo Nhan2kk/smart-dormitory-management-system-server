@@ -33,8 +33,7 @@ public class Bed {
 
     /** Sinh viên đang ở giường này, null nếu còn trống; chưa thêm FK vật lý ở giai đoạn 1. */
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "student_id", nullable = true, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "student_id", nullable = true, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Student student;

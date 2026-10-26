@@ -16,29 +16,25 @@ public class RoomUtilityAccount {
 
   @OneToOne(fetch = FetchType.LAZY, optional = false)
   @MapsId
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Room room;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "representative_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "representative_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student representative;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "proposed_representative_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "proposed_representative_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student proposedRepresentative;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "proposed_by", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "proposed_by", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User proposedBy;
@@ -47,8 +43,7 @@ public class RoomUtilityAccount {
   private Instant debtConfirmedAt;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "debt_confirmed_by", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "debt_confirmed_by", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User debtConfirmedBy;

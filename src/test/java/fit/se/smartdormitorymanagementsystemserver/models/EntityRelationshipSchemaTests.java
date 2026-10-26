@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.persistence.Entity;
@@ -36,7 +37,7 @@ public class EntityRelationshipSchemaTests {
     }
 
     @Test
-    void columnsKeysAndIndexesMatchTheSchemaBeforeRelationshipMapping() throws Exception {
+    void columnsKeysAndIndexesMatchTheReviewedSchemaBaseline() throws Exception {
         try (SessionFactory factory = configuration("relationship_schema").buildSessionFactory();
                 var session = factory.openSession()) {
             String actual = session.doReturningWork(connection -> {
@@ -79,7 +80,29 @@ public class EntityRelationshipSchemaTests {
             removed.removeAll(observed);
             var added = new TreeSet<>(observed);
             added.removeAll(expected);
+            if (!removed.isEmpty() || !added.isEmpty()) {
+                // Written for review only; the baseline is updated by hand after checking every line.
+                Files.writeString(Path.of("target/entity-relationships-schema.actual.txt"), actual);
+            }
             assertTrue(removed.isEmpty() && added.isEmpty(), () -> "Removed: " + removed + "\nAdded: " + added);
+        }
+    }
+
+    /** Relational design rule of the project: no table stands alone, and all tables form one connected graph. */
+    @Test
+    void everyTableIsConnectedByForeignKeys() throws Exception {
+        try (SessionFactory factory = configuration("relationship_graph").buildSessionFactory();
+                var session = factory.openSession()) {
+            var graph = session.doReturningWork(connection -> {
+                try {
+                    return ForeignKeyGraph.read(connection, "PUBLIC");
+                } catch (Exception error) {
+                    throw new IllegalStateException(error);
+                }
+            });
+            assertEquals(67, graph.tables().size(), "All PostgreSQL tables of the application");
+            assertEquals(java.util.Set.of(), graph.tablesWithoutForeignKeys(), "Every table must have a foreign key");
+            assertEquals(1, graph.components().size(), () -> "Disconnected groups: " + graph.components());
         }
     }
 }

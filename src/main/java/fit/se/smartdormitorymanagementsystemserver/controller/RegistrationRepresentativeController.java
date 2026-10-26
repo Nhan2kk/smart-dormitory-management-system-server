@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @RequestMapping("/management/registrations/representatives")
 public class RegistrationRepresentativeController {
-  private final RegistrationRepresentativeService service;
+  private final RegistrationService service;
   private final RoomUtilityService utilities;
 
   @PostMapping("/options")

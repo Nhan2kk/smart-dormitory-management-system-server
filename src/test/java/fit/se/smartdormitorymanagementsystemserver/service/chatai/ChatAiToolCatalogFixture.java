@@ -14,7 +14,7 @@ import fit.se.smartdormitorymanagementsystemserver.service.MyRequestsService;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationService;
 import fit.se.smartdormitorymanagementsystemserver.service.ResidencyRecordService;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
-import fit.se.smartdormitorymanagementsystemserver.service.StudentRegistrationCampaignService;
+import fit.se.smartdormitorymanagementsystemserver.service.RegistrationCampaignService;
 import fit.se.smartdormitorymanagementsystemserver.service.StudentService;
 import fit.se.smartdormitorymanagementsystemserver.service.StudentUtilitiesService;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.tools.DormOverviewTool;
@@ -50,7 +50,7 @@ final class ChatAiToolCatalogFixture {
     final StudentUtilitiesService studentUtilitiesService = mock(StudentUtilitiesService.class);
     final AdminDashboardService dashboardService = mock(AdminDashboardService.class);
     final RegistrationRepository registrationRepository = mock(RegistrationRepository.class);
-    final StudentRegistrationCampaignService campaignService = mock(StudentRegistrationCampaignService.class);
+    final RegistrationCampaignService campaignService = mock(RegistrationCampaignService.class);
     final BedRepository bedRepository = mock(BedRepository.class);
     final RoomTransferRequestRepository transferRepository = mock(RoomTransferRequestRepository.class);
     final RoomCheckoutRequestRepository checkoutRepository = mock(RoomCheckoutRequestRepository.class);

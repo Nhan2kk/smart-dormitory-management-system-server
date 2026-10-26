@@ -2,7 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotRoomSnapshotResponse;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
-import fit.se.smartdormitorymanagementsystemserver.service.IotRoomSnapshotService;
+import fit.se.smartdormitorymanagementsystemserver.service.IotDeviceService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/internal/iot/rooms")
 public class InternalIotRoomSnapshotController {
-    private final IotRoomSnapshotService service;
+    private final IotDeviceService service;
     private final String serviceToken;
 
-    public InternalIotRoomSnapshotController(IotRoomSnapshotService service,
+    public InternalIotRoomSnapshotController(IotDeviceService service,
             @Value("${app.iot.service-token:}") String serviceToken) {
         this.service = service;
         this.serviceToken = serviceToken;

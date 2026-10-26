@@ -36,6 +36,7 @@ public class RoomUtilityScheduleService {
   /** Phiên bản có hiệu lực tại thời điểm {@code at} (nếu có). */
   public Optional<RoomUtilitySchedule> activeAt(Instant at) {
     return schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(at).stream()
+        .filter(version -> !RoomUtilityPolicy.DEFAULT_SCHEDULE_ID.equals(version.getId()))
         .findFirst();
   }
 
@@ -96,6 +97,7 @@ public class RoomUtilityScheduleService {
   private Optional<Instant> firstCutoffAfter(Instant after, YearMonth last) {
     var versions =
         schedules.findAll().stream()
+            .filter(version -> !RoomUtilityPolicy.DEFAULT_SCHEDULE_ID.equals(version.getId()))
             .sorted(Comparator.comparing(RoomUtilitySchedule::getEffectiveFrom))
             .toList();
     if (versions.isEmpty()) return Optional.empty();
@@ -128,6 +130,7 @@ public class RoomUtilityScheduleService {
   public List<Schedule> schedules() {
     current.requireStaff();
     return schedules.findAll().stream()
+        .filter(version -> !RoomUtilityPolicy.DEFAULT_SCHEDULE_ID.equals(version.getId()))
         .sorted(Comparator.comparing(RoomUtilitySchedule::getEffectiveFrom).reversed())
         .map(this::dto)
         .toList();

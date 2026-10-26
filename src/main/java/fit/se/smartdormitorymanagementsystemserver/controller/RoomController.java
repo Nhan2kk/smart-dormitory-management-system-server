@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResidentResponse;
-import fit.se.smartdormitorymanagementsystemserver.service.RoomResidentService;
+import fit.se.smartdormitorymanagementsystemserver.service.RoomService;
 import java.util.List;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
@@ -11,7 +11,6 @@ import fit.se.smartdormitorymanagementsystemserver.dto.room.BedStatusChangeReque
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomSearchRequest;
-import fit.se.smartdormitorymanagementsystemserver.service.RoomService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,11 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.xem')")
 public class RoomController {
     private final RoomService roomService;
-    private final RoomResidentService roomResidentService;
 
-    public RoomController(RoomService roomService, RoomResidentService roomResidentService) {
+    public RoomController(RoomService roomService) {
         this.roomService = roomService;
-        this.roomResidentService = roomResidentService;
     }
 
     @PostMapping({"/searchRequest", "/search"})
@@ -49,7 +46,7 @@ public class RoomController {
     /** Sinh viên đang ở phòng (giường OCCUPIED), kèm mã giường. */
     @PostMapping("/residents")
     public ResponseEntity<List<RoomResidentResponse>> getRoomResidents(@Valid @RequestBody IdRequest request) {
-        return ResponseEntity.ok(roomResidentService.residents(request.id()));
+        return ResponseEntity.ok(roomService.residents(request.id()));
     }
 
     @PostMapping("/detail")

@@ -56,7 +56,7 @@ class UtilityTariffPublicationTests {
         when(repository.findByCommodityOrderByEffectiveFromDesc("ELECTRICITY")).thenReturn(List.of());
         when(repository.saveAndFlush(any(UtilityTariffVersion.class))).thenAnswer(invocation -> invocation.getArgument(0));
         RoomUtilityNotifier notifier = new RoomUtilityNotifier(EntityReferenceFixtures.resolver(), outbox, directory, audit, users);
-        service = new UtilityTariffService(repository, new UtilityPricingService(repository),
+        service = new UtilityTariffService(repository,
                 users, audit, entityManager, notifier, directory);
     }
 

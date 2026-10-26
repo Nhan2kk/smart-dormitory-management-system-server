@@ -41,6 +41,7 @@ public class CampaignReminderConfigurationService {
                 .orElseGet(CampaignReminderConfiguration::new);
         configuration.setId(ID);
         configuration.setDaysBefore(new java.util.ArrayList<>(days));
+        configuration.setUpdatedBy(currentUser.getCurrentUser());
         repository.save(configuration);
         audit.recordSuccessAfterCommit(AuditLogService.REGISTRATION_CATEGORY, "CAU_HINH_NHAC_DOT_KY_SAU",
                 "Cấu hình thời gian thông báo đợt đăng ký", "CAMPAIGN_REMINDER_CONFIGURATION", ID,

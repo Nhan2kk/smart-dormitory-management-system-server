@@ -27,8 +27,7 @@ public class BillPaymentAttempt {
     @Column(name = "qr_expires_at", nullable = false) private OffsetDateTime qrExpiresAt;
     @Column(name = "paid_at") private OffsetDateTime paidAt;
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "sepay_transaction_id", nullable = true,
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "sepay_transaction_id", nullable = true)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private SepayTransaction sepayTransaction;

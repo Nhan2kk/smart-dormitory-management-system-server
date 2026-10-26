@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class UtilityPricingServiceTests {
-    private final UtilityPricingService pricing = new UtilityPricingService(null);
+    private final UtilityTariffService pricing = new UtilityTariffService(null, null, null, null, null, null);
 
     @Test
     void calculatesProgressiveMonthlyConsumption() {
@@ -41,7 +41,7 @@ class UtilityPricingServiceTests {
 
     @Test
     void previewsUnsavedTiersWithoutRepository() {
-        UtilityTariffService service = new UtilityTariffService(null, pricing, null, null, null, null, null);
+        UtilityTariffService service = new UtilityTariffService(null, null, null, null, null, null);
         var preview = service.preview(new TariffDtos.Preview(null, new BigDecimal("60"), null,
                 "PROGRESSIVE", List.of(
                         new TariffDtos.Tier(BigDecimal.ZERO, new BigDecimal("50"), new BigDecimal("1728")),

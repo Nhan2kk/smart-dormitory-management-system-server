@@ -15,29 +15,25 @@ public class RoomUtilityHandover {
   private String id;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Room room;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "previous_representative_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "previous_representative_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student previousRepresentative;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "representative_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "representative_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student representative;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "actor_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "actor_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User actor;

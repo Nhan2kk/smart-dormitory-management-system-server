@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -18,4 +20,15 @@ public class CampaignReminderConfiguration {
     @OrderColumn(name = "display_order")
     @Column(name = "days_before", nullable = false)
     private List<Integer> daysBefore = new ArrayList<>();
+
+    /** Admin lưu cấu hình gần nhất; null khi hệ thống tự tạo cấu hình mặc định. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "updated_by", columnDefinition = "varchar(36)")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User updatedBy;
+
+    public String updatedById() {
+        return updatedBy == null ? null : updatedBy.getId();
+    }
 }

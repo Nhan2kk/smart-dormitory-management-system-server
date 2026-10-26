@@ -47,7 +47,7 @@ public class RoomUtilityService {
   private final RoomUtilityPaymentAttemptRepository attempts;
   private final CurrentUserService current;
   private final UtilityTelemetryClient telemetry;
-  private final UtilityPricingService pricing;
+  private final UtilityTariffService pricing;
   private final ObjectMapper mapper;
   private final SepayProperties sepay;
   private final PaymentCodeGenerator codes;
@@ -857,10 +857,15 @@ public class RoomUtilityService {
     return accountDto(room, a);
   }
 
-  public void assertRoomDeletable(String roomId) {
+  public void prepareRoomDeletion(String roomId) {
     lock(roomId);
     if (!bills.findByRoom_IdOrderByPeriodToDesc(roomId).isEmpty())
       throw conflict("Phòng có lịch sử hóa đơn điện nước, không thể xóa; hãy ngừng sử dụng phòng");
+    if (!handovers.findByRoom_IdOrderByCreatedAtDesc(roomId).isEmpty())
+      throw conflict("Phòng có lịch sử bàn giao đại diện, không thể xóa; hãy ngừng sử dụng phòng");
+    // Only current account state is removed. Bills and handover history are never cascaded away.
+    accounts.deleteById(roomId);
+    accounts.flush();
   }
 
   public void afterDeparture(String roomId, String studentId) {

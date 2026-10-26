@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.service.UtilityTelemetryClient;
-import fit.se.smartdormitorymanagementsystemserver.service.UtilityPricingService;
+import fit.se.smartdormitorymanagementsystemserver.service.UtilityTariffService;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffVersion;
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -31,10 +31,10 @@ public class UtilityManagementController {
     private static final String PRICE_CONFIGURED = "CONFIGURED";
     private static final String MISSING_READINGS = "MISSING_READINGS";
     private final UtilityTelemetryClient telemetryClient;
-    private final UtilityPricingService pricing;
+    private final UtilityTariffService pricing;
     private final ObjectMapper mapper;
 
-    public UtilityManagementController(UtilityTelemetryClient telemetryClient, UtilityPricingService pricing, ObjectMapper mapper) {
+    public UtilityManagementController(UtilityTelemetryClient telemetryClient, UtilityTariffService pricing, ObjectMapper mapper) {
         this.telemetryClient = telemetryClient;
         this.pricing = pricing;
         this.mapper = mapper;

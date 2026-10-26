@@ -54,3 +54,6 @@ build/
 
 ### Seed xuất từ DB thật (dữ liệu cá nhân, mật khẩu đã băm) ###
 src/main/resources/database/seed_current.sql
+
+# Local database backups contain private data.
+/db-backups/

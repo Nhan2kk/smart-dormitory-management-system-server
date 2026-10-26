@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -16,6 +17,8 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 @Entity
@@ -59,9 +62,20 @@ public class ChatAiConfiguration {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Admin lưu cấu hình gần nhất; null khi hệ thống tự tạo cấu hình mặc định. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "updated_by", columnDefinition = "varchar(36)")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User updatedBy;
+
     @PrePersist
     @PreUpdate
     void updateTimestamp() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String updatedById() {
+        return updatedBy == null ? null : updatedBy.getId();
     }
 }

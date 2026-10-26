@@ -27,15 +27,13 @@ public class RoomUtilityViolation {
   private String id;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "bill_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "bill_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private RoomUtilityBill bill;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Room room;
@@ -44,8 +42,7 @@ public class RoomUtilityViolation {
   private String roomCode;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student student;
@@ -65,8 +62,7 @@ public class RoomUtilityViolation {
 
   /** Báo cáo dẫn tới lỗi này (null nếu ghi lỗi cả phòng). */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "report_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "report_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private RoomUtilityReport report;
@@ -77,8 +73,7 @@ public class RoomUtilityViolation {
   private ViolationStatus status;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "revoked_by", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "revoked_by", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User revokedBy;

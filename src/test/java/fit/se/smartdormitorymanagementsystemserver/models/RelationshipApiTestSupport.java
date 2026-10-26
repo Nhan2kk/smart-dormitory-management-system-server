@@ -119,7 +119,6 @@ public abstract class RelationshipApiTestSupport {
                         var grant = new RolePermission();
                         grant.setRole(UserRole.STUDENT);
                         grant.setPermissionCode(permission);
-                        grant.setGrantedBy("SYSTEM");
                         session.persist(grant);
                     }
                 }
@@ -129,7 +128,6 @@ public abstract class RelationshipApiTestSupport {
                         var grant = new RolePermission();
                         grant.setRole(UserRole.EMPLOYEE);
                         grant.setPermissionCode(permission);
-                        grant.setGrantedBy("SYSTEM");
                         session.persist(grant);
                     }
                 }

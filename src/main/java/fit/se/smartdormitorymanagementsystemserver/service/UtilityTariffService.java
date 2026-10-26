@@ -1,5 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import java.util.ArrayList;
+import java.time.YearMonth;
+import java.math.RoundingMode;
 import fit.se.smartdormitorymanagementsystemserver.dto.utilitytariff.TariffDtos;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffTier;
@@ -24,17 +27,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class UtilityTariffService {
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     private final UtilityTariffVersionRepository repository;
-    private final UtilityPricingService pricing;
     private final CurrentUserService users;
     private final AuditLogService audit;
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private final EntityManager entityManager;
     private final RoomUtilityNotifier notifier;
     private final RoomUtilityDirectory directory;
-    public UtilityTariffService(UtilityTariffVersionRepository repository, UtilityPricingService pricing,
+    public UtilityTariffService(UtilityTariffVersionRepository repository,
                                CurrentUserService users, AuditLogService audit, EntityManager entityManager,
                                RoomUtilityNotifier notifier, RoomUtilityDirectory directory) {
-        this.repository = repository; this.pricing = pricing; this.users = users; this.audit = audit;
+        this.repository = repository; this.users = users; this.audit = audit;
         this.entityManager = entityManager; this.notifier = notifier; this.directory = directory;
     }
 
@@ -61,6 +63,7 @@ public class UtilityTariffService {
         validateTiers(request.tiers(), mode);
         UtilityTariffVersion tariff = new UtilityTariffVersion();
         tariff.setCommodity(commodity); tariff.setPricingMode(mode); tariff.setEffectiveFrom(request.effectiveFrom());
+        tariff.setCreator(users.getCurrentUser());
         tariff.setCreatedBy(users.getCurrentUser().getUsername());
         setTiers(tariff, request.tiers());
         lockCommodity(commodity);
@@ -75,6 +78,7 @@ public class UtilityTariffService {
         if (previous != null) { previous.setEffectiveTo(tariff.getEffectiveFrom()); repository.save(previous); }
         tariff.setEffectiveTo(next == null ? null : next.getEffectiveFrom());
         tariff.setStatus(tariff.getEffectiveFrom().isAfter(LocalDate.now(VN)) ? "SCHEDULED" : "ACTIVE");
+        tariff.setActivator(users.getCurrentUser());
         tariff.setActivatedBy(users.getCurrentUser().getUsername());
         tariff.setActivatedAt(OffsetDateTime.now());
         UtilityTariffVersion saved = repository.saveAndFlush(tariff);
@@ -138,9 +142,9 @@ public class UtilityTariffService {
             UtilityTariffVersion unsavedTariff = new UtilityTariffVersion();
             unsavedTariff.setPricingMode(mode);
             setTiers(unsavedTariff, request.tiers());
-            return pricing.calculate(unsavedTariff, request.consumption());
+            return calculate(unsavedTariff, request.consumption());
         }
-        return pricing.calculate(find(request.tariffId()), request.consumption());
+        return calculate(find(request.tariffId()), request.consumption());
     }
 
     private void lockCommodity(String commodity) {
@@ -210,5 +214,49 @@ public class UtilityTariffService {
     private void log(String action, UtilityTariffVersion tariff) {
         audit.recordSuccessAfterCommit("UTILITY_TARIFF", action, "Cấu hình giá điện nước", "UTILITY_TARIFF",
                 tariff.getId(), tariff.getCommodity(), null, response(tariff), users.getCurrentUser(), Map.of());
+    }
+
+    @Transactional(readOnly = true)
+    public UtilityTariffVersion tariffAt(String commodity, LocalDate date) {
+        return repository.findByCommodityOrderByEffectiveFromDesc(commodity).stream()
+                .filter(t -> !"DRAFT".equals(t.getStatus()) && !"SUPERSEDED".equals(t.getStatus()))
+                .filter(t -> !t.getEffectiveFrom().isAfter(date))
+                .filter(t -> t.getEffectiveTo() == null || date.isBefore(t.getEffectiveTo()))
+                .findFirst().orElse(null);
+    }
+
+    /**
+     * Giá áp dụng cho cả tháng: bản giá có hiệu lực ngày 01. Giá mới chỉ được đặt hiệu lực từ ngày 01
+     * của một tháng sau (xem UtilityTariffService#create), nên giá không đổi giữa tháng; dữ liệu cũ có
+     * giá bắt đầu giữa tháng thì tháng đó vẫn tính theo giá ngày 01, giá mới áp dụng từ tháng sau.
+     */
+    @Transactional(readOnly = true)
+    public UtilityTariffVersion tariffForMonth(String commodity, YearMonth month) {
+        return tariffAt(commodity, month.atDay(1));
+    }
+
+    /**
+     * Giá áp dụng cho một kỳ hóa đơn: bản giá có hiệu lực vào ngày bắt đầu kỳ. Giá đổi trong kỳ thì kỳ
+     * đó vẫn tính giá cũ, giá mới áp dụng từ kỳ sau — không chia sản lượng theo nhiều mức giá.
+     */
+    @Transactional(readOnly = true)
+    public UtilityTariffVersion tariffForPeriod(String commodity, LocalDate periodStart) {
+        return tariffAt(commodity, periodStart);
+    }
+
+    public TariffDtos.Calculation calculate(UtilityTariffVersion tariff, BigDecimal consumption) {
+        if (tariff == null) return new TariffDtos.Calculation(consumption, null, "MISSING", null, List.of());
+        if (consumption == null || consumption.signum() < 0)
+            return new TariffDtos.Calculation(consumption, null, "INSUFFICIENT_DATA", tariff.getId(), List.of());
+        List<TariffDtos.Line> lines = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (UtilityTariffTier tier : tariff.getTiers().stream().sorted(Comparator.comparingInt(UtilityTariffTier::getOrdinal)).toList()) {
+            BigDecimal limit = tier.getUpperExclusive() == null ? consumption : consumption.min(tier.getUpperExclusive());
+            BigDecimal quantity = limit.subtract(tier.getLowerInclusive()).max(BigDecimal.ZERO);
+            BigDecimal amount = quantity.multiply(tier.getUnitPrice());
+            lines.add(new TariffDtos.Line(tier.getLowerInclusive(), tier.getUpperExclusive(), quantity, tier.getUnitPrice(), amount));
+            total = total.add(amount);
+        }
+        return new TariffDtos.Calculation(consumption, total.setScale(0, RoundingMode.HALF_UP), "CONFIGURED", tariff.getId(), lines);
     }
 }

@@ -26,8 +26,7 @@ public class SupportMaintenanceRequest {
     private String id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Student student;
@@ -108,8 +107,7 @@ public class SupportMaintenanceRequest {
     private SupportMaintenanceSource source = SupportMaintenanceSource.STUDENT_SUBMITTED;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "origin_check_in_asset_id", nullable = true, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "origin_check_in_asset_id", nullable = true, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     /** Asset recorded when check-in created this maintenance request. */
@@ -129,8 +127,7 @@ public class SupportMaintenanceRequest {
     private CostResponsibility costResponsibility;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "bill_id", nullable = true, columnDefinition = "varchar(40)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "bill_id", nullable = true, columnDefinition = "varchar(40)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Bill bill;

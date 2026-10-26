@@ -24,8 +24,8 @@ try {
     $env:SDMS_MAPPING_TEST_PORT = "$Port"
     $composeArguments = @('compose', '--env-file', $emptyEnvironment, '-p', 'sdms-relationship-retest',
         '-f', (Join-Path $serverRoot 'compose.relationship-test.yaml'))
-    Invoke-CheckedDocker ($composeArguments + @('up', '-d', '--wait'))
     $composeStarted = $true
+    Invoke-CheckedDocker ($composeArguments + @('up', '-d', '--wait'))
 
     $databaseExists = & docker @composeArguments exec -T postgres psql -U mapping_test -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='mapping_upgrade_test'"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the isolated PostgreSQL test database' }

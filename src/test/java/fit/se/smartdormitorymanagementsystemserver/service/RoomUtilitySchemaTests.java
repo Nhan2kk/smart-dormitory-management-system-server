@@ -21,6 +21,18 @@ class RoomUtilitySchemaTests {
     factory = cfg.buildSessionFactory();
   }
 
+  /** Bản ghi cha thật (phòng, sinh viên), vì các cột tham chiếu đều có khóa ngoại. */
+  static String persisted(Class<?> type) {
+    try (var s = factory.openSession()) {
+      var tx = s.beginTransaction();
+      Object entity = new fit.se.smartdormitorymanagementsystemserver.models.EntityRelationshipMappingTests.Fixtures(s).persist(type);
+      tx.commit();
+      return (String) factory.getPersistenceUnitUtil().getIdentifier(entity);
+    } catch (Exception error) {
+      throw new IllegalStateException(error);
+    }
+  }
+
   @AfterAll
   static void close() {
     if (factory != null) factory.close();
@@ -43,7 +55,7 @@ class RoomUtilitySchemaTests {
 
   @Test
   void uniqueRoomPeriodPreventsDoubleBilling() {
-    String room = UUID.randomUUID().toString();
+    String room = persisted(Room.class);
     try (var s = factory.openSession()) {
       var tx = s.beginTransaction();
       s.persist(bill(s, room));
@@ -62,12 +74,15 @@ class RoomUtilitySchemaTests {
 
   @Test
   void accountVersionRejectsLostHandover() {
-    String room = UUID.randomUUID().toString();
+    String room = persisted(Room.class);
+    String firstRepresentative = persisted(Student.class);
+    String secondRepresentative = persisted(Student.class);
+    String thirdRepresentative = persisted(Student.class);
     try (var s = factory.openSession()) {
       var tx = s.beginTransaction();
       var a = new RoomUtilityAccount();
       a.setRoom(s.getReference(Room.class, room));
-      a.setRepresentative(s.getReference(Student.class, "s1"));
+      a.setRepresentative(s.getReference(Student.class, firstRepresentative));
       s.persist(a);
       tx.commit();
     }
@@ -77,9 +92,9 @@ class RoomUtilitySchemaTests {
       var t2 = second.beginTransaction();
       var a = first.find(RoomUtilityAccount.class, room);
       var b = second.find(RoomUtilityAccount.class, room);
-      a.setRepresentative(first.getReference(Student.class, "s2"));
+      a.setRepresentative(first.getReference(Student.class, secondRepresentative));
       t1.commit();
-      b.setRepresentative(second.getReference(Student.class, "s3"));
+      b.setRepresentative(second.getReference(Student.class, thirdRepresentative));
       assertThrows(RuntimeException.class, t2::commit);
     }
   }
@@ -87,10 +102,11 @@ class RoomUtilitySchemaTests {
   @Test
   void outboxAndBillRollbackTogether() {
     String id = UUID.randomUUID().toString();
+    String room = persisted(Room.class);
     String billId;
     try (var s = factory.openSession()) {
       var tx = s.beginTransaction();
-      var b = bill(s, id);
+      var b = bill(s, room);
       billId = b.getId();
       s.persist(b);
       var n = new RoomUtilityNotification();

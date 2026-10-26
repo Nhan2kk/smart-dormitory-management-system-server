@@ -1,5 +1,9 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import java.util.stream.Collectors;
+import java.util.function.Function;
+import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.BedResponse;
@@ -18,6 +22,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.IotIncidentRepository;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +42,8 @@ public class RoomService {
     private final FloorRepository floorRepository;
     private final BedRepository bedRepository;
     private final StudentRepository studentRepository;
+    private final IotDeviceRepository iotDeviceRepository;
+    private final IotIncidentRepository iotIncidentRepository;
 
     @org.springframework.beans.factory.annotation.Autowired
     private RoomUtilityService roomUtilities;
@@ -45,13 +53,16 @@ public class RoomService {
             BuildingRepository buildingRepository,
             FloorRepository floorRepository,
             BedRepository bedRepository,
-            StudentRepository studentRepository) {
+            StudentRepository studentRepository,
+            IotDeviceRepository iotDeviceRepository, IotIncidentRepository iotIncidentRepository) {
         this.references = references;
         this.roomRepository = roomRepository;
         this.buildingRepository = buildingRepository;
         this.floorRepository = floorRepository;
         this.bedRepository = bedRepository;
         this.studentRepository = studentRepository;
+        this.iotDeviceRepository = iotDeviceRepository;
+        this.iotIncidentRepository = iotIncidentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -113,7 +124,9 @@ public class RoomService {
             throw new ApiException(
                     HttpStatus.CONFLICT, "Không thể xóa phòng đang có sinh viên ở");
         }
-        roomUtilities.assertRoomDeletable(id);
+        roomUtilities.prepareRoomDeletion(id);
+        iotDeviceRepository.releaseRoom(id);
+        iotIncidentRepository.releaseRoom(id);
         roomRepository.delete(room);
     }
 
@@ -292,5 +305,48 @@ public class RoomService {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<RoomResidentResponse> residents(String roomId) {
+        if (!roomRepository.existsById(roomId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy phòng");
+        }
+        List<Bed> beds = bedRepository.findByRoom_IdOrderByCodeAsc(roomId).stream()
+                .filter(bed -> bed.getStatus() == BedStatus.OCCUPIED && bed.studentId() != null)
+                .toList();
+        Map<String, Student> students = studentRepository
+                .findAllById(beds.stream().map(Bed::studentId).toList()).stream()
+                .collect(Collectors.toMap(Student::getId, Function.identity()));
+        return beds.stream()
+                .filter(bed -> students.containsKey(bed.studentId()))
+                .map(bed -> toResponse(bed, students.get(bed.studentId())))
+                .toList();
+    }
+
+    private RoomResidentResponse toResponse(Bed bed, Student student) {
+        return new RoomResidentResponse(
+                student.getId(),
+                student.getStudentCode(),
+                student.getFullName(),
+                normalizeGender(student.getGender()),
+                student.getPhone(),
+                student.getEmail(),
+                student.getFaculty(),
+                student.getClassName(),
+                bed.getCode(),
+                student.getStartDate(),
+                student.getEndDate());
+    }
+
+    private static String normalizeGender(String gender) {
+        if (gender == null) {
+            return "other";
+        }
+        return switch (gender.trim().toLowerCase(Locale.ROOT)) {
+            case "nam", "male" -> "male";
+            case "nữ", "nu", "female" -> "female";
+            default -> "other";
+        };
     }
 }

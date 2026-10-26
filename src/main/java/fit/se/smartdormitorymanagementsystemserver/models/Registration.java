@@ -25,8 +25,7 @@ public class Registration {
 
     /** Id của sinh viên (users.id). Quan hệ tới students.user_id; chưa thêm FK vật lý ở giai đoạn 1. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Student student;

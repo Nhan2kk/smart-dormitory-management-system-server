@@ -31,4 +31,9 @@ public interface IotIncidentRepository extends JpaRepository<IotIncident, String
     List<IotIncident> findByVerdictIsNotNull();
 
     List<IotIncident> findByVerdictIn(List<IotIncidentVerdict> verdicts);
+
+    /** Historical incidents survive room removal; their room-code snapshot stays unchanged. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update IotIncident i set i.room = null where i.room.id = :roomId")
+    int releaseRoom(@org.springframework.data.repository.query.Param("roomId") String roomId);
 }

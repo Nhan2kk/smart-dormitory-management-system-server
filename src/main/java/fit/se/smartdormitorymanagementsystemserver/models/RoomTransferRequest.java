@@ -22,8 +22,7 @@ public class RoomTransferRequest {
     private String id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Student student;
@@ -129,8 +128,7 @@ public class RoomTransferRequest {
     private OffsetDateTime processedAt;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "origin_check_in_id", nullable = true, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "origin_check_in_id", nullable = true, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private CheckInRecord originCheckIn;

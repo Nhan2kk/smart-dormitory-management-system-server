@@ -19,4 +19,9 @@ public interface IotDeviceRepository extends JpaRepository<IotDevice, String>, J
 
     long countByStatus(IotDeviceStatus status);
     List<IotDevice> findByBuildingCode(String buildingCode);
+
+    /** Detach a deleted room while retaining device identity and its room-code snapshot. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update IotDevice d set d.room = null where d.room.id = :roomId")
+    int releaseRoom(@org.springframework.data.repository.query.Param("roomId") String roomId);
 }

@@ -21,8 +21,7 @@ public class UserPermission {
     private String id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "user_id", nullable = false, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private User user;
@@ -31,8 +30,7 @@ public class UserPermission {
     private String permissionCode;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "granted_by", nullable = false, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "granted_by", nullable = false, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private User grantedBy;

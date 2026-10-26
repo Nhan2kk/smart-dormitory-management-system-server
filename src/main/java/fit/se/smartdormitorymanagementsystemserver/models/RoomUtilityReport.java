@@ -25,35 +25,34 @@ public class RoomUtilityReport {
   private String id;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "bill_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "bill_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private RoomUtilityBill bill;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Room room;
 
   /** Người gửi báo cáo. Không hiển thị cho người bị báo. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "reporter_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "reporter_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student reporter;
 
-  /** Trưởng phòng tại thời điểm báo cáo. */
-  @Column(nullable = false, length = 36)
-  private String representativeId;
+  /** Trưởng phòng tại thời điểm báo cáo; null khi phòng chưa có trưởng phòng. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "representative_id", columnDefinition = "varchar(36)")
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private Student representative;
 
   /** Người bị báo. Null ở dữ liệu cũ: khi đó người bị báo là trưởng phòng. */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "accused_student_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "accused_student_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student accusedStudent;
@@ -75,8 +74,7 @@ public class RoomUtilityReport {
 
   /** BQL đã xét. */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "reviewed_by", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "reviewed_by", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User reviewedBy;
@@ -92,7 +90,7 @@ public class RoomUtilityReport {
 
   /** Người bị báo, kể cả dữ liệu cũ chưa có cột accusedStudentId. */
   public String accused() {
-    return accusedStudentId() == null ? representativeId : accusedStudentId();
+    return accusedStudentId() == null ? representativeId() : accusedStudentId();
   }
 
   /** Loại báo cáo, kể cả dữ liệu cũ. */
@@ -125,6 +123,8 @@ public class RoomUtilityReport {
         return reviewedBy == null ? null : reviewedBy.getId();
     }
 
-    /** Legacy sentinel is stored as an empty string until a separate data migration. */
-    public String representativeId() { return representativeId; }
+    /** Id trưởng phòng; chuỗi rỗng khi không có, giữ đúng giá trị API trả trước đây. */
+    public String representativeId() {
+        return representative == null ? "" : representative.getId();
+    }
 }

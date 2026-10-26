@@ -31,21 +31,18 @@ public class SepayTransaction {
     private SepayReviewReason reviewReason;
     @Column(name = "attempt_id", length = 40) private String attemptId;
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "registration_id", nullable = true, columnDefinition = "varchar(40)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "registration_id", nullable = true, columnDefinition = "varchar(40)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Registration registration;
     /** Hoá đơn được trả bằng giao dịch này; null khi giao dịch trả phí đăng ký KTX. */
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "bill_id", nullable = true, columnDefinition = "varchar(40)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "bill_id", nullable = true, columnDefinition = "varchar(40)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Bill bill;
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "room_utility_bill_id", nullable = true, columnDefinition = "varchar(36)",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @JoinColumn(name = "room_utility_bill_id", nullable = true, columnDefinition = "varchar(36)")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private RoomUtilityBill roomUtilityBill;

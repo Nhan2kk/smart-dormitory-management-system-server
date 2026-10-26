@@ -10,7 +10,6 @@ import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentStatisticsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentTemplateRequest;
-import fit.se.smartdormitorymanagementsystemserver.service.StudentEnrollmentService;
 import fit.se.smartdormitorymanagementsystemserver.service.StudentService;
 import fit.se.smartdormitorymanagementsystemserver.service.excel.StudentExcelWriter;
 import jakarta.validation.Valid;
@@ -36,15 +35,12 @@ public class StudentController {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final StudentService studentService;
-    private final StudentEnrollmentService enrollmentService;
     private final StudentExcelWriter excelWriter;
 
     public StudentController(
             StudentService studentService,
-            StudentEnrollmentService enrollmentService,
             StudentExcelWriter excelWriter) {
         this.studentService = studentService;
-        this.enrollmentService = enrollmentService;
         this.excelWriter = excelWriter;
     }
 
@@ -52,14 +48,14 @@ public class StudentController {
     @PostMapping("/create")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('sinh_vien.cap_nhat')")
     public ResponseEntity<StudentResponse> createStudent(@RequestBody StudentCreateRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(enrollmentService.create(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(studentService.create(request));
     }
 
     /** Nhập danh sách FE đã đọc từ file Excel; trả số dòng đã tạo và lý do từng dòng bị bỏ qua. */
     @PostMapping("/import")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('sinh_vien.cap_nhat')")
     public ResponseEntity<StudentImportResult> importStudents(@Valid @RequestBody StudentImportRequest request) {
-        return ResponseEntity.ok(enrollmentService.importStudents(request));
+        return ResponseEntity.ok(studentService.importStudents(request));
     }
 
     /** File mẫu nhập danh sách sinh viên (.xlsx). */

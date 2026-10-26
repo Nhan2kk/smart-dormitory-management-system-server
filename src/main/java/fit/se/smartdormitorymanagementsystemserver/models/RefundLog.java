@@ -55,8 +55,7 @@ public class RefundLog {
   // ── Sinh viên nhận tiền (chụp lúc hoàn) ────────────────────────────────────────
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student student;
@@ -107,8 +106,7 @@ public class RefundLog {
   private OffsetDateTime refundedAt;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "refunded_by_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "refunded_by_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User refundedBy;

@@ -7,7 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.Stud
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
-import fit.se.smartdormitorymanagementsystemserver.service.StudentRegistrationCampaignService;
+import fit.se.smartdormitorymanagementsystemserver.service.RegistrationCampaignService;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiDataShaper;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolArguments;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolOutput;
@@ -28,13 +28,13 @@ public class StudentRegistrationTool extends StudentChatAiTool {
 
     private final CurrentUserService currentUserService;
     private final RegistrationRepository registrationRepository;
-    private final StudentRegistrationCampaignService campaignService;
+    private final RegistrationCampaignService campaignService;
 
     public StudentRegistrationTool(
             ChatAiDataShaper shaper,
             CurrentUserService currentUserService,
             RegistrationRepository registrationRepository,
-            StudentRegistrationCampaignService campaignService) {
+            RegistrationCampaignService campaignService) {
         super(shaper);
         this.currentUserService = currentUserService;
         this.registrationRepository = registrationRepository;

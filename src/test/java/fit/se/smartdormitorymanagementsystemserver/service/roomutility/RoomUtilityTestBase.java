@@ -38,7 +38,7 @@ abstract class RoomUtilityTestBase {
   @Mock RoomUtilityPaymentAttemptRepository attempts;
   @Mock CurrentUserService current;
   @Mock UtilityTelemetryClient telemetry;
-  @Mock UtilityPricingService pricing;
+  @Mock UtilityTariffService pricing;
   @Mock RoomUtilityNotificationRepository outbox;
   @Mock AuditLogService audit;
   @Mock PaymentCodeGenerator codes;
@@ -223,7 +223,7 @@ abstract class RoomUtilityTestBase {
     r.setBill(EntityReferenceFixtures.reference(RoomUtilityBill.class, "bill"));
     r.setRoom(EntityReferenceFixtures.reference(Room.class, "room"));
     r.setReporter(EntityReferenceFixtures.reference(Student.class, reporter));
-    r.setRepresentativeId("s1");
+    r.setRepresentative(EntityReferenceFixtures.reference(Student.class, "s1"));
     r.setAccusedStudent(EntityReferenceFixtures.reference(Student.class, accused));
     r.setType(
         "s1".equals(accused)

@@ -9,8 +9,10 @@ import fit.se.smartdormitorymanagementsystemserver.enums.RegulationStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RegulationCategory;
 import fit.se.smartdormitorymanagementsystemserver.models.RegulationDocument;
+import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegulationCategoryRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegulationDocumentRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -36,16 +38,19 @@ public class RegulationService {
     private final RegulationCategoryRepository categoryRepository;
     private final CloudinaryStorageService storage;
     private final AiDocumentClient aiClient;
+    private final UserRepository userRepository;
 
     public RegulationService(
             RegulationDocumentRepository documentRepository,
             RegulationCategoryRepository categoryRepository,
             CloudinaryStorageService storage,
-            AiDocumentClient aiClient) {
+            AiDocumentClient aiClient,
+            UserRepository userRepository) {
         this.documentRepository = documentRepository;
         this.categoryRepository = categoryRepository;
         this.storage = storage;
         this.aiClient = aiClient;
+        this.userRepository = userRepository;
     }
 
     @Transactional(readOnly = true)
@@ -130,6 +135,7 @@ public class RegulationService {
         document.setCloudinaryUrl(stored.secureUrl());
         document.setAiDocumentId(id);
         document.setStatus(RegulationStatus.PROCESSING);
+        document.setCreator(currentUser());
         document.setCreatedBy(currentUsername());
         try {
             document = documentRepository.saveAndFlush(document);
@@ -245,5 +251,11 @@ public class RegulationService {
     private String currentUsername() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication == null ? null : authentication.getName();
+    }
+
+    /** Tài khoản đang thao tác (null nếu không có phiên, ví dụ tác vụ nền). */
+    private User currentUser() {
+        String username = currentUsername();
+        return username == null ? null : userRepository.findByUsername(username).orElse(null);
     }
 }

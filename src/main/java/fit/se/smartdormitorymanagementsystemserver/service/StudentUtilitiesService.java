@@ -18,14 +18,14 @@ public class StudentUtilitiesService {
     private final CurrentUserService currentUserService;
     private final ResidencyRecordService residencyRecordService;
     private final UtilityTelemetryClient telemetryClient;
-    private final UtilityPricingService pricing;
+    private final UtilityTariffService pricing;
     private final ObjectMapper mapper;
 
     public StudentUtilitiesService(
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService,
             UtilityTelemetryClient telemetryClient,
-            UtilityPricingService pricing,
+            UtilityTariffService pricing,
             ObjectMapper mapper) {
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;

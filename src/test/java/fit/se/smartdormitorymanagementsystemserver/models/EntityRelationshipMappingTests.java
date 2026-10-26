@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 import org.hibernate.Hibernate;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.*;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
@@ -25,7 +26,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
 /** Real Hibernate persistence and query behavior, with no application context or external database. */
-class EntityRelationshipMappingTests {
+public class EntityRelationshipMappingTests {
     static SessionFactory factory;
     static List<Relationship> relationships;
     static final AtomicLong sequence = new AtomicLong(10000);
@@ -54,6 +55,92 @@ class EntityRelationshipMappingTests {
 
     @AfterAll
     static void close() { if (factory != null) factory.close(); }
+
+    @Test
+    void defaultUtilityPolicySnapshotHasAForeignKeyTargetWithoutBecomingAManagedSchedule() throws Exception {
+        try (var session = factory.openSession()) {
+            var tx = session.beginTransaction();
+            session.doWork(connection -> org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(
+                    connection, new org.springframework.core.io.FileSystemResource(
+                            "src/main/resources/database/seed_relationship_defaults.sql")));
+            var snapshot = session.find(RoomUtilitySchedule.class, "DEFAULT");
+            assertNotNull(snapshot);
+            assertEquals(fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityPolicy.DEFAULT,
+                    fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityPolicy.of(snapshot));
+            assertFalse(snapshot.isAutomaticIssue());
+            var references = new EntityReferenceResolver(session);
+            var bill = (RoomUtilityBill) new Fixtures(session).build(RoomUtilityBill.class);
+            new fit.se.smartdormitorymanagementsystemserver.service.roomutility.BillMilestoneCalculator(references)
+                    .apply(bill, fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityPolicy.DEFAULT, "DEFAULT");
+            session.persist(bill);
+            session.flush();
+            assertEquals("DEFAULT", bill.scheduleId());
+            var repository = new JpaRepositoryFactory(session).getRepository(RoomUtilityScheduleRepository.class);
+            var current = org.mockito.Mockito.mock(CurrentUserService.class);
+            var service = new fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityScheduleService(
+                    references, repository, null, current, null, null);
+            assertTrue(service.activeAt(Instant.now()).isEmpty());
+            assertTrue(service.schedules().isEmpty());
+            assertTrue(service.upcomingCutoff(Instant.now()).isEmpty());
+            tx.rollback();
+        }
+    }
+
+    @Test
+    void everyEntityDeclaresOrInheritsAnActualJpaAssociation() {
+        for (var entity : factory.getMetamodel().getEntities()) {
+            boolean associated = false;
+            for (Class<?> type = entity.getJavaType(); type != Object.class; type = type.getSuperclass()) {
+                for (Field field : type.getDeclaredFields()) {
+                    associated |= field.isAnnotationPresent(ManyToOne.class) || field.isAnnotationPresent(OneToOne.class)
+                            || field.isAnnotationPresent(OneToMany.class) || field.isAnnotationPresent(ManyToMany.class);
+                }
+            }
+            assertTrue(associated, entity.getName() + " must declare or inherit a real JPA relationship in its model");
+        }
+    }
+
+    @Test
+    void rootModelInverseCollectionsAreLazyAndKeepWritesOnTheChild() throws Exception {
+        String[][] links = {{"Building", "Floor", "floors", "building"},
+                {"User", "UserPermission", "permissions", "user"},
+                {"Student", "StudentEmergencyContact", "emergencyContacts", "student"},
+                {"PermissionConfiguration", "RolePermission", "rolePermissions", "configuration"},
+                {"RegulationCategory", "RegulationDocument", "documents", "category"}};
+        for (var link : links) {
+            try (var session = factory.openSession()) {
+                var tx = session.beginTransaction();
+                var fixtures = new Fixtures(session);
+                String pkg = "fit.se.smartdormitorymanagementsystemserver.models.";
+                Class<?> parentType = Class.forName(pkg + link[0]);
+                Class<?> childType = Class.forName(pkg + link[1]);
+                Object parent = fixtures.persist(parentType);
+                Object child = fixtures.build(childType);
+                childType.getMethod("set" + Character.toUpperCase(link[3].charAt(0)) + link[3].substring(1), parentType).invoke(child, parent);
+                session.persist(child);
+                session.flush();
+                Object parentId = id(parent);
+                Object childId = id(child);
+                session.clear();
+                Object loaded = session.find(parentType, parentId);
+                Field field = parentType.getDeclaredField(link[2]);
+                field.setAccessible(true);
+                var children = (Collection<?>) field.get(loaded);
+                assertFalse(Hibernate.isInitialized(children));
+                long before = factory.getStatistics().getPrepareStatementCount();
+                loaded.toString();
+                loaded.hashCode();
+                assertEquals(before, factory.getStatistics().getPrepareStatementCount());
+                boolean found = false;
+                for (Object item : children) found |= childId.equals(id(item));
+                assertTrue(found);
+                var mapping = field.getAnnotation(OneToMany.class);
+                assertEquals(0, mapping.cascade().length);
+                assertFalse(mapping.orphanRemoval());
+                tx.rollback();
+            }
+        }
+    }
 
     @TestFactory
     Stream<DynamicTest> relationshipsRoundTripWithoutLoadingTheTargetToReadItsId() {
@@ -87,7 +174,7 @@ class EntityRelationshipMappingTests {
     }
 
     @TestFactory
-    Stream<DynamicTest> legacyDanglingIdsCanStillBeStoredReadAndQueried() {
+    Stream<DynamicTest> danglingIdsAreRejectedByForeignKeys() {
         return relationships.stream().map(r -> DynamicTest.dynamicTest("orphan " + r.source.getSimpleName() + "." + r.property,
                 () -> {
                     try (var session = factory.openSession()) {
@@ -97,23 +184,11 @@ class EntityRelationshipMappingTests {
                         var resolver = new EntityReferenceResolver(session);
                         long before = factory.getStatistics().getPrepareStatementCount();
                         Object reference = resolver.reference(r.target, missingId);
-                        assertEquals(before, factory.getStatistics().getPrepareStatementCount());
+                        assertEquals(before, factory.getStatistics().getPrepareStatementCount(), "Resolving a reference must not issue SQL");
                         r.assign(source, reference);
                         session.persist(source);
-                        session.flush();
-                        Object sourceId = id(source);
-                        session.clear();
-                        Object loaded = session.find(r.source, sourceId);
-                        assertEquals(missingId, r.source.getMethod(r.accessor).invoke(loaded));
-                        var cb = session.getCriteriaBuilder();
-                        var query = cb.createQuery(Object.class);
-                        var root = query.from(r.source);
-                        query.select(root).where(cb.equal(root.get(r.property).get("id"), missingId));
-                        assertEquals(1, session.createQuery(query).getResultList().size(), "ID predicates must preserve dangling references");
-                        session.detach(loaded);
-                        Object merged = session.merge(loaded);
-                        session.flush();
-                        assertEquals(missingId, r.source.getMethod(r.accessor).invoke(merged), "Merge must preserve the stored identifier");
+                        assertThrows(ConstraintViolationException.class, session::flush,
+                                "The database must refuse a reference to a missing " + r.target.getSimpleName());
                         tx.rollback();
                     }
                 }));
@@ -139,20 +214,26 @@ class EntityRelationshipMappingTests {
     }
 
     @Test
-    void emptyReportRepresentativeAndSystemGrantRemainLiteralValues() throws Exception {
+    void reportWithoutRepresentativeAndSystemGrantUseNullForeignKeys() throws Exception {
         try (var session = factory.openSession()) {
             var tx = session.beginTransaction();
             var fixtures = new Fixtures(session);
             var report = (RoomUtilityReport) fixtures.build(RoomUtilityReport.class);
-            report.setRepresentativeId("");
+            report.setRepresentative(null);
             session.persist(report);
+            var configuration = (PermissionConfiguration) fixtures.persist(PermissionConfiguration.class);
             var grant = (RolePermission) fixtures.build(RolePermission.class);
-            grant.setGrantedBy("SYSTEM");
+            grant.setGrantedBy(null);
+            grant.setConfiguration(configuration);
             session.persist(grant);
             session.flush();
             session.clear();
-            assertEquals("", session.find(RoomUtilityReport.class, report.getId()).representativeId());
-            assertEquals("SYSTEM", session.find(RolePermission.class, grant.getId()).getGrantedBy());
+            var storedReport = session.find(RoomUtilityReport.class, report.getId());
+            assertNull(storedReport.getRepresentative());
+            assertEquals("", storedReport.representativeId(), "API keeps returning an empty string");
+            var storedGrant = session.find(RolePermission.class, grant.getId());
+            assertNull(storedGrant.grantedById());
+            assertEquals(configuration.getId(), storedGrant.getConfiguration().getId());
             tx.rollback();
         }
     }
@@ -290,12 +371,11 @@ class EntityRelationshipMappingTests {
             assertEquals(List.of(bill.getId()), billing.search(0, 20, student.getId(), null, null, null)
                     .content().stream().map(row -> row.id()).toList());
 
-            var representative = new RegistrationRepresentativeService(registrations,
-                    repositories.getRepository(RegistrationCampaignRepository.class),
-                    repositories.getRepository(RoomRepository.class), students,
-                    repositories.getRepository(UserRepository.class),
-                    repositories.getRepository(BedRepository.class),
-                    repositories.getRepository(RoomUtilityAccountRepository.class), current);
+            var representative = new RegistrationService(registrations,
+                    repositories.getRepository(RegistrationCampaignRepository.class), null, null, null,
+                    repositories.getRepository(RoomRepository.class), repositories.getRepository(BedRepository.class),
+                    students, current, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                    repositories.getRepository(UserRepository.class), repositories.getRepository(RoomUtilityAccountRepository.class), "24h");
             var request = new fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRepresentativeDtos.Search(
                     0, 20, "needle", campaign.getId(), registration.getRoom().getId());
             assertEquals(List.of(registration.getId()), representative.search(request).content().stream()
@@ -327,17 +407,17 @@ class EntityRelationshipMappingTests {
     }
 
     /** Minimal valid rows; required parent rows are persisted first. */
-    static class Fixtures {
+    public static class Fixtures {
         private final Session session;
-        Fixtures(Session session) { this.session = session; }
+        public Fixtures(Session session) { this.session = session; }
 
-        Object persist(Class<?> type) throws Exception {
+        public Object persist(Class<?> type) throws Exception {
             Object entity = build(type);
             session.persist(entity);
             return entity;
         }
 
-        Object build(Class<?> type) throws Exception {
+        public Object build(Class<?> type) throws Exception {
             Object entity = type.getDeclaredConstructor().newInstance();
             for (Class<?> current = type; current != Object.class; current = current.getSuperclass()) {
                 for (Field field : current.getDeclaredFields()) {
@@ -359,6 +439,8 @@ class EntityRelationshipMappingTests {
                     }
                 }
             }
+            // Business rule enforced on persist: only published tariffs can be stored.
+            if (entity instanceof UtilityTariffVersion tariff) tariff.setStatus("ACTIVE");
             return entity;
         }
 

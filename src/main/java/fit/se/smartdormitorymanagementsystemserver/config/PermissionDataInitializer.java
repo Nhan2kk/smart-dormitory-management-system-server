@@ -13,9 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class PermissionDataInitializer implements ApplicationRunner {
-    private static final String SYSTEM_ACTOR = "SYSTEM";
-    private static final String EMPLOYEE_CONFIGURATION_ID = "RBAC_V1";
-    private static final String STUDENT_CONFIGURATION_ID = "RBAC_STUDENT_V1";
     private final RolePermissionRepository repository;
     private final PermissionConfigurationRepository configurationRepository;
 
@@ -29,21 +26,23 @@ public class PermissionDataInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        initializeRole(EMPLOYEE_CONFIGURATION_ID, UserRole.EMPLOYEE, PermissionCatalog.DEFAULT_EMPLOYEE_CODES);
-        initializeRole(STUDENT_CONFIGURATION_ID, UserRole.STUDENT, PermissionCatalog.STUDENT_ASSIGNABLE_CODES);
+        initializeRole(UserRole.EMPLOYEE, PermissionCatalog.DEFAULT_EMPLOYEE_CODES);
+        initializeRole(UserRole.STUDENT, PermissionCatalog.STUDENT_ASSIGNABLE_CODES);
     }
 
-    private void initializeRole(String configurationId, UserRole role, java.util.Set<String> codes) {
+    /** Quyền mặc định do hệ thống cấp: không có người cấp, thuộc bộ cấu hình RBAC của vai trò. */
+    private void initializeRole(UserRole role, java.util.Set<String> codes) {
+        String configurationId = PermissionCatalog.configurationId(role);
         if (configurationRepository.existsById(configurationId)) return;
-        codes.forEach(code -> {
+        PermissionConfiguration configuration = new PermissionConfiguration();
+        configuration.setId(configurationId);
+        configuration = configurationRepository.save(configuration);
+        for (String code : codes) {
             RolePermission permission = new RolePermission();
             permission.setRole(role);
             permission.setPermissionCode(code);
-            permission.setGrantedBy(SYSTEM_ACTOR);
+            permission.setConfiguration(configuration);
             repository.save(permission);
-        });
-        PermissionConfiguration configuration = new PermissionConfiguration();
-        configuration.setId(configurationId);
-        configurationRepository.save(configuration);
+        }
     }
 }

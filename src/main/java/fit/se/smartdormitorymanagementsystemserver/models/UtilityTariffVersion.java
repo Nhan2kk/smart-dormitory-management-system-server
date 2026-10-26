@@ -22,8 +22,24 @@ public class UtilityTariffVersion {
     @Column(name = "effective_to") private LocalDate effectiveTo;
     @Column(nullable = false, length = 20) private String status;
     @Version private long version;
-    @Column(name = "created_by", length = 100) private String createdBy;
-    @Column(name = "activated_by", length = 100) private String activatedBy;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by_user_id", columnDefinition = "varchar(36)")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User creator;
+
+    /** Original actor label remains a historical snapshot, even if the account no longer exists. */
+    @Column(name = "created_by", length = 100)
+    private String createdBy;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "activated_by_user_id", columnDefinition = "varchar(36)")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User activator;
+
+    /** Original actor label remains a historical snapshot, even if the account no longer exists. */
+    @Column(name = "activated_by", length = 100)
+    private String activatedBy;
     @Column(name = "created_at", nullable = false) private OffsetDateTime createdAt;
     @Column(name = "updated_at", nullable = false) private OffsetDateTime updatedAt;
     @Column(name = "activated_at") private OffsetDateTime activatedAt;
@@ -41,4 +57,20 @@ public class UtilityTariffVersion {
         updatedAt = createdAt;
     }
     @PreUpdate void touch() { updatedAt = OffsetDateTime.now(); }
+
+    public String createdById() {
+        return creator == null ? null : creator.getId();
+    }
+
+    public String activatedById() {
+        return activator == null ? null : activator.getId();
+    }
+
+    public void setCreator(User actor) {
+        this.creator = actor;
+    }
+
+    public void setActivator(User actor) {
+        this.activator = actor;
+    }
 }

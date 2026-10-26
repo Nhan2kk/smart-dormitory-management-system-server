@@ -1,5 +1,13 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.Locale;
+import java.util.Comparator;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotRoomSnapshotResponse;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceRequest;
@@ -28,9 +36,15 @@ public class IotDeviceService {
     private final EntityReferenceResolver references;
     private final IotDeviceRepository iotDeviceRepository;
 
-    public IotDeviceService(EntityReferenceResolver references, IotDeviceRepository iotDeviceRepository) {
+    private final RoomRepository roomRepository;
+    private final ResidencyRecordRepository residencyRecordRepository;
+
+    public IotDeviceService(EntityReferenceResolver references, IotDeviceRepository iotDeviceRepository,
+            RoomRepository roomRepository, ResidencyRecordRepository residencyRecordRepository) {
         this.references = references;
         this.iotDeviceRepository = iotDeviceRepository;
+        this.roomRepository = roomRepository;
+        this.residencyRecordRepository = residencyRecordRepository;
     }
 
     @PostConstruct
@@ -275,5 +289,21 @@ public class IotDeviceService {
                 .createdAt(device.getCreatedAt())
                 .updatedAt(device.getUpdatedAt())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public IotRoomSnapshotResponse snapshot() {
+        Set<String> assignedRooms = iotDeviceRepository.findAll().stream()
+                .filter(device -> device.isPhysicalInstalled())
+                .map(device -> device.getRoomCode() == null ? "" : device.getRoomCode().toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        var entries = roomRepository.findAll().stream()
+                .sorted(Comparator.comparing(Room::getCode))
+                .map(room -> new IotRoomSnapshotResponse.RoomEntry(
+                        room.getCode(), room.getCapacity(), room.getStatus().name(),
+                        residencyRecordRepository.findActiveStudentIdsByRoomCode(room.getCode()).size(),
+                        assignedRooms.contains(room.getCode().toUpperCase(Locale.ROOT))))
+                .toList();
+        return new IotRoomSnapshotResponse(OffsetDateTime.now(ZoneOffset.UTC), entries);
     }
 }

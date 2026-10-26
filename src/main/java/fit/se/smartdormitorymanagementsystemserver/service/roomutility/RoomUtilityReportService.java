@@ -73,7 +73,8 @@ public class RoomUtilityReportService {
       r.setRoom(references.room(b.roomId()));
       r.setReporter(references.student(actor));
     }
-    r.setRepresentativeId(representative == null ? "" : representative);
+    r.setRepresentative(
+        representative == null || representative.isBlank() ? null : references.student(representative));
     r.setAccusedStudent(references.student(accused));
     r.setType(
         accused.equals(representative)

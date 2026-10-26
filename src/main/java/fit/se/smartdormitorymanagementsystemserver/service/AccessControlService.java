@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.PermissionConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.models.RolePermission;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.models.UserPermission;
@@ -106,13 +107,16 @@ public class AccessControlService {
 
         Set<String> before = permissionService.getEffectivePermissions(role);
         User actor = currentUserService.requireCurrentUser();
+        PermissionConfiguration configuration =
+                entityManager.find(PermissionConfiguration.class, PermissionCatalog.configurationId(role));
         rolePermissionRepository.deleteByRole(role);
         rolePermissionRepository.flush();
         PermissionCatalog.orderedCodes(requestedCodes).forEach(code -> {
             RolePermission permission = new RolePermission();
             permission.setRole(role);
             permission.setPermissionCode(code);
-            permission.setGrantedBy(actor.getId());
+            permission.setGrantedBy(actor);
+            permission.setConfiguration(configuration);
             rolePermissionRepository.save(permission);
         });
         if (role == UserRole.EMPLOYEE) {

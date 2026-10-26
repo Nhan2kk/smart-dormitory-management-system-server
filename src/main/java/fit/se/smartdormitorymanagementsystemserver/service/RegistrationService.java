@@ -1,5 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import org.springframework.data.domain.*;
+import lombok.RequiredArgsConstructor;
+import java.util.*;
+import fit.se.smartdormitorymanagementsystemserver.repository.*;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRepresentativeDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.RegistrationPaymentEvent;
@@ -90,6 +96,9 @@ public class RegistrationService {
     private final TermBedPolicy termBedPolicy;
     private final StayTermHandover stayTermHandover;
 
+    private final UserRepository userRepository;
+    private final RoomUtilityAccountRepository roomUtilityAccountRepository;
+
     public RegistrationService(
             RegistrationRepository registrationRepository,
             RegistrationCampaignRepository campaignRepository,
@@ -113,8 +122,11 @@ public class RegistrationService {
             BedAvailabilityService bedAvailability,
             TermBedPolicy termBedPolicy,
             StayTermHandover stayTermHandover,
+            UserRepository userRepository, RoomUtilityAccountRepository roomUtilityAccountRepository,
             @Value("${app.registration.payment-deadline:${app.registration.payment-deadline-hours:24}h}")
                     String paymentDeadline) {
+        this.userRepository = userRepository;
+        this.roomUtilityAccountRepository = roomUtilityAccountRepository;
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
         this.campaignAudienceRepository = campaignAudienceRepository;
@@ -634,7 +646,7 @@ public class RegistrationService {
         }
         List<RegistrationCampaignAudience> audiences =
                 campaignAudienceRepository.findByCampaign_IdOrderByRegistrationStartAsc(campaign.getId());
-        RegistrationCampaignAudience audience = StudentRegistrationCampaignService.matchAudience(audiences, cohort);
+        RegistrationCampaignAudience audience = RegistrationCampaignService.matchAudience(audiences, cohort);
         if (audience == null) {
             if (cohort == null) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -818,4 +830,106 @@ public class RegistrationService {
                     HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
         }
     }
+
+  @Transactional(readOnly = true)
+  public PageResponse<Row> search(Search request) {
+    currentUserService.requireStaff();
+    var currentCampaignIds = campaignRepository.findOpen(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC))
+        .stream().map(RegistrationCampaign::getId).toList();
+    Specification<Registration> spec =
+        (root, query, cb) -> {
+          var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
+          predicates.add(currentCampaignIds.isEmpty() ? cb.disjunction()
+              : root.get("campaign").get("id").in(currentCampaignIds));
+          if (has(request.studentName())) {
+            var sub = query.subquery(String.class);
+            var student = sub.from(Student.class);
+            sub.select(student.get("id"))
+                .where(
+                    cb.like(cb.lower(student.get("fullName")), like(request.studentName()), '\\'));
+            predicates.add(root.get("student").get("id").in(sub));
+          }
+          if (has(request.campaign()))
+            predicates.add(cb.equal(root.get("campaign").get("id"), request.campaign()));
+          if (has(request.room()))
+            predicates.add(cb.equal(root.get("room").get("id"), request.room()));
+          return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+    var page =
+        registrationRepository.findAll(
+            spec,
+            PageRequest.of(
+                request.page(),
+                request.size(),
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"))));
+    var studentMap = new HashMap<String, Student>();
+    studentRepository
+        .findAllById(page.getContent().stream().map(Registration::studentId).distinct().toList())
+        .forEach(s -> studentMap.put(s.getId(), s));
+    return PageResponse.from(
+        page.map(
+            r -> {
+              var student = studentMap.get(r.studentId());
+              var account = roomUtilityAccountRepository.findById(r.getRoom().getId()).orElse(null);
+              String representative = account == null ? null : account.representativeId();
+              boolean resident =
+                  bedRepository.findByRoom_IdOrderByCodeAsc(r.getRoom().getId()).stream()
+                      .anyMatch(
+                          b ->
+                              b.getStatus() == BedStatus.OCCUPIED
+                                  && r.studentId().equals(b.studentId()));
+              return new Row(
+                  r.getId(),
+                  r.studentId(),
+                  student == null ? null : student.getStudentCode(),
+                  student == null ? r.studentId() : student.getFullName(),
+                  r.getCampaign() == null ? null : r.getCampaign().getCode(),
+                  r.getCampaign() == null ? null : r.getCampaign().getName(),
+                  r.getRoom().getId(),
+                  r.getRoom().getCode(),
+                  r.getBed().getCode(),
+                  r.getStatus().name().toLowerCase(Locale.ROOT),
+                  r.getCreatedAt(),
+                  representative,
+                  representative == null
+                      ? null
+                      : userRepository
+                          .findById(representative)
+                          .map(User::getFullName)
+                          .orElse(representative),
+                  resident,
+                  r.getStayStartDate(),
+                  r.getStayEndDate(),
+                  r.getBilledMonths(),
+                  r.getTotalMonths(),
+                  r.isBedHandoverPending());
+            }));
+  }
+
+  @Transactional(readOnly = true)
+  public FilterOptions options() {
+    currentUserService.requireStaff();
+    return new FilterOptions(
+        campaignRepository.findOpen(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)).stream()
+            .map(campaign -> new Option(campaign.getId(), campaign.getCode() + " · " + campaign.getName()))
+            .toList(),
+        roomRepository.findRepresentativeFilterOptions().stream()
+            .map(r -> new Option((String) r[0], (String) r[1]))
+            .toList());
+  }
+
+  private boolean has(String value) {
+    return value != null && !value.isBlank();
+  }
+
+  private String like(String value) {
+    return "%"
+        + value
+            .trim()
+            .toLowerCase(Locale.ROOT)
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        + "%";
+  }
 }

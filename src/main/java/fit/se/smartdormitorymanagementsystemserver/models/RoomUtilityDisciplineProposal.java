@@ -29,15 +29,13 @@ public class RoomUtilityDisciplineProposal {
 
   /** Hóa đơn làm phát sinh đề nghị. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "bill_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "bill_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private RoomUtilityBill bill;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Room room;
@@ -47,8 +45,7 @@ public class RoomUtilityDisciplineProposal {
 
   /** Sinh viên bị đề nghị (null nếu đề nghị theo phòng). */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "student_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "student_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student student;
@@ -67,8 +64,7 @@ public class RoomUtilityDisciplineProposal {
   private Instant createdAt;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "handled_by", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "handled_by", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User handledBy;

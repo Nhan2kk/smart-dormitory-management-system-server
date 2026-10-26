@@ -70,6 +70,14 @@ public class RegulationDocument {
     @Column(nullable = false, length = 30)
     private RegulationStatus status;
 
+    /** Người tải văn bản lên. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by_user_id", columnDefinition = "varchar(36)")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User creator;
+
+    /** Original actor label remains a historical snapshot, even if the account no longer exists. */
     @Column(name = "created_by", length = 100)
     private String createdBy;
 
@@ -91,5 +99,13 @@ public class RegulationDocument {
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public String createdById() {
+        return creator == null ? null : creator.getId();
+    }
+
+    public void setCreator(User actor) {
+        this.creator = actor;
     }
 }

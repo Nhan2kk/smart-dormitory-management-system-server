@@ -1,5 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+import java.util.ArrayList;
+import java.util.List;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.FetchType;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -62,6 +68,13 @@ public class User {
 
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
+
+
+    /** Inverse side of UserPermission.user; ownership and writes remain on the child. */
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<UserPermission> permissions = new ArrayList<>();
 
     @PrePersist
     void prePersist() {

@@ -66,3 +66,11 @@ IotIncident	acknowledgedBy	User	acknowledgedById
 IotIncident	resolvedBy	User	resolvedById
 IotIncident	verdictBy	User	verdictById
 RoomUtilityBill	sepayTransaction	SepayTransaction	sepayTransactionId
+RolePermission	grantedBy	User	grantedById
+RolePermission	configuration	PermissionConfiguration	configurationId
+RoomUtilityReport	representative	Student	representativeId
+ChatAiConfiguration	updatedBy	User	updatedById
+CampaignReminderConfiguration	updatedBy	User	updatedById
+RegulationDocument	creator	User	createdById
+UtilityTariffVersion	creator	User	createdById
+UtilityTariffVersion	activator	User	activatedById

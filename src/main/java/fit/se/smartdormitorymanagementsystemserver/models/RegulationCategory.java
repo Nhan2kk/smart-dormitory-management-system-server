@@ -1,5 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+import java.util.ArrayList;
+import java.util.List;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -30,6 +36,13 @@ public class RegulationCategory {
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
+
+
+    /** Inverse side of RegulationDocument.category; ownership and writes remain on the child. */
+    @OneToMany(mappedBy = "category", fetch = FetchType.LAZY)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<RegulationDocument> documents = new ArrayList<>();
 
     @PrePersist
     void onCreate() {

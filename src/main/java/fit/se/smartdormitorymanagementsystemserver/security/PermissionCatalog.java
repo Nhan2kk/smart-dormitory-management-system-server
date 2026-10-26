@@ -107,6 +107,15 @@ public final class PermissionCatalog {
         };
     }
 
+    /** Bộ cấu hình RBAC chứa quyền mặc định của vai trò; ADMIN có toàn quyền nên không có bộ riêng. */
+    public static String configurationId(UserRole role) {
+        return switch (role) {
+            case ADMIN -> null;
+            case EMPLOYEE -> "RBAC_V1";
+            case STUDENT -> "RBAC_STUDENT_V1";
+        };
+    }
+
     public static Set<String> orderedCodes(Set<String> codes) {
         LinkedHashSet<String> ordered = new LinkedHashSet<>();
         ALL.forEach(permission -> {

@@ -23,7 +23,7 @@ class ChatAiConfigurationServiceTests {
             List.of("regulations", "rooms", "guides", "utilities", "faq", "services");
 
     private final ChatAiConfigurationRepository repository = mock(ChatAiConfigurationRepository.class);
-    private final ChatAiConfigurationService service = new ChatAiConfigurationService(repository);
+    private final ChatAiConfigurationService service = new ChatAiConfigurationService(repository, mock(CurrentUserService.class));
 
     @Test
     void legacyClientCannotReEnableDataSourcesDisabledByAdmin() {

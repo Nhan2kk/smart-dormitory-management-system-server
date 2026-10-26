@@ -43,8 +43,7 @@ public class RoomUtilityBill {
   private String id;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Room room;
@@ -63,8 +62,7 @@ public class RoomUtilityBill {
 
   /** Trưởng phòng lúc phát hành. */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "representative_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "representative_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student representative;
@@ -92,15 +90,13 @@ public class RoomUtilityBill {
   private boolean finalSettlement;
   private Instant paidAt;
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "sepay_transaction_id", nullable = true,
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "sepay_transaction_id", nullable = true)
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private SepayTransaction sepayTransaction;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "paid_by", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "paid_by", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Student payer;
@@ -109,8 +105,7 @@ public class RoomUtilityBill {
 
   /** Phiên bản cấu hình đã dùng để tính các mốc. */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "schedule_id", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "schedule_id", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private RoomUtilitySchedule schedule;
@@ -188,8 +183,7 @@ public class RoomUtilityBill {
 
   /** Người BQL thực hiện thao tác dịch vụ gần nhất (tạm ngưng / không tạm ngưng / khôi phục). */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "service_action_by", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "service_action_by", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User serviceActionBy;
@@ -214,8 +208,7 @@ public class RoomUtilityBill {
   private String cashProofIds;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "cash_collected_by", nullable = true, columnDefinition = "varchar(36)",
-          foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+  @JoinColumn(name = "cash_collected_by", nullable = true, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private User cashCollectedBy;

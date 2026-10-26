@@ -21,7 +21,14 @@ class RegistrationRepresentativeServiceTests {
   @Mock BedRepository beds;
   @Mock RoomUtilityAccountRepository accounts;
   @Mock CurrentUserService current;
-  @InjectMocks RegistrationRepresentativeService service;
+  RegistrationService service;
+
+  @org.junit.jupiter.api.BeforeEach
+  void consolidatedService() {
+    service = new RegistrationService(registrations, campaigns, null, null, null, rooms, beds, students, current,
+                null, null, null, null, null, null, null, null, null, null, null, null, null,
+                users, accounts, "24h");
+  }
 
   @Test
   void selectListsUseCurrentCampaignsWithoutRegistrations() {

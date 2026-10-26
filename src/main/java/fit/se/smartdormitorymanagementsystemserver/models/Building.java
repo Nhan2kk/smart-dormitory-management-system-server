@@ -1,5 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+import java.util.ArrayList;
+import java.util.List;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.FetchType;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import jakarta.persistence.Column;
@@ -44,6 +50,13 @@ public class Building {
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
+
+
+    /** Inverse side of Floor.building; ownership and writes remain on the child. */
+    @OneToMany(mappedBy = "building", fetch = FetchType.LAZY)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<Floor> floors = new ArrayList<>();
 
     @PrePersist
     void onCreate() {

@@ -14,11 +14,20 @@ import org.junit.jupiter.api.*;
 /** Bảng refund_log trên H2 trong bộ nhớ: không nạp Spring, .env hay DB thật. */
 class RefundLogSchemaTests {
   static SessionFactory factory;
+  static String studentId;
 
   @BeforeAll
   static void schema() throws Exception {
     var cfg = fit.se.smartdormitorymanagementsystemserver.models.EntityRelationshipSchemaTests.configuration("refundlog");
     factory = cfg.buildSessionFactory();
+    // refund_log.student_id có khóa ngoại tới students: cần một sinh viên thật.
+    try (var s = factory.openSession()) {
+      var tx = s.beginTransaction();
+      var student = (Student) new fit.se.smartdormitorymanagementsystemserver.models.EntityRelationshipMappingTests.Fixtures(s)
+          .persist(Student.class);
+      tx.commit();
+      studentId = student.getId();
+    }
   }
 
   @AfterAll
@@ -32,7 +41,7 @@ class RefundLogSchemaTests {
     l.setRefundCode("HT-" + UUID.randomUUID().toString().substring(0, 8));
     l.setSource(RefundSource.ROOM_CHECKOUT);
     l.setRequestId(requestId);
-    l.setStudent(session.getReference(Student.class, "s1"));
+    l.setStudent(session.getReference(Student.class, studentId));
     l.setAmount(new BigDecimal("2200000.00"));
     l.setRefundedAt(OffsetDateTime.now());
     return l;

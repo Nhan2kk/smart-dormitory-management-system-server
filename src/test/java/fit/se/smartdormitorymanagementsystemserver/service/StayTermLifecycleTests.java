@@ -50,7 +50,7 @@ class StayTermLifecycleTests {
     void setup() {
         registrationService = new RegistrationService(registrations, campaigns, null, null, null, null, beds,
                 students, null, residency, null, audit, notifier, null, null, null, null, null, null, null,
-                null, scheduledHandover, "24h");
+                null, scheduledHandover, null, null, "24h");
         PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
         lenient().when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         scheduler = new StayTermScheduler(EntityReferenceFixtures.resolver(), registrations, campaigns, reminders, checkIns, checkouts, students,

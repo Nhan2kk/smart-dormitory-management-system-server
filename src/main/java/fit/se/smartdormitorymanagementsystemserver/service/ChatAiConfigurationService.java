@@ -33,9 +33,11 @@ public class ChatAiConfigurationService {
             List.of("regulations", "rooms", "guides", "utilities", "faq", "services");
 
     private final ChatAiConfigurationRepository configurationRepository;
+    private final CurrentUserService currentUser;
 
-    public ChatAiConfigurationService(ChatAiConfigurationRepository configurationRepository) {
+    public ChatAiConfigurationService(ChatAiConfigurationRepository configurationRepository, CurrentUserService currentUser) {
         this.configurationRepository = configurationRepository;
+        this.currentUser = currentUser;
     }
 
     @Transactional
@@ -55,12 +57,14 @@ public class ChatAiConfigurationService {
                 .findById(CONFIGURATION_ID)
                 .orElseGet(ChatAiConfigurationService::createEmptyConfiguration);
         applyRequest(configuration, request);
+        configuration.setUpdatedBy(currentUser.getCurrentUser());
         return ChatAiConfigurationResponse.from(configurationRepository.save(configuration));
     }
 
     @Transactional
     public ChatAiConfigurationResponse restoreDefaultConfiguration() {
         ChatAiConfiguration defaultConfiguration = createDefaultConfiguration();
+        defaultConfiguration.setUpdatedBy(currentUser.getCurrentUser());
         return ChatAiConfigurationResponse.from(configurationRepository.save(defaultConfiguration));
     }
 

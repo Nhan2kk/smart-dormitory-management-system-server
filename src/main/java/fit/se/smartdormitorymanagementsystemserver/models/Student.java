@@ -1,5 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import lombok.ToString;
+import java.util.ArrayList;
+import java.util.List;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.FetchType;
 import fit.se.smartdormitorymanagementsystemserver.enums.DormFinancialStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
@@ -198,6 +203,13 @@ public class Student extends User {
     public void setNotes(String notes) {
         this.notes = notes;
     }
+
+
+    /** Inverse side of StudentEmergencyContact.student; ownership and writes remain on the child. */
+    @OneToMany(mappedBy = "student", fetch = FetchType.LAZY)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<StudentEmergencyContact> emergencyContacts = new ArrayList<>();
 
     @PrePersist
     void ensureStudentRole() {
