@@ -318,7 +318,7 @@ Kết quả kiểm chứng ngày 29/10/2026 (cập nhật sau triển khai đầ
 - [x] Snapshot hợp đồng API giữ các route cũ, chỉ thêm annotation và 3 route/DTO giám sát; auth lifetime và file async regression.
 - [x] Frontend format/lint/build và 26 test qua; kiểm thử helper HTTP/Retry-After, polling, quyền menu; kiểm tra trình duyệt bằng API fixture, desktop/mobile, HTML là text và giữ dữ liệu/phiên khi 503.
 - [x] Compose kiểm tra bằng env example an toàn; tài liệu .env và deploy theo mô hình GCE VM + Docker Compose tại [OBSERVABILITY.md](OBSERVABILITY.md).
-- [ ] Tích hợp deploy hiện tại: CI/CD đang dùng deploy/compose.stack.yml ở repo IoT và chỉ recreate backend với --no-deps. Stack chung chưa khai báo Redis/collector; cần bổ sung trước khi triển khai đầy đủ qua pipeline.
+- [x] Tích hợp deploy ngày 30/10/2026: stack chung deploy/compose.stack.yml đã thêm Redis/collector trên sdms-internal; pipeline build collector và đợi Redis healthy/PONG trước khi recreate backend. Cần đưa cả thay đổi backend và cấu hình stack repo IoT lên main rồi chạy pipeline; chưa xác minh trên VM thật.
 - [ ] Deploy và đo tài nguyên/latency trên VM Google Cloud thật: chưa thực hiện; cần môi trường/credentials deploy. Các giới hạn RAM/buffer trong Compose chưa thay thế số đo tải production.
 - [ ] Test ứng dụng mở rộng chưa hoàn toàn qua: SmartDormitoryManagementSystemServerApplicationTests gặp lỗi fixture H2 trùng username admin trong RelationshipApiTestSupport.committedFixtures. Chạy riêng lớp này được 1/3 test qua, 2 lỗi dựng fixture; không sửa fixture/DB nghiệp vụ trong đợt này. Không coi toàn bộ test suite là đã qua.
 

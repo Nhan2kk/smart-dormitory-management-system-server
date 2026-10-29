@@ -57,7 +57,11 @@ jobs:
 
             # Build image moi trong khi container backend hien tai van phuc vu request.
             # Neu build that bai, `set -e` dung workflow va container cu khong bi anh huong.
-            sudo docker compose -f "$COMPOSE_FILE" build backend
+            sudo docker compose -f "$COMPOSE_FILE" build backend redis-log-collector
+
+            # Redis va collector phai chay trong cung mang cua stack truoc backend.
+            sudo docker compose -f "$COMPOSE_FILE" up -d --wait --wait-timeout 60 redis redis-log-collector
+            sudo docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli ping | grep -qx PONG
 
             # Chi thay container sau khi image moi da build thanh cong.
             # Docker Compose se dung/xoa container cu va tao container tu image moi.
