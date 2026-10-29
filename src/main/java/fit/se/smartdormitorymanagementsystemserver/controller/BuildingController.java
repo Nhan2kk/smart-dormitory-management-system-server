@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingFloorGenderRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse;
@@ -26,6 +27,7 @@ public class BuildingController {
         this.buildingService = buildingService;
     }
 
+    @ReadRateLimit(key = "building.getBuildings")
     @PostMapping("/searchRequest")
     public ResponseEntity<PageResponse<BuildingResponse>> getBuildings(
             @Valid @RequestBody BuildingSearchRequest request) {

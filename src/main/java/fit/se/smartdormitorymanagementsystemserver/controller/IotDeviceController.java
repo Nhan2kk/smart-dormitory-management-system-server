@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceResponse;
@@ -30,6 +31,7 @@ public class IotDeviceController {
         this.iotDeviceService = iotDeviceService;
     }
 
+    @ReadRateLimit(key = "iotDevice.getDevices")
     @PostMapping({"", "/list", "/search"})
     public ResponseEntity<PageResponse<IotDeviceResponse>> getDevices(
             @RequestBody(required = false) Map<String, Object> body,

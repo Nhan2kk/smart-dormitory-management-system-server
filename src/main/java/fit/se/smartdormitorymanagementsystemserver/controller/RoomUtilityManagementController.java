@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityDisciplineService;
@@ -27,6 +28,7 @@ public class RoomUtilityManagementController {
   private final RoomUtilityViolationService violations;
   private final RoomUtilityDisciplineService discipline;
 
+  @ReadRateLimit(key = "roomUtilityManagement.rooms")
   @PostMapping("/rooms")
   public List<Account> rooms() {
     return service.roomAccounts();
@@ -59,11 +61,13 @@ public class RoomUtilityManagementController {
   }
 
   /** Trạng thái chốt của từng phòng: sẵn sàng hay còn thiếu điều kiện gì. */
+  @ReadRateLimit(key = "roomUtilityManagement.closingStatus")
   @PostMapping("/closing-status")
   public List<ClosingStatus> closingStatus() {
     return service.closingStatuses();
   }
 
+  @ReadRateLimit(key = "roomUtilityManagement.history")
   @PostMapping("/history")
   public List<Handover> history(@Valid @RequestBody RoomId r) {
     return service.history(r.roomId());
@@ -80,6 +84,7 @@ public class RoomUtilityManagementController {
   }
 
   /** Tìm hóa đơn: lọc phòng, quá hạn còn nợ, giai đoạn, trạng thái dịch vụ, còn báo cáo chờ xét. */
+  @ReadRateLimit(key = "roomUtilityManagement.search")
   @PostMapping("/search")
   public List<Bill> search(@RequestBody Search r) {
     return service.search(r);
@@ -100,12 +105,14 @@ public class RoomUtilityManagementController {
   // ── Báo cáo tách trách nhiệm ────────────────────────────────────────────────────────
 
   /** Báo cáo của một hóa đơn. */
+  @ReadRateLimit(key = "roomUtilityManagement.reports")
   @PostMapping("/reports")
   public List<Report> reports(@Valid @RequestBody Id r) {
     return reports.forBill(r.id());
   }
 
   /** Hàng đợi báo cáo chờ xét, cũ nhất trước. */
+  @ReadRateLimit(key = "roomUtilityManagement.pendingReports")
   @PostMapping("/reports/pending")
   public List<Report> pendingReports() {
     return reports.pending();
@@ -119,6 +126,7 @@ public class RoomUtilityManagementController {
 
   // ── Lỗi vi phạm ─────────────────────────────────────────────────────────────────────
 
+  @ReadRateLimit(key = "roomUtilityManagement.violations")
   @PostMapping("/violations")
   public List<Violation> violations(@RequestBody(required = false) ViolationSearch r) {
     return violations.search(r);
@@ -152,6 +160,7 @@ public class RoomUtilityManagementController {
 
   // ── Đề nghị kỷ luật ─────────────────────────────────────────────────────────────────
 
+  @ReadRateLimit(key = "roomUtilityManagement.disciplineProposals")
   @PostMapping("/discipline-proposals")
   public List<Discipline> disciplineProposals(@RequestBody(required = false) DisciplineSearch r) {
     return discipline.search(r);

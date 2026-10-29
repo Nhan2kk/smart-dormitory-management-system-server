@@ -1,12 +1,14 @@
 package fit.se.smartdormitorymanagementsystemserver.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimitExceededException;
 import java.time.OffsetDateTime;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -17,6 +19,22 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnreadableBody(
+            HttpMessageNotReadableException exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Dữ liệu hoặc định dạng thời gian không hợp lệ", request.getRequestURI());
+    }
+
+    @ExceptionHandler(ReadRateLimitExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleReadRateLimit(
+            ReadRateLimitExceededException exception, HttpServletRequest request) {
+        var response = buildResponse(exception.getStatus(), exception.getMessage(), request.getRequestURI(),
+                exception.getCode(), null);
+        return ResponseEntity.status(response.getStatusCode())
+                .header("Retry-After", Long.toString(exception.getRetryAfterSeconds()))
+                .body(response.getBody());
+    }
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(

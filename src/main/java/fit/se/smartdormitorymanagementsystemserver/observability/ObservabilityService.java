@@ -1,0 +1,191 @@
+package fit.se.smartdormitorymanagementsystemserver.observability;
+
+import static com.mongodb.client.model.Filters.*;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.observability.ObservabilityDtos.*;
+import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimitProperties;
+import java.net.URI;
+import java.net.http.*;
+import java.time.*;
+import java.util.*;
+import java.util.regex.Pattern;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+@Service
+public class ObservabilityService {
+    private static final Set<String> EVENT_TYPES = Set.of("BLOCKED", "REDIS_UNAVAILABLE", "REDIS_RECOVERED");
+    private static final Set<String> LEVELS = Set.of("DEBUG", "INFO", "WARN", "ERROR", "UNKNOWN");
+    private final Optional<ObservabilityMongoStore> store;
+    private final ObservabilityProperties properties;
+    private final ReadRateLimitProperties rateLimit;
+    private final ObservabilityEventWriter writer;
+    private final StringRedisTemplate redis;
+    private final HttpClient collectorClient = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build();
+
+    public ObservabilityService(Optional<ObservabilityMongoStore> store, ObservabilityProperties properties,
+            ReadRateLimitProperties rateLimit, ObservabilityEventWriter writer, StringRedisTemplate redis) {
+        this.store = store;
+        this.properties = properties;
+        this.rateLimit = rateLimit;
+        this.writer = writer;
+        this.redis = redis;
+    }
+
+    public PageResponse<RateLimitEvent> events(Search input) {
+        var query = query(input, false);
+        var source = requiredStore();
+        try {
+            var content = source.search(ObservabilityMongoStore.EVENTS, query.filter(), query.page(), query.size())
+                    .stream().map(this::event).toList();
+            return page(content, query, source.count(ObservabilityMongoStore.EVENTS, query.filter()));
+        } catch (RuntimeException failure) { throw storageUnavailable(); }
+    }
+
+    public PageResponse<RedisLog> redisLogs(Search input) {
+        var query = query(input, true);
+        var source = requiredStore();
+        try {
+            var content = source.search(ObservabilityMongoStore.REDIS_LOGS, query.filter(), query.page(), query.size())
+                    .stream().map(this::redisLog).toList();
+            return page(content, query, source.count(ObservabilityMongoStore.REDIS_LOGS, query.filter()));
+        } catch (RuntimeException failure) { throw storageUnavailable(); }
+    }
+
+    public Status status() {
+        Instant now = Instant.now();
+        if (!properties.isEnabled()) {
+            var disabled = new SourceStatus("DISABLED", now, "Giám sát đang tắt trong cấu hình môi trường.");
+            return new Status(now, false, rateLimit.isEnabled(), properties.getEnvironment(), properties.getInstance(),
+                    properties.getRetentionDays(), disabled, disabled, disabled, false, 0, 0, null, null);
+        }
+        SourceStatus redisStatus;
+        try (var connection = Objects.requireNonNull(redis.getConnectionFactory()).getConnection()) {
+            if (!"PONG".equals(connection.ping())) throw new IllegalStateException("Redis ping failed");
+            writer.redisAvailability(true, null, null);
+            redisStatus = new SourceStatus("UP", now, "Kết nối Redis hoạt động.");
+        } catch (RuntimeException failure) {
+            writer.redisAvailability(false, null, null);
+            redisStatus = new SourceStatus("DOWN", now, "Không thể kết nối Redis.");
+        }
+        Instant lastEvent = null;
+        Instant lastLog = null;
+        SourceStatus storageStatus;
+        try {
+            var source = requiredStore();
+            source.ping();
+            Instant cutoff = now.minusSeconds(properties.getRetentionDays() * 86400L);
+            lastEvent = source.latest(ObservabilityMongoStore.EVENTS, properties.getEnvironment(), cutoff);
+            lastLog = source.latest(ObservabilityMongoStore.REDIS_LOGS, properties.getEnvironment(), cutoff);
+            storageStatus = new SourceStatus(source.indexesReady() ? "UP" : "DEGRADED", now,
+                    source.indexesReady() ? "Kho lịch sử log hoạt động." : "Kho log kết nối được nhưng chính sách tự xóa chưa sẵn sàng.");
+        } catch (RuntimeException failure) {
+            storageStatus = new SourceStatus("DOWN", now, "Chưa đọc được kho lịch sử log.");
+        }
+        return new Status(now, true, rateLimit.isEnabled(), properties.getEnvironment(), properties.getInstance(),
+                properties.getRetentionDays(), redisStatus, storageStatus, collectorStatus(now),
+                store.map(ObservabilityMongoStore::indexesReady).orElse(false), writer.queuedEvents(), writer.droppedEvents(), lastEvent, lastLog);
+    }
+
+    private SourceStatus collectorStatus(Instant now) {
+        String url = properties.getCollectorStatusUrl();
+        if (url == null || url.isBlank()) return new SourceStatus("NOT_CONFIGURED", now, "Chưa cấu hình bộ thu log Redis.");
+        try {
+            var response = collectorClient.send(HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMillis(800)).GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200 || response.body().length() > 100000) throw new IllegalStateException();
+            List<Document> plugins = Document.parse(response.body()).getList("plugins", Document.class);
+            Document output = plugins == null ? null : plugins.stream()
+                    .filter(plugin -> "redis_mongo".equals(plugin.getString("plugin_id"))).findFirst().orElse(null);
+            if (output == null) return new SourceStatus("DEGRADED", now, "Bộ thu đang chạy nhưng thiếu đích ghi log Redis.");
+            // retry_count is cumulative; only a nonempty retry object means it is currently retrying.
+            boolean retrying = output.get("retry") instanceof Document retry && !retry.isEmpty();
+            return new SourceStatus(retrying ? "DEGRADED" : "UP", now,
+                    retrying ? "Bộ thu đang thử ghi lại; lịch sử có thể cập nhật chậm." : "Bộ thu log Redis hoạt động.");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return new SourceStatus("UNKNOWN", now, "Lần kiểm tra bộ thu bị gián đoạn.");
+        } catch (Exception failure) {
+            return new SourceStatus("DOWN", now, "Không truy cập được bộ thu log; Redis có thể vẫn hoạt động.");
+        }
+    }
+
+    private QuerySpec query(Search input, boolean logs) {
+        Search request = input == null ? Search.defaults() : input;
+        Instant now = Instant.now();
+        Instant cutoff = now.minusSeconds(properties.getRetentionDays() * 86400L);
+        Instant from = request.from() == null ? now.minusSeconds(86400) : request.from();
+        Instant to = request.to() == null ? now : request.to();
+        if (from.isBefore(cutoff)) from = cutoff;
+        if (to.isAfter(now)) to = now;
+        if (from.isAfter(to)) throw new ApiException(HttpStatus.BAD_REQUEST, "Khoảng thời gian không hợp lệ hoặc đã ngoài thời hạn lưu log.");
+        int page = request.page() == null ? 0 : request.page();
+        int size = request.size() == null ? 20 : request.size();
+        if (page < 0 || page > 10000 || size < 1 || size > 500) throw new ApiException(HttpStatus.BAD_REQUEST, "Phân trang log không hợp lệ.");
+        var filters = new ArrayList<Bson>(List.of(eq("environment", properties.getEnvironment()),
+                gte("occurredAt", Date.from(from)), lte("occurredAt", Date.from(to))));
+        addExact(filters, "instance", request.instance());
+        if (logs) {
+            addEnum(filters, "level", request.level(), LEVELS);
+        } else {
+            addExact(filters, "apiKey", request.apiKey());
+            addExact(filters, "userId", request.userId());
+            addEnum(filters, "eventType", request.eventType(), EVENT_TYPES);
+        }
+        if (request.keyword() != null && !request.keyword().isBlank()) {
+            if (request.keyword().length() > 100) throw new ApiException(HttpStatus.BAD_REQUEST, "Từ khóa quá dài.");
+            var pattern = Pattern.compile(Pattern.quote(request.keyword().trim()), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            filters.add(logs ? regex("message", pattern) : or(regex("apiKey", pattern), regex("requestId", pattern), regex("route", pattern), regex("userId", pattern)));
+        }
+        return new QuerySpec(and(filters), page, size);
+    }
+
+    private void addExact(List<Bson> filters, String field, String value) {
+        if (value != null && !value.isBlank()) filters.add(eq(field, value.trim()));
+    }
+
+    private void addEnum(List<Bson> filters, String field, String value, Set<String> allowed) {
+        if (value == null || value.isBlank()) return;
+        if (!allowed.contains(value)) throw new ApiException(HttpStatus.BAD_REQUEST, "Loại log hoặc mức log không hợp lệ.");
+        filters.add(eq(field, value));
+    }
+
+    private RateLimitEvent event(Document row) {
+        return new RateLimitEvent(id(row), instant(row, "occurredAt"), instant(row, "lastOccurredAt"),
+                text(row, "environment", 100), text(row, "instance", 100), text(row, "eventType", 40),
+                text(row, "apiKey", 120), text(row, "httpMethod", 20), text(row, "route", 250),
+                text(row, "userId", 100), number(row, "count"), number(row, "retryAfterSeconds"),
+                text(row, "requestId", 100), text(row, "message", 4000));
+    }
+
+    private RedisLog redisLog(Document row) {
+        return new RedisLog(id(row), instant(row, "occurredAt"), text(row, "environment", 100),
+                text(row, "instance", 100), text(row, "level", 20), text(row, "source", 20), text(row, "message", 4000));
+    }
+
+    private String id(Document row) { return Objects.toString(row.get("_id"), ""); }
+    private String text(Document row, String field, int max) { return ObservabilitySanitizer.text(Objects.toString(row.get(field), null), max); }
+    private long number(Document row, String field) { return row.get(field) instanceof Number value ? value.longValue() : 0; }
+    private Instant instant(Document row, String field) { return row.get(field) instanceof Date value ? value.toInstant() : null; }
+
+    private <T> PageResponse<T> page(List<T> content, QuerySpec query, long total) {
+        int pages = (int) Math.ceil(total / (double) query.size());
+        return new PageResponse<>(content, query.page(), query.size(), total, pages, query.page() == 0, query.page() + 1 >= pages);
+    }
+
+    private ObservabilityMongoStore requiredStore() {
+        if (!properties.isEnabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Giám sát đang tắt.", "OBSERVABILITY_DISABLED", null);
+        return store.orElseThrow(this::storageUnavailable);
+    }
+
+    private ApiException storageUnavailable() {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Tạm thời không thể đọc lịch sử log.", "OBSERVABILITY_STORAGE_UNAVAILABLE", null);
+    }
+
+    private record QuerySpec(Bson filter, int page, int size) {}
+}

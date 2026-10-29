@@ -1,6 +1,8 @@
 # Deploy backend lên Google Cloud Compute Engine bằng Docker
 
-Tài liệu này chỉ triển khai **Spring Boot server**. Frontend và PostgreSQL không chạy
+> Redis rate limit đã được thêm vào Compose cho các API lấy danh sách tại server, kể cả proxy IoT/AI. Xem [danh mục API và cấu hình Redis](docs/READ_RATE_LIMITED_APIS.md). Redis ở mạng nội bộ, không mở cổng 6379 trên VM; nếu Redis lỗi thì các API trong danh mục trả 503.
+
+Compose triển khai **Spring Boot server + Redis + collector log**. Frontend và PostgreSQL không chạy
 trong Docker Compose này. Backend kết nối tới PostgreSQL bên ngoài như Cloud SQL,
 Aiven hoặc một PostgreSQL server khác.
 
@@ -222,8 +224,23 @@ docker compose down
 docker stats sdms-backend
 ```
 
-`docker compose down` chỉ xóa container/network của backend, không ảnh hưởng database
+`docker compose down` xóa container/network backend, Redis và collector, không ảnh hưởng database
 bên ngoài.
+
+## Redis và UI xem log
+
+Cấu hình hiện tại phù hợp VM chạy Docker Compose: `REDIS_HOST=redis`, port 6379, `REDIS_USERNAME=` và `REDIS_PASSWORD=` để trống vì Redis chưa bật ACL/AUTH và không publish cổng ra ngoài. Không điền mật khẩu ngẫu nhiên ở backend nếu chưa cấu hình tương ứng tại Redis. Namespace production là `sdms:prod:read-rate-limit:v1:`; TLS Redis=false chỉ áp dụng mạng Compose nội bộ này.
+
+Đã có collector và UI ADMIN **Developer tools → Giám sát Redis & API** (`/settings/observability`): sự kiện 429/Redis lỗi và stdout Redis được lưu vào MongoDB, mặc định 7 ngày. Cần deploy cả frontend mới. Thêm các biến `OBSERVABILITY_*` từ `.env.production.example`, giữ nguyên secret thật; backend và collector dùng chung `MONGODB_URI` hiện có (phải chứa database). Không mở các cổng 6379/24224/24220 trên firewall. Collector dùng thêm giới hạn RAM 256 MiB, cần theo dõi tài nguyên trên VM.
+
+```bash
+docker compose config --quiet
+docker compose up -d --build
+docker compose exec -T redis redis-cli ping
+docker compose logs --tail=100 redis redis-log-collector
+```
+
+Xem cấu hình đầy đủ, quyền MongoDB, local/test và xử lý sự cố tại [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md). Đổi env_file cần recreate container để nạp biến mới. Việc restart Redis có thể reset quota ngắn hạn.
 
 ## 11. Checklist production
 

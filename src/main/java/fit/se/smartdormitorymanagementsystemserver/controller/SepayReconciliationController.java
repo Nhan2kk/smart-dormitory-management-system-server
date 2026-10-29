@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.SepayReconciliationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.SepayReconciliationSummaryResponse;
@@ -28,6 +29,7 @@ public class SepayReconciliationController {
 
     public record ResolutionRequest(String note) {}
 
+    @ReadRateLimit(key = "sepayReconciliation.search")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<SepayReconciliationResponse>> search(
             @RequestBody(required = false) SearchRequest request) {

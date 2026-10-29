@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.ReportDtos.AcademicYearRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.ReportDtos.DebtResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.ReportDtos.OccupancyResponse;
@@ -27,24 +28,28 @@ public class ReportController {
   private final FinanceReportService finance;
 
   /** Tình trạng từng phòng theo học kỳ, kèm số người ở từng tháng. */
+  @ReadRateLimit(key = "report.rooms")
   @PostMapping("/rooms")
   public RoomsResponse rooms(@RequestBody(required = false) AcademicYearRequest request) {
     return occupancy.rooms(request);
   }
 
   /** Công suất theo tòa nhà, loại phòng và tháng của năm học và năm học trước. */
+  @ReadRateLimit(key = "report.occupancy")
   @PostMapping("/occupancy")
   public OccupancyResponse occupancy(@RequestBody(required = false) AcademicYearRequest request) {
     return occupancy.occupancy(request);
   }
 
   /** Các khoản đã thu của năm học và năm học trước. */
+  @ReadRateLimit(key = "report.revenue")
   @PostMapping("/revenue")
   public RevenueResponse revenue(@RequestBody(required = false) AcademicYearRequest request) {
     return finance.revenue(request);
   }
 
   /** Các khoản phải thu phát sinh trong năm học. */
+  @ReadRateLimit(key = "report.debts")
   @PostMapping("/debts")
   public DebtResponse debts(@RequestBody(required = false) AcademicYearRequest request) {
     return finance.debts(request);

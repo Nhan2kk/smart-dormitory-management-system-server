@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.utilitytariff.TariffDtos;
 import fit.se.smartdormitorymanagementsystemserver.service.UtilityTariffService;
 import java.util.List;
@@ -15,6 +16,7 @@ public class UtilityTariffController {
     private final UtilityTariffService service;
     public UtilityTariffController(UtilityTariffService service) { this.service = service; }
 
+    @ReadRateLimit(key = "utilityTariff.search")
     @PostMapping("/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('gia_dien_nuoc.xem')")
     public List<TariffDtos.Tariff> search(@RequestBody(required = false) TariffDtos.Search request) { return service.search(request); }

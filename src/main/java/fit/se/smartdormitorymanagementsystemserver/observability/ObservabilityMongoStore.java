@@ -1,0 +1,103 @@
+package fit.se.smartdormitorymanagementsystemserver.observability;
+
+import com.mongodb.ConnectionString;
+import com.mongodb.MongoClientSettings;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.*;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+
+/** Dedicated small Mongo pool: short monitoring timeouts never change the application's DB client. */
+public class ObservabilityMongoStore implements AutoCloseable {
+    public static final String EVENTS = "rate_limit_events";
+    public static final String REDIS_LOGS = "redis_server_logs";
+    private final MongoClient client;
+    private final MongoDatabase database;
+    private volatile boolean indexesReady;
+
+    public ObservabilityMongoStore(String uri) {
+        var connection = new ConnectionString(uri);
+        if (connection.getDatabase() == null || connection.getDatabase().isBlank()) {
+            throw new IllegalArgumentException("Observability MongoDB URI must include the application database name");
+        }
+        var settings = MongoClientSettings.builder().applyConnectionString(connection)
+                .applyToClusterSettings(builder -> builder.serverSelectionTimeout(1500, TimeUnit.MILLISECONDS))
+                .applyToSocketSettings(builder -> builder.connectTimeout(500, TimeUnit.MILLISECONDS)
+                        .readTimeout(2000, TimeUnit.MILLISECONDS))
+                .applyToConnectionPoolSettings(builder -> builder.minSize(0).maxSize(3)
+                        .maxWaitTime(1000, TimeUnit.MILLISECONDS)).build();
+        client = MongoClients.create(settings);
+        database = client.getDatabase(connection.getDatabase());
+    }
+
+    public synchronized void ensureIndexes() {
+        if (indexesReady) return;
+        for (String name : List.of(EVENTS, REDIS_LOGS)) {
+            var collection = database.getCollection(name);
+            collection.createIndex(Indexes.ascending("expiresAt"),
+                    new IndexOptions().name("observability_expiry").expireAfter(0L, TimeUnit.SECONDS));
+            collection.createIndex(Indexes.compoundIndex(Indexes.ascending("environment"),
+                    Indexes.descending("occurredAt", "_id")), new IndexOptions().name("environment_time"));
+        }
+        database.getCollection(EVENTS).createIndex(Indexes.compoundIndex(
+                Indexes.ascending("environment", "apiKey", "eventType"), Indexes.descending("occurredAt")),
+                new IndexOptions().name("api_event_time"));
+        database.getCollection(REDIS_LOGS).createIndex(Indexes.compoundIndex(
+                Indexes.ascending("environment", "level", "instance"), Indexes.descending("occurredAt")),
+                new IndexOptions().name("redis_level_instance_time"));
+        indexesReady = true;
+    }
+
+    public boolean indexesReady() { return indexesReady; }
+    public void ping() { database.runCommand(new Document("ping", 1)); }
+
+    public void writeAggregates(List<Document> documents) {
+        var writes = new ArrayList<WriteModel<Document>>();
+        for (Document document : documents) {
+            var onInsert = new Document(document);
+            onInsert.remove("_id");
+            onInsert.remove("count");
+            onInsert.remove("lastOccurredAt");
+            onInsert.remove("retryAfterSeconds");
+            var update = new Document("$setOnInsert", onInsert)
+                    .append("$inc", new Document("count", document.getLong("count")))
+                    .append("$max", new Document("lastOccurredAt", document.getDate("lastOccurredAt"))
+                            .append("retryAfterSeconds", document.getLong("retryAfterSeconds")));
+            writes.add(new UpdateOneModel<>(Filters.eq("_id", document.getString("_id")), update,
+                    new UpdateOptions().upsert(true)));
+        }
+        if (!writes.isEmpty()) database.getCollection(EVENTS).bulkWrite(writes, new BulkWriteOptions().ordered(false));
+    }
+
+    public List<Document> search(String collection, Bson filter, int page, int size) {
+        checkCollection(collection);
+        return database.getCollection(collection).find(filter)
+                .sort(Sorts.descending("occurredAt", "_id")).skip(page * size).limit(size)
+                .maxTime(1500, TimeUnit.MILLISECONDS).into(new ArrayList<>());
+    }
+
+    public long count(String collection, Bson filter) {
+        checkCollection(collection);
+        return database.getCollection(collection).countDocuments(filter,
+                new CountOptions().maxTime(1500, TimeUnit.MILLISECONDS));
+    }
+
+    public Instant latest(String collection, String environment, Instant cutoff) {
+        var rows = search(collection, Filters.and(Filters.eq("environment", environment),
+                Filters.gte("occurredAt", Date.from(cutoff))), 0, 1);
+        return rows.isEmpty() ? null : rows.getFirst().getDate("occurredAt").toInstant();
+    }
+
+    private void checkCollection(String collection) {
+        if (!EVENTS.equals(collection) && !REDIS_LOGS.equals(collection)) throw new IllegalArgumentException("Unknown log source");
+    }
+
+    @Override public void close() { client.close(); }
+}

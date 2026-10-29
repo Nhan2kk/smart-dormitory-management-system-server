@@ -1,0 +1,43 @@
+# Start only Redis + log collector for a backend running on the developer's machine.
+# .env supplies the existing MONGODB_URI used by the backend and collector.
+services:
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "127.0.0.1:${SDMS_REDIS_LOCAL_PORT:-6379}:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
+    mem_limit: 160m
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: "127.0.0.1:${OBSERVABILITY_FORWARD_PORT:-24224}"
+        fluentd-async: "true"
+        fluentd-buffer-limit: "4096"
+        fluentd-write-timeout: "1s"
+        tag: redis.server
+        mode: non-blocking
+        max-buffer-size: 1m
+        cache-max-size: 5m
+        cache-max-file: "3"
+  redis-log-collector:
+    build:
+      context: ./deploy/observability
+    image: sdms-redis-log-collector:local
+    env_file:
+      - ${SDMS_ENV_FILE:-.env}
+    environment:
+      OBSERVABILITY_DEFAULT_ENVIRONMENT: local
+    ports:
+      - "127.0.0.1:${OBSERVABILITY_FORWARD_PORT:-24224}:24224"
+      - "127.0.0.1:${OBSERVABILITY_MONITOR_PORT:-24220}:24220"
+    volumes:
+      - redis-log-buffer-local:/fluentd/buffer
+    mem_limit: 256m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
+volumes:
+  redis-log-buffer-local:

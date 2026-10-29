@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.StudentUtilitiesService;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,7 @@ public class StudentUtilitiesController {
 
     public record MonthRequest(String month) {}
 
+    @ReadRateLimit(key = "studentUtilities.getMyUtilities")
     @PostMapping
     public ResponseEntity<String> getMyUtilities(@RequestBody(required = false) MonthRequest body) {
         String result = studentUtilitiesService.getMyUtilities(body != null ? body.month() : null);

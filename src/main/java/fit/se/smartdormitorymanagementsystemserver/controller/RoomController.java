@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomService;
 import java.util.List;
@@ -29,6 +30,7 @@ public class RoomController {
         this.roomService = roomService;
     }
 
+    @ReadRateLimit(key = "room.searchRooms")
     @PostMapping({"/searchRequest", "/search"})
     public ResponseEntity<PageResponse<RoomResponse>> searchRooms(
             @Valid @RequestBody RoomSearchRequest request) {
@@ -44,6 +46,7 @@ public class RoomController {
     }
 
     /** Sinh viên đang ở phòng (giường OCCUPIED), kèm mã giường. */
+    @ReadRateLimit(key = "room.getRoomResidents")
     @PostMapping("/residents")
     public ResponseEntity<List<RoomResidentResponse>> getRoomResidents(@Valid @RequestBody IdRequest request) {
         return ResponseEntity.ok(roomService.residents(request.id()));

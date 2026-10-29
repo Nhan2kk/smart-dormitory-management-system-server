@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilityRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilitySnapshot;
@@ -65,6 +66,7 @@ public class StudentRegistrationController {
     }
 
     /** Số giường còn chọn được theo phòng/tầng/tòa + giường người khác đang giữ (cập nhật tiếp qua WebSocket). */
+    @ReadRateLimit(key = "studentRegistration.availability")
     @PostMapping("/availability")
     public ResponseEntity<BedAvailabilitySnapshot> availability(
             @RequestBody(required = false) BedAvailabilityRequest request) {

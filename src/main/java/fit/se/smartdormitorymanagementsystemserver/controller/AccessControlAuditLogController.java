@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.auditlog.AuditLogResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.AuditLogService;
 import java.util.List;
@@ -18,6 +19,7 @@ public class AccessControlAuditLogController {
         this.service = service;
     }
 
+    @ReadRateLimit(key = "accessControlAuditLog.search")
     @PostMapping("/search")
     public List<AuditLogResponse> search() {
         return service.getLatestAccessControl().stream().map(AuditLogResponse::from).toList();

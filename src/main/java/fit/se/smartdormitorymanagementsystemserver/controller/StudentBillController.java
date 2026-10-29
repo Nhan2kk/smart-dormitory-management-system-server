@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestBody;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.StudentBillSearchRequest;
@@ -33,6 +34,7 @@ public class StudentBillController {
         this.paymentService = paymentService;
     }
 
+    @ReadRateLimit(key = "studentBill.getBills")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<BillResponse>> getBills(
             @RequestBody(required = false) StudentBillSearchRequest request) {

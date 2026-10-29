@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
@@ -36,6 +37,7 @@ public class StudentRoomUtilityController {
     return service.paymentStatus(r.id());
   }
 
+  @ReadRateLimit(key = "studentRoomUtility.search")
   @PostMapping("/search")
   public List<Bill> search(@RequestBody Search r) {
     return service.search(r);
@@ -46,6 +48,7 @@ public class StudentRoomUtilityController {
     return service.detail(r.roomId());
   }
 
+  @ReadRateLimit(key = "studentRoomUtility.history")
   @PostMapping("/history")
   public List<Handover> history(@Valid @RequestBody RoomId r) {
     return service.history(r.roomId());
@@ -95,12 +98,14 @@ public class StudentRoomUtilityController {
   }
 
   /** Báo cáo mình đã gửi và báo cáo về mình của một hóa đơn. */
+  @ReadRateLimit(key = "studentRoomUtility.reports")
   @PostMapping("/reports")
   public List<Report> reports(@Valid @RequestBody Id r) {
     return reports.forBill(r.id());
   }
 
   /** Các lỗi vi phạm nội quy tài chính của chính sinh viên. */
+  @ReadRateLimit(key = "studentRoomUtility.violations")
   @PostMapping("/violations")
   public List<Violation> violations() {
     return violations.mine();

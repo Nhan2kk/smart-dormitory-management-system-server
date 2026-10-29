@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.StudentDebtResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.StudentDebtSearchRequest;
@@ -28,6 +29,7 @@ public class StudentDebtController {
         return ResponseEntity.ok(service.summary());
     }
 
+    @ReadRateLimit(key = "studentDebt.search")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<StudentDebtResponse>> search(
             @RequestBody(required = false) StudentDebtSearchRequest request) {

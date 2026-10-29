@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.UtilityTelemetryClient;
 import fit.se.smartdormitorymanagementsystemserver.service.UtilityTariffService;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffVersion;
@@ -64,6 +65,7 @@ public class UtilityManagementController {
         return json(summary);
     }
 
+    @ReadRateLimit(key = "utilityManagement.getAnalytics")
     @PostMapping("/analytics")
     public ResponseEntity<String> getAnalytics(
             @RequestBody(required = false) Map<String, Object> body,
@@ -74,6 +76,7 @@ public class UtilityManagementController {
         return forwardPostRequest("analytics", payload);
     }
 
+    @ReadRateLimit(key = "utilityManagement.getRooms")
     @PostMapping({"/rooms", "/rooms/list"})
     public ResponseEntity<String> getRooms(
             @RequestBody(required = false) Map<String, Object> body,
@@ -90,6 +93,7 @@ public class UtilityManagementController {
      * Danh sách phòng có phân trang + sắp xếp (page bắt đầu từ 0). Sắp xếp làm ở đây vì chi phí
      * điện nước chỉ được tính sau khi áp bảng giá; lọc keyword/status đã do dịch vụ IoT xử lý.
      */
+    @ReadRateLimit(key = "utilityManagement.getRoomPage")
     @PostMapping("/rooms/page")
     public ResponseEntity<String> getRoomPage(@RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> payload = buildFilterPayload(body, null, null, null, null, null);

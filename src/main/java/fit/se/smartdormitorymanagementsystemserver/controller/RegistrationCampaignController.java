@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.NextCampaignSuggestionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignDetailsRequest;
@@ -28,6 +29,7 @@ public class RegistrationCampaignController {
         this.service = service;
     }
 
+    @ReadRateLimit(key = "registrationCampaign.search")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<RegistrationCampaignResponse>> search(
             @RequestBody(required = false) RegistrationCampaignSearchRequest request) {

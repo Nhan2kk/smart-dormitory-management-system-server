@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
@@ -28,6 +29,7 @@ public class BillController {
         return ResponseEntity.ok(service.getById(request.id()));
     }
 
+    @ReadRateLimit(key = "bill.search")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<BillResponse>> search(@RequestBody(required = false) BillSearchRequest request) {
         BillSearchRequest filter = request == null ? BillSearchRequest.defaults() : request;

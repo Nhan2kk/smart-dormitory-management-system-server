@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentDetailsRequest;
@@ -35,6 +36,7 @@ public class IotIncidentManagementController {
     private final IotIncidentService iotIncidentService;
     private final CurrentUserService currentUserService;
 
+    @ReadRateLimit(key = "iotIncidentManagement.searchIncidentsPost")
     @PostMapping({"/search", "/list"})
     @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('iot.xem', 'ai.xem'))")
     public ResponseEntity<PageResponse<IotIncidentResponse>> searchIncidentsPost(

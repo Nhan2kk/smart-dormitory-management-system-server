@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiBootstrapResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiConversationRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiConversationResponse;
@@ -42,12 +43,14 @@ public class ChatAiController {
     }
 
     /** Lịch sử trò chuyện của người đang đăng nhập (dùng chung web và mobile), mới cập nhật trước. */
+    @ReadRateLimit(key = "chatAi.getConversations")
     @PostMapping("/conversations")
     public List<ChatAiConversationResponse> getConversations() {
         return chatHistoryService.conversations();
     }
 
     /** Các lượt hỏi đáp trong một cuộc trò chuyện của chính người dùng. */
+    @ReadRateLimit(key = "chatAi.getConversationMessages")
     @PostMapping("/conversations/messages")
     public List<ChatAiHistoryMessageResponse> getConversationMessages(
             @Valid @RequestBody ChatAiConversationRequest request) {

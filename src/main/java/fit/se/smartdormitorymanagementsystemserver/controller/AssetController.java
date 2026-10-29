@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetRequest;
@@ -28,6 +29,7 @@ public class AssetController {
         this.assetService = assetService;
     }
 
+    @ReadRateLimit(key = "asset.searchAssets")
     @PostMapping({"/searchRequest", "/search"})
     public ResponseEntity<PageResponse<AssetResponse>> searchAssets(
             @Valid @RequestBody AssetSearchRequest request) {
@@ -70,6 +72,7 @@ public class AssetController {
         return ResponseEntity.noContent().build();
     }
 
+    @ReadRateLimit(key = "asset.getMaintenanceHistory")
     @PostMapping("/maintenance-history/searchRequest")
     public ResponseEntity<List<AssetMaintenanceRecordResponse>> getMaintenanceHistory(
             @Valid @RequestBody IdRequest request) {

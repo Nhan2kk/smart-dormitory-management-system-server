@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.PaymentFilterOptionsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.PaymentLedgerSearchRequest;
@@ -25,6 +26,7 @@ public class PaymentLedgerController {
         this.service = service;
     }
 
+    @ReadRateLimit(key = "paymentLedger.searchReceivables")
     @PostMapping("/receivables/search")
     public ResponseEntity<PageResponse<ReceivableResponse>> searchReceivables(
             @RequestBody(required = false) PaymentLedgerSearchRequest request) {
@@ -37,12 +39,14 @@ public class PaymentLedgerController {
         return ResponseEntity.ok(service.summarizeReceivables(request));
     }
 
+    @ReadRateLimit(key = "paymentLedger.searchTransactions")
     @PostMapping("/transactions/search")
     public ResponseEntity<PageResponse<PaymentTransactionResponse>> searchTransactions(
             @RequestBody(required = false) PaymentLedgerSearchRequest request) {
         return ResponseEntity.ok(service.searchTransactions(request));
     }
 
+    @ReadRateLimit(key = "paymentLedger.filterOptions")
     @PostMapping("/filter-options")
     public ResponseEntity<PaymentFilterOptionsResponse> filterOptions() {
         return ResponseEntity.ok(service.filterOptions());

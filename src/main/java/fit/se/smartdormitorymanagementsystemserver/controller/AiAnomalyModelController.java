@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.IotIncidentService;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
@@ -46,6 +47,7 @@ public class AiAnomalyModelController {
         return ResponseEntity.ok(aiAnomalyModelClient.getEvaluation());
     }
 
+    @ReadRateLimit(key = "aiAnomalyModel.listJobs")
     @PostMapping("/jobs")
     @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
     public ResponseEntity<JsonNode> listJobs(@RequestBody(required = false) JsonNode request) {
@@ -71,6 +73,7 @@ public class AiAnomalyModelController {
     }
 
     /** Các tập test dùng để đo độ tin cậy của model. */
+    @ReadRateLimit(key = "aiAnomalyModel.getTestSets")
     @PostMapping("/test-sets")
     @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
     public ResponseEntity<JsonNode> getTestSets() {
@@ -78,6 +81,7 @@ public class AiAnomalyModelController {
     }
 
     /** Các giờ của một phòng trong tập test, kèm điểm model đang chạy chấm. */
+    @ReadRateLimit(key = "aiAnomalyModel.getTestSeries")
     @PostMapping("/test-sets/series")
     @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
     public ResponseEntity<JsonNode> getTestSeries(@RequestBody JsonNode request) {

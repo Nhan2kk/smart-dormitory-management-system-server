@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.PermissionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.RoleAccessResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.RolePermissionUpdateRequest;
@@ -30,11 +31,13 @@ public class AccessControlController {
         this.service = service;
     }
 
+    @ReadRateLimit(key = "accessControl.getPermissions")
     @PostMapping("/permissions/search")
     public List<PermissionResponse> getPermissions() {
         return service.getPermissions();
     }
 
+    @ReadRateLimit(key = "accessControl.getRoles")
     @PostMapping("/roles/search")
     public List<RoleAccessResponse> getRoles() {
         return service.getRoles();
@@ -47,11 +50,13 @@ public class AccessControlController {
         return service.updateRolePermissions(role, request.permissionCodes());
     }
 
+    @ReadRateLimit(key = "accessControl.getStudentUsers")
     @PostMapping("/users/students/search")
     public List<UserAccessResponse> getStudentUsers() {
         return service.getStudentUsers();
     }
 
+    @ReadRateLimit(key = "accessControl.getEmployeeUsers")
     @PostMapping("/users/employees/search")
     public List<UserAccessResponse> getEmployeeUsers() {
         return service.getEmployeeUsers();

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotifyResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.UnreadCountResponse;
@@ -23,6 +24,7 @@ public class NotifyController {
         this.notifyService = notifyService;
     }
 
+    @ReadRateLimit(key = "notify.getMine")
     @PostMapping
     public ResponseEntity<PageResponse<NotifyResponse>> getMine(
             @RequestParam(defaultValue = "0") int page,

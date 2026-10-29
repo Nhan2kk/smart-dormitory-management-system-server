@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.refund.RefundLogDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.service.refund.RefundLogService;
 import jakarta.validation.Valid;
@@ -21,6 +22,7 @@ public class RefundLogController {
   }
 
   /** Tìm theo từ khóa, nguồn hoàn tiền, khoảng ngày; kèm tổng số lần và tổng tiền. */
+  @ReadRateLimit(key = "refundLog.search")
   @PostMapping("/search")
   public SearchResult search(@RequestBody(required = false) Search request) {
     return service.search(request);

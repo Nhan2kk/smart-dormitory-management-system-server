@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementRecipientResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementRequest;
@@ -31,6 +32,7 @@ public class AnnouncementController {
         this.recipientDirectory = recipientDirectory;
     }
 
+    @ReadRateLimit(key = "announcement.getAll")
     @PostMapping("/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
     public ResponseEntity<PageResponse<AnnouncementResponse>> getAll(
@@ -52,6 +54,7 @@ public class AnnouncementController {
         return ResponseEntity.ok(announcementService.getDeliveryStats(id));
     }
 
+    @ReadRateLimit(key = "announcement.getDeliveries")
     @PostMapping("/{id}/deliveries")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
     public ResponseEntity<PageResponse<NotifyDeliveryResponse>> getDeliveries(
@@ -62,6 +65,7 @@ public class AnnouncementController {
     }
 
     /** Người nhận (mã, họ tên, đã đọc / đã xác nhận); thông báo chưa gửi trả người sẽ nhận. */
+    @ReadRateLimit(key = "announcement.getRecipients")
     @PostMapping("/{id}/recipients")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
     public ResponseEntity<PageResponse<AnnouncementRecipientResponse>> getRecipients(

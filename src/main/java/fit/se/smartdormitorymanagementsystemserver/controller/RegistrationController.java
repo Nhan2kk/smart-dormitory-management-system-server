@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationProcessRequest;
@@ -31,6 +32,7 @@ public class RegistrationController {
         return ResponseEntity.ok(registrationService.getById(request.id()));
     }
 
+    @ReadRateLimit(key = "registration.search")
     @PostMapping("/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('dang_ky.xem')")
     public ResponseEntity<PageResponse<RegistrationResponse>> search(

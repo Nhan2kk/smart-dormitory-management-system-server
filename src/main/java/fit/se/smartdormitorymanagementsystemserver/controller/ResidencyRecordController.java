@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordSearchRequest;
@@ -21,6 +22,7 @@ public class ResidencyRecordController {
         this.residencyRecordService = residencyRecordService;
     }
 
+    @ReadRateLimit(key = "residencyRecord.getResidencyRecords")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<ResidencyRecordResponse>> getResidencyRecords(
             @RequestBody(required = false) ResidencyRecordSearchRequest request) {

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PostMapping;
 import fit.se.smartdormitorymanagementsystemserver.dto.myrequests.StudentRequestSearchRequest;
@@ -21,6 +22,7 @@ public class StudentRequestsController {
         this.myRequestsService = myRequestsService;
     }
 
+    @ReadRateLimit(key = "studentRequests.getMine")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<StudentRequestSummaryResponse>> getMine(
             @RequestBody(required = false) StudentRequestSearchRequest request) {

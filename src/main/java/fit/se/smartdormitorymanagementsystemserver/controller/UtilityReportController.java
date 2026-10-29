@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.UtilityReportDtos.Request;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.UtilityReportDtos.Response;
 import fit.se.smartdormitorymanagementsystemserver.service.UtilityReportService;
@@ -19,6 +20,7 @@ public class UtilityReportController {
   private final UtilityReportService service;
 
   /** Các kỳ hóa đơn điện nước của mọi phòng trong năm được chọn. */
+  @ReadRateLimit(key = "utilityReport.report")
   @PostMapping
   public Response report(@RequestBody(required = false) Request request) {
     return service.report(request);

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
@@ -36,6 +37,7 @@ public class StudentFacilityController {
         this.roomService = roomService;
     }
 
+    @ReadRateLimit(key = "studentFacility.getBuildings")
     @PostMapping("/buildings/searchRequest")
     public ResponseEntity<PageResponse<BuildingResponse>> getBuildings(
             @Valid @RequestBody BuildingSearchRequest request) {
@@ -44,6 +46,7 @@ public class StudentFacilityController {
                 request.sortBy(), request.sortDirection()));
     }
 
+    @ReadRateLimit(key = "studentFacility.getFloors")
     @PostMapping("/floors/searchRequest")
     public ResponseEntity<PageResponse<FloorResponse>> getFloors(
             @Valid @RequestBody FloorSearchRequest request) {
@@ -52,6 +55,7 @@ public class StudentFacilityController {
                 request.keyword(), request.sortBy(), request.sortDirection()));
     }
 
+    @ReadRateLimit(key = "studentFacility.getRooms")
     @PostMapping("/rooms/searchRequest")
     public ResponseEntity<PageResponse<RoomResponse>> getRooms(
             @Valid @RequestBody RoomSearchRequest request) {

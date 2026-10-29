@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudiencePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudienceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.DirectNotifyRequest;
@@ -37,6 +38,7 @@ public class ManagementNotifyController {
     }
 
     /** Tìm người dùng / tòa / tầng / phòng để chọn làm người nhận. */
+    @ReadRateLimit(key = "managementNotify.searchTargets")
     @PostMapping("/targets/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.gui')")
     public ResponseEntity<List<NotificationTargetOption>> searchTargets(

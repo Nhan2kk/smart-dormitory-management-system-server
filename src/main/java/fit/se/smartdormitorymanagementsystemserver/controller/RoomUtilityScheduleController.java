@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityScheduleService;
 import jakarta.validation.Valid;
@@ -19,6 +20,7 @@ public class RoomUtilityScheduleController {
   private final RoomUtilityScheduleService service;
 
   /** Lịch sử các phiên bản cấu hình, mới nhất trước. */
+  @ReadRateLimit(key = "roomUtilitySchedule.search")
   @PostMapping("/search")
   public List<Schedule> search() {
     return service.schedules();

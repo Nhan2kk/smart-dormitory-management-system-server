@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.UpdateRequest;
@@ -25,6 +26,7 @@ public class FloorController {
         this.floorService = floorService;
     }
 
+    @ReadRateLimit(key = "floor.getFloors")
     @PostMapping("/searchRequest")
     public ResponseEntity<PageResponse<FloorResponse>> getFloors(
             @Valid @RequestBody FloorSearchRequest request) {

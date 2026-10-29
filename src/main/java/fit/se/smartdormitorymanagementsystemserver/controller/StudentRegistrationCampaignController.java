@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignStateResponse;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationCampaignService;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +19,7 @@ public class StudentRegistrationCampaignController {
         this.service = service;
     }
 
+    @ReadRateLimit(key = "studentRegistrationCampaign.current")
     @PostMapping("/current")
     public ResponseEntity<StudentRegistrationCampaignStateResponse> current() {
         return ResponseEntity.ok(service.current());

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationCategoryRequest;
@@ -33,6 +34,7 @@ public class RegulationController {
         this.service = service;
     }
 
+    @ReadRateLimit(key = "regulation.list")
     @PostMapping("/search")
     public PageResponse<RegulationDocumentResponse> list(@RequestBody(required = false) RegulationSearchRequest request) {
         RegulationSearchRequest filter = request == null ? RegulationSearchRequest.defaults() : request;
@@ -78,6 +80,7 @@ public class RegulationController {
         return ResponseEntity.noContent().build();
     }
 
+    @ReadRateLimit(key = "regulation.categories")
     @PostMapping("/categories/search")
     public List<RegulationCategoryResponse> categories() {
         return service.categories();

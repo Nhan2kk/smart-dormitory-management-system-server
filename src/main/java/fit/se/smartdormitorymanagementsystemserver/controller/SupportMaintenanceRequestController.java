@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.SupportMaintenanceRequestSearchRequest;
@@ -32,6 +33,7 @@ public class SupportMaintenanceRequestController {
         return ResponseEntity.ok(service.getById(request.id()));
     }
 
+    @ReadRateLimit(key = "supportMaintenanceRequest.search")
     @PostMapping("/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('bao_tri.xem')")
     public ResponseEntity<PageResponse<SupportMaintenanceRequestResponse>> search(

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRoomPricePreviewRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageQueryRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
@@ -26,6 +27,7 @@ public class StudentRoomTransferRequestController {
         this.service = service;
     }
 
+    @ReadRateLimit(key = "studentRoomTransferRequest.getRequests")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<RoomTransferRequestResponse>> getRequests(@RequestBody(required = false) PageQueryRequest request) {
         PageQueryRequest paging = request == null ? PageQueryRequest.defaults() : request;

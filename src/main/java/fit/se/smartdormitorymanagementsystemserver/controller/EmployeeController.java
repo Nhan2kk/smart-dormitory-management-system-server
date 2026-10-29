@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageQueryRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.employee.EmployeeResponse;
@@ -21,6 +22,7 @@ public class EmployeeController {
         this.employeeService = employeeService;
     }
 
+    @ReadRateLimit(key = "employee.getEmployees")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<EmployeeResponse>> getEmployees(
             @RequestBody(required = false) PageQueryRequest request) {

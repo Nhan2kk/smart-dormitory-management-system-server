@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import org.springframework.web.bind.annotation.PostMapping;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRequestSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
@@ -38,6 +39,7 @@ public class RoomCheckoutRequestController {
         return ResponseEntity.ok(service.getById(request.id()));
     }
 
+    @ReadRateLimit(key = "roomCheckoutRequest.search")
     @PostMapping("/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
     public ResponseEntity<PageResponse<RoomCheckoutRequestResponse>> search(
@@ -47,6 +49,7 @@ public class RoomCheckoutRequestController {
                 filter.building(), filter.room(), filter.requestType()));
     }
 
+    @ReadRateLimit(key = "roomCheckoutRequest.getAssetChecklist")
     @PostMapping("/asset-checklist")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tra_phong.xem')")
     public ResponseEntity<List<AssetChecklistItemResponse>> getAssetChecklist(@Valid @RequestBody IdRequest request) {

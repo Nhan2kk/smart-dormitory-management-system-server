@@ -1,0 +1,56 @@
+# Disposable local integration environment: no .env files, production DBs or persistent DB volumes.
+services:
+  mongo:
+    image: mongo:8.0
+    # Small disposable tmpfs: lower the index-build free-space threshold only in this test environment.
+    command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25", "--setParameter", "indexBuildMinAvailableDiskSpaceMB=16", "--quiet"]
+    ports:
+      - "127.0.0.1:${SDMS_OBS_TEST_MONGO_PORT:-27091}:27017"
+    tmpfs:
+      - /data/db:size=256m
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  collector:
+    build:
+      context: ./deploy/observability
+    image: sdms-redis-log-collector:test
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/sdms_observability_test
+      OBSERVABILITY_ENVIRONMENT: observability-test
+      OBSERVABILITY_RETENTION_DAYS: "7"
+    ports:
+      - "127.0.0.1:${SDMS_OBS_TEST_FORWARD_PORT:-24291}:24224"
+      - "127.0.0.1:${SDMS_OBS_TEST_MONITOR_PORT:-24292}:24220"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    volumes:
+      - collector-test-buffer:/fluentd/buffer
+    mem_limit: 256m
+    depends_on:
+      mongo:
+        condition: service_healthy
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${SDMS_OBS_TEST_REDIS_PORT:-16391}:6379"
+    mem_limit: 128m
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: "127.0.0.1:${SDMS_OBS_TEST_FORWARD_PORT:-24291}"
+        fluentd-async: "true"
+        fluentd-buffer-limit: "4096"
+        tag: redis.server
+        mode: non-blocking
+        max-buffer-size: 1m
+        cache-max-size: 2m
+        cache-max-file: "2"
+
+volumes:
+  collector-test-buffer:

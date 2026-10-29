@@ -9,6 +9,12 @@ services:
       - ${SDMS_ENV_FILE:-.env.production}
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      OBSERVABILITY_COLLECTOR_STATUS_URL: http://redis-log-collector:24220/api/plugins.json
+    depends_on:
+      redis:
+        condition: service_healthy
     ports:
       - "8080:8080"
     restart: unless-stopped
@@ -28,3 +34,63 @@ services:
       options:
         max-size: 10m
         max-file: "3"
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
+    # This transient store is reachable only on the Compose network; never publish 6379 in production.
+    read_only: true
+    tmpfs:
+      - /data:size=16m,mode=1777
+    mem_limit: 160m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: "127.0.0.1:${OBSERVABILITY_FORWARD_PORT:-24224}"
+        fluentd-async: "true"
+        fluentd-buffer-limit: "4096"
+        fluentd-write-timeout: "1s"
+        tag: redis.server
+        mode: non-blocking
+        max-buffer-size: 1m
+        cache-max-size: 5m
+        cache-max-file: "3"
+
+  redis-log-collector:
+    build:
+      context: ./deploy/observability
+    image: sdms-redis-log-collector:local
+    env_file:
+      - ${SDMS_ENV_FILE:-.env.production}
+    environment:
+      OBSERVABILITY_DEFAULT_ENVIRONMENT: prod
+    ports:
+      - "127.0.0.1:${OBSERVABILITY_FORWARD_PORT:-24224}:24224"
+    volumes:
+      - redis-log-buffer:/fluentd/buffer
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    mem_limit: 256m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
+
+volumes:
+  redis-log-buffer:
