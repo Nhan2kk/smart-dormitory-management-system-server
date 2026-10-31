@@ -1,10 +1,10 @@
 # Danh sách API lấy danh sách đã áp dụng Redis rate limit
 
-Ngày cập nhật: 29/10/2026.
+Ngày cập nhật: 31/10/2026.
 
 ## Phạm vi đang áp dụng
 
-- **78 method Controller / 85 URL**, bao gồm alias, trong module `smart-dormitory-management-system-server`.
+- **81 method Controller / 88 URL**, bao gồm alias, trong module `smart-dormitory-management-system-server`.
 - Tất cả API trong bảng hiện dùng **POST** theo hợp đồng hiện có; “lấy danh sách” là chức năng nghiệp vụ, không phải yêu cầu đổi sang GET.
 - Mỗi userId + HTTP method + key API được chấp nhận tối đa **5 request trong bất kỳ 2 giây nào** khi Redis hoạt động.
 - Alias có cùng key dùng chung hạn mức. ID, bộ lọc, body, query và số trang không tạo quota mới.
@@ -168,3 +168,11 @@ Test Redis chỉ tạo key prefix test ngẫu nhiên, không FLUSHDB/FLUSHALL. T
 - `read_rate_limit.duration`: thời gian gọi Redis theo api và method. Không gắn userId vào label metric.
 - WARN khi chuyển sang trạng thái Redis unavailable; INFO khi có request xác nhận phục hồi; DEBUG cho quyết định blocked nếu bật logger của package ratelimit.
 - Đã có hai collection log MongoDB, Fluentd collector và UI ADMIN tại /settings/observability. Ba API chẩn đoán POST /management/observability/** không gắn limiter Redis để vẫn xem lịch sử khi Redis lỗi; có kiểm tra ADMIN, thời gian và giới hạn query riêng. Hướng dẫn local/deploy và giới hạn lưu log tại [OBSERVABILITY.md](OBSERVABILITY.md).
+
+## Bổ sung quản lý giá phòng 31/10/2026
+
+| HTTP | Route | Key | Handler |
+|---|---|---|---|
+| POST | `/management/room-types/search` | `roomType.search` | RoomTypeController#search |
+| POST | `/management/room-types/price/history/search` | `roomType.priceHistory` | RoomTypeController#history |
+| POST | `/student/room-types/search` | `studentRoomType.search` | StudentRoomTypeController#search |
