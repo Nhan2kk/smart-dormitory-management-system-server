@@ -93,7 +93,7 @@ class ConsolidatedDomainApiTests extends RelationshipApiTestSupport {
     }
 
     @Test
-    void deletingAnUnusedRoomCleansAccountStateAndRetainsIotHistory() throws Exception {
+    void deletingARoomWithAnIotIncidentIsBlockedAndRetainsAllRelations() throws Exception {
         String[] ids = new TransactionTemplate(transactionManager).execute(status -> {
             try {
                 var fixtures = new EntityRelationshipMappingTests.Fixtures(entityManager.unwrap(org.hibernate.Session.class));
@@ -113,16 +113,17 @@ class ConsolidatedDomainApiTests extends RelationshipApiTestSupport {
             } catch (Exception error) { throw new IllegalStateException(error); }
         });
         mvc.perform(json("/management/rooms/delete", Map.of("id", ids[0])).header(HttpHeaders.AUTHORIZATION, token(admin)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROOM_IN_USE"));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            org.junit.jupiter.api.Assertions.assertNull(entityManager.find(Room.class, ids[0]));
-            org.junit.jupiter.api.Assertions.assertNull(entityManager.find(RoomUtilityAccount.class, ids[0]));
+            org.junit.jupiter.api.Assertions.assertNotNull(entityManager.find(Room.class, ids[0]));
+            org.junit.jupiter.api.Assertions.assertNotNull(entityManager.find(RoomUtilityAccount.class, ids[0]));
             var device = entityManager.find(IotDevice.class, ids[1]);
             var retained = entityManager.find(IotIncident.class, ids[2]);
             org.junit.jupiter.api.Assertions.assertNotNull(device);
             org.junit.jupiter.api.Assertions.assertNotNull(retained);
-            org.junit.jupiter.api.Assertions.assertNull(device.getRoom());
-            org.junit.jupiter.api.Assertions.assertNull(retained.getRoom());
+            org.junit.jupiter.api.Assertions.assertNotNull(device.getRoom());
+            org.junit.jupiter.api.Assertions.assertNotNull(retained.getRoom());
             org.junit.jupiter.api.Assertions.assertEquals(ids[3], retained.getRoomCode());
         });
     }

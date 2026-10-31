@@ -100,7 +100,7 @@ public class EntityRelationshipSchemaTests {
                     throw new IllegalStateException(error);
                 }
             });
-            assertEquals(67, graph.tables().size(), "All PostgreSQL tables of the application");
+            assertEquals(70, graph.tables().size(), "All PostgreSQL tables of the application");
             assertEquals(java.util.Set.of(), graph.tablesWithoutForeignKeys(), "Every table must have a foreign key");
             assertEquals(1, graph.components().size(), () -> "Disconnected groups: " + graph.components());
         }

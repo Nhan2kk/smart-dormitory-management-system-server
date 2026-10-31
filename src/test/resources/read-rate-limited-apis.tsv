@@ -48,6 +48,8 @@ POST	/management/room-checkout-requests/asset-checklist	roomCheckoutRequest.getA
 POST	/management/room-checkout-requests/search	roomCheckoutRequest.search	RoomCheckoutRequestController#search
 POST	/management/room-transfer-requests/asset-checklist	roomTransferRequest.getAssetChecklist	RoomTransferRequestController#getAssetChecklist
 POST	/management/room-transfer-requests/search	roomTransferRequest.search	RoomTransferRequestController#search
+POST	/management/room-types/price/history/search	roomType.priceHistory	RoomTypeController#history
+POST	/management/room-types/search	roomType.search	RoomTypeController#search
 POST	/management/room-utilities/closing-status	roomUtilityManagement.closingStatus	RoomUtilityManagementController#closingStatus
 POST	/management/room-utilities/discipline-proposals	roomUtilityManagement.disciplineProposals	RoomUtilityManagementController#disciplineProposals
 POST	/management/room-utilities/history	roomUtilityManagement.history	RoomUtilityManagementController#history
@@ -79,6 +81,7 @@ POST	/student/registrations/availability	studentRegistration.availability	Studen
 POST	/student/requests/search	studentRequests.getMine	StudentRequestsController#getMine
 POST	/student/room-checkout-requests/search	studentRoomCheckoutRequest.getRequests	StudentRoomCheckoutRequestController#getRequests
 POST	/student/room-transfer-requests/search	studentRoomTransferRequest.getRequests	StudentRoomTransferRequestController#getRequests
+POST	/student/room-types/search	studentRoomType.search	StudentRoomTypeController#search
 POST	/student/room-utilities/history	studentRoomUtility.history	StudentRoomUtilityController#history
 POST	/student/room-utilities/reports	studentRoomUtility.reports	StudentRoomUtilityController#reports
 POST	/student/room-utilities/search	studentRoomUtility.search	StudentRoomUtilityController#search
