@@ -24,6 +24,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotIncidentRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomTypeRepository;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomType;
 import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy;
 import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy.Deletability;
 import java.util.ArrayList;
@@ -59,6 +61,9 @@ public class RoomService {
     @Autowired
     private AuditLogService audit;
 
+    @Autowired
+    private RoomTypeRepository roomTypes;
+
     /** Kết quả xóa hàng loạt: phòng đã xóa và phòng bị chặn kèm lý do. */
     public record BatchDeletion(List<String> deleted, List<Deletability> blocked) {}
 
@@ -89,6 +94,13 @@ public class RoomService {
     public PageResponse<RoomResponse> getRooms(
             int page, int size, String keyword, String buildingId, String floorId, String statusValue,
             String sortBy, String sortDirection) {
+        return getRooms(page, size, keyword, buildingId, floorId, statusValue, sortBy, sortDirection, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoomResponse> getRooms(
+            int page, int size, String keyword, String buildingId, String floorId, String statusValue,
+            String sortBy, String sortDirection, String roomTypeId) {
         validatePage(page, size);
         String normalizedKeyword = normalize(keyword);
         String normalizedBuildingId = normalize(buildingId);
@@ -100,6 +112,10 @@ public class RoomService {
                         "price", "price", "status", "status")));
         Specification<Room> specification = buildSpecification(
                 normalizedKeyword, normalizedBuildingId, normalizedFloorId, status);
+        if (!isBlank(roomTypeId)) {
+            specification = specification.and(
+                    (root, query, cb) -> cb.equal(root.get("roomType").get("id"), roomTypeId));
+        }
         return PageResponse.from(roomRepository.findAll(specification, pageable).map(this::toResponse));
     }
 
@@ -116,7 +132,7 @@ public class RoomService {
         Room room = new Room();
         applyRequest(room, request, true);
         Room saved = roomRepository.save(room);
-        generateBeds(saved, request.capacity());
+        generateBeds(saved, saved.getCapacity());
         return toResponse(roomRepository.save(saved));
     }
 
@@ -127,7 +143,7 @@ public class RoomService {
             throw new ApiException(HttpStatus.CONFLICT, "Mã phòng đã tồn tại");
         }
         applyRequest(room, request, false);
-        resizeBeds(room, request.capacity());
+        resizeBeds(room, room.getCapacity());
         return toResponse(roomRepository.save(room));
     }
 
@@ -224,9 +240,7 @@ public class RoomService {
         room.setFloor(floor);
         room.setType(request.type());
         room.setArea(request.area());
-        room.setCapacity(request.capacity());
-        room.setHasBunkBeds(request.hasBunkBeds());
-        room.setPrice(request.price());
+        applyRoomType(room, request, isCreate);
         room.setNotes(request.notes());
         RoomStatus status = parseStatus(request.status());
         if (status != null) {
@@ -234,6 +248,49 @@ public class RoomService {
         } else if (isCreate) {
             room.setStatus(RoomStatus.EMPTY);
         }
+    }
+
+    /**
+     * Loại phòng quyết định giá, sức chứa và cấu hình giường. Phòng cũ chưa được gán loại vẫn sửa được thông tin
+     * (giữ giá cũ) cho đến khi chạy backfill; phòng mới bắt buộc chọn loại.
+     */
+    private void applyRoomType(Room room, RoomRequest request, boolean isCreate) {
+        String typeId = request.roomTypeId();
+        if (isBlank(typeId) && !isCreate && room.getRoomType() != null) {
+            typeId = room.getRoomType().getId();
+        }
+        if (isBlank(typeId)) {
+            if (isCreate) throw badRequest("Vui lòng chọn loại phòng", "ROOM_TYPE_REQUIRED");
+            if (request.capacity() != null) room.setCapacity(request.capacity());
+            if (request.hasBunkBeds() != null) room.setHasBunkBeds(request.hasBunkBeds());
+            return;
+        }
+
+        RoomType type = roomTypes.findLocked(typeId)
+                .orElseThrow(() -> badRequest("Không tìm thấy loại phòng", "ROOM_TYPE_NOT_FOUND"));
+        boolean typeChanged = room.getRoomType() == null || !typeId.equals(room.getRoomType().getId());
+        // Phòng đang thuộc loại đã ngừng sử dụng vẫn sửa được; chỉ chặn gán mới vào loại đó.
+        if (!type.isActive() && (isCreate || typeChanged)) {
+            throw badRequest("Loại phòng đã ngừng sử dụng", "ROOM_TYPE_INACTIVE");
+        }
+        boolean capacityMismatch = request.capacity() != null && request.capacity() != type.getCapacity();
+        boolean bunkMismatch = request.hasBunkBeds() != null && request.hasBunkBeds() != type.isHasBunkBeds();
+        if (capacityMismatch || bunkMismatch) {
+            throw badRequest("Sức chứa/cấu hình giường phải khớp loại phòng", "ROOM_TYPE_MISMATCH");
+        }
+        room.setRoomType(type);
+        room.setType(type.getName());
+        room.setCapacity(type.getCapacity());
+        room.setHasBunkBeds(type.isHasBunkBeds());
+        room.setPrice(type.getMonthlyPrice());
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static ApiException badRequest(String message, String code) {
+        return new ApiException(HttpStatus.BAD_REQUEST, message, code, null);
     }
 
     private void generateBeds(Room room, int capacity) {

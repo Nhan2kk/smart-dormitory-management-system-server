@@ -61,6 +61,6 @@ public class StudentFacilityController {
             @Valid @RequestBody RoomSearchRequest request) {
         return ResponseEntity.ok(roomService.getRooms(
                 request.page(), request.size(), request.keyword(), request.buildingId(),
-                request.floorId(), request.status(), request.sortBy(), request.sortDirection()));
+                request.floorId(), request.status(), request.sortBy(), request.sortDirection(), request.roomTypeId()));
     }
 }

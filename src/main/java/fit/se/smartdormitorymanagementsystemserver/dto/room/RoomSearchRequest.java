@@ -13,4 +13,4 @@ public record RoomSearchRequest(
         String floorId,
         String status,
         String sortBy,
-        String sortDirection) {}
+        String sortDirection, String roomTypeId) {}

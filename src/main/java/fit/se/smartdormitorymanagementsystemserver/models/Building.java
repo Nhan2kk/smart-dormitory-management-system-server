@@ -37,7 +37,8 @@ public class Building {
     @Column(nullable = false, length = 30)
     private BuildingStatus status = BuildingStatus.ACTIVE;
 
-    @Column(name = "base_room_price", nullable = false, precision = 14, scale = 2)
+    @Deprecated
+    @Column(name = "base_room_price", precision = 14, scale = 2)
     private BigDecimal baseRoomPrice;
 
     /** Tòa chỉ dành cho nam/nữ (áp cho mọi tầng và là mặc định của tầng tạo mới); null = phân khu theo từng tầng. */

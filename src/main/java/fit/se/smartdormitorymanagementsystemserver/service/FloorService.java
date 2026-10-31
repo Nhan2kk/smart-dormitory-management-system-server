@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PriceRange;
 import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
@@ -228,7 +229,8 @@ public class FloorService {
         List<String> roomIds = rooms.stream().map(Room::getId).toList();
         int totalBeds = (int) bedRepository.countByRoom_IdIn(roomIds);
         int occupiedBeds = (int) bedRepository.countByStatusAndRoom_IdIn(BedStatus.OCCUPIED, roomIds);
-        return FloorResponse.from(floor, roomCount, totalBeds, occupiedBeds);
+        return FloorResponse.from(floor, roomCount, totalBeds, occupiedBeds,
+                PriceRange.of(rooms));
     }
 
     private Floor findOrThrow(String id) {

@@ -17,9 +17,13 @@ public record FloorResponse(
         String template,
         BigDecimal baseRoomPrice,
         /** "male" | "female" | null (không phân khu giới tính). */
-        String gender) {
+        String gender, fit.se.smartdormitorymanagementsystemserver.dto.common.PriceRange priceRange) {
 
     public static FloorResponse from(Floor floor, int rooms, int totalBeds, int occupiedBeds) {
+        return from(floor,rooms,totalBeds,occupiedBeds,null);
+    }
+    public static FloorResponse from(Floor floor,int rooms,int totalBeds,int occupiedBeds,
+            fit.se.smartdormitorymanagementsystemserver.dto.common.PriceRange priceRange) {
         double occupancyRate = totalBeds == 0
                 ? 0.0
                 : BigDecimal.valueOf(occupiedBeds * 100.0 / totalBeds)
@@ -37,6 +41,6 @@ public record FloorResponse(
                 floor.getStatus().name().toLowerCase(),
                 floor.getTemplate(),
                 floor.getBaseRoomPrice() != null ? floor.getBaseRoomPrice() : floor.getBuilding().getBaseRoomPrice(),
-                floor.getGender() != null ? floor.getGender().toWireValue() : null);
+                floor.getGender() != null ? floor.getGender().toWireValue() : null, priceRange);
     }
 }

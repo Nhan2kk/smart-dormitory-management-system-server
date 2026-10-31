@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PriceRange;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
@@ -147,7 +148,8 @@ public class BuildingService {
                 .mapToLong(row -> ((Number) row[2]).longValue())
                 .sum();
         return BuildingResponse.from(
-                building, floors, rooms, occupiedRooms, genderSummary(building.getId()), freeBeds);
+                building, floors, rooms, occupiedRooms, genderSummary(building.getId()), freeBeds,
+                PriceRange.of(roomRepository.findByBuildingId(building.getId())));
     }
 
     /** "male"/"female" nếu mọi tầng đã phân khu cùng một giới tính, "mixed" nếu có cả tầng nam và nữ, null nếu

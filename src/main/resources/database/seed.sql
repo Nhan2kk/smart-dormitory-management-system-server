@@ -490,3 +490,10 @@ DROP TABLE student_seed_import;
 ALTER TABLE room_transfer_requests DROP CONSTRAINT IF EXISTS room_transfer_requests_status_check;
 ALTER TABLE room_transfer_requests ADD CONSTRAINT room_transfer_requests_status_check
     CHECK (status IN ('PENDING', 'INSPECTION_SCHEDULED', 'INSPECTED', 'AWAITING_SETTLEMENT', 'APPROVED', 'REJECTED', 'EXPIRED'));
+
+-- Giá mẫu thống nhất theo loại phòng; chỉ thêm danh mục mới, không đổi dữ liệu đang vận hành.
+INSERT INTO room_types(id,code,name,capacity,has_bunk_beds,monthly_price,status,created_at,updated_at) VALUES
+ ('46f1a670-1010-4000-8000-000000000002','STANDARD-2','Phòng 2 người',2,FALSE,1900000,'ACTIVE',NOW(),NOW()),
+ ('46f1a670-1010-4000-8000-000000000004','STANDARD-4','Phòng 4 người',4,TRUE,1600000,'ACTIVE',NOW(),NOW()),
+ ('46f1a670-1010-4000-8000-000000000006','STANDARD-6','Phòng 6 người',6,TRUE,1300000,'ACTIVE',NOW(),NOW())
+ON CONFLICT(code) DO NOTHING;
