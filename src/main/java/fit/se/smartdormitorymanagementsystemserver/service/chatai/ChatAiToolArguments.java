@@ -35,6 +35,14 @@ public final class ChatAiToolArguments {
         Map<String, Object> values = new HashMap<>();
         for (ChatAiToolParameter parameter : parameters) {
             Object rawValue = input.get(parameter.name());
+            if (parameter.type() == ChatAiToolParameter.Type.QUERY) {
+                if (!(rawValue instanceof Map<?, ?> map) || map.toString().length() > parameter.maxLength()) {
+                    throw new ChatAiToolException(
+                            "Tham số query phải là đối tượng truy vấn hợp lệ, tối đa 12000 ký tự.");
+                }
+                values.put(parameter.name(), map);
+                continue;
+            }
             String text = rawValue == null ? null : rawValue.toString().trim();
             if (text == null || text.isEmpty()) {
                 if (parameter.required()) {
@@ -50,6 +58,7 @@ public final class ChatAiToolArguments {
     private static Object parse(ChatAiToolParameter parameter, String text) {
         try {
             return switch (parameter.type()) {
+                case QUERY -> throw new ChatAiToolException("Tham số truy vấn không hợp lệ.");
                 case ENUM -> {
                     if (!parameter.allowedValues().contains(text)) {
                         throw new ChatAiToolException("Giá trị " + parameter.name() + " không hợp lệ.");
@@ -95,5 +104,8 @@ public final class ChatAiToolArguments {
 
     public String language() {
         return language;
+    }
+    public Map<?, ?> query() {
+        return (Map<?, ?>) values.get("query");
     }
 }

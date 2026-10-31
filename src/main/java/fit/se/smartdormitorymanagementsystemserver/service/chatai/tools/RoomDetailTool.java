@@ -1,0 +1,92 @@
+package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
+
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
+import fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCaller;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiDataShaper;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiDataSources;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolArguments;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolOutput;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolParameter;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.query.StructuredQueryExecutor;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.query.StructuredQuerySpec.Filter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+@Component
+public class RoomDetailTool extends ManagementChatAiTool {
+    private final DatabaseQueryReader reader;
+
+    public RoomDetailTool(ChatAiDataShaper shaper, DatabaseQueryReader reader) {
+        super(shaper);
+        this.reader = reader;
+    }
+
+    @Override
+    public String name() {
+        return "chi_tiet_phong";
+    }
+
+    @Override
+    public String description() {
+        return "Chi tiết phòng theo mã: loại, giá, sức chứa, giường/người ở. Tài sản và thiết bị IoT chỉ kèm "
+                + "khi người hỏi có quyền xem vùng đó. Không trả thông tin liên hệ.";
+    }
+
+    @Override
+    public Set<String> requiredAuthorities() {
+        return Set.of(PermissionCodes.FACILITY_READ);
+    }
+
+    @Override
+    public String dataSourceId() {
+        return ChatAiDataSources.FACILITY_DATA;
+    }
+
+    @Override
+    public List<ChatAiToolParameter> parameters() {
+        return List.of(ChatAiToolParameter.text("ma_phong", "Mã phòng chính xác", 30, true));
+    }
+
+    @Override
+    public List<String> suggestionKeys() {
+        return List.of("chatDatabase.questions." + name());
+    }
+
+    @Override
+    public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
+        String code = arguments.text("ma_phong");
+        ChatAiCaller caller = reader.caller();
+        Map<String, Object> data = new LinkedHashMap<>();
+        List<ChatAiDataBlock> blocks = new ArrayList<>();
+
+        StructuredQueryExecutor.Result room = reader.list("rooms", List.of(new Filter("code", "eq", code)));
+        StructuredQueryExecutor.Result beds = reader.list("beds", List.of(new Filter("room", "eq", code)));
+        data.put("room", room.rows());
+        data.put("beds", beds.rows());
+        data.put("totalBeds", beds.total());
+        blocks.add(reader.entityTable("rooms", room));
+        blocks.add(reader.entityTable("beds", beds));
+
+        // Tài sản/thiết bị là vùng dữ liệu có quyền riêng: chỉ kèm khi người hỏi được xem.
+        if (caller.has(PermissionCodes.ASSET_READ)) {
+            StructuredQueryExecutor.Result assets =
+                    reader.list("assets", List.of(new Filter("room", "eq", code)));
+            data.put("assets", assets.rows());
+            data.put("totalAssets", assets.total());
+            blocks.add(reader.entityTable("assets", assets));
+        }
+        if (caller.has(PermissionCodes.IOT_READ)) {
+            StructuredQueryExecutor.Result devices =
+                    reader.list("iot_devices", List.of(new Filter("room", "eq", code)));
+            data.put("devices", devices.rows());
+            data.put("totalDevices", devices.total());
+            blocks.add(reader.entityTable("iot_devices", devices));
+        }
+        return new ChatAiToolOutput(shaper.tree(data), blocks);
+    }
+}

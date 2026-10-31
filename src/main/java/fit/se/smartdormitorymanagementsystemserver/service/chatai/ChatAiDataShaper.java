@@ -4,7 +4,9 @@ import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -17,6 +19,9 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Component
 public class ChatAiDataShaper {
+    private static final List<String> SECRET_KEYS =
+            List.of("password", "token", "cccd", "accountnumber", "bankaccount");
+
     private final ObjectMapper objectMapper;
 
     public ChatAiDataShaper(ObjectMapper objectMapper) {
@@ -33,6 +38,53 @@ public class ChatAiDataShaper {
 
     public JsonNode tree(Object value) {
         return objectMapper.valueToTree(value);
+    }
+
+    /**
+     * Ranh giới cuối cho cả dữ liệu gửi model lẫn bảng hiển thị, áp cho mọi công cụ (kể cả công cụ cũ): bỏ hẳn
+     * trường bí mật (mật khẩu, token, CCCD, số tài khoản) và che số điện thoại/email ở mọi cấp lồng nhau.
+     */
+    public ChatAiToolOutput secure(ChatAiToolOutput output) {
+        Object plain = objectMapper.treeToValue(objectMapper.valueToTree(output), Object.class);
+        return objectMapper.treeToValue(objectMapper.valueToTree(scrub(plain)), ChatAiToolOutput.class);
+    }
+
+    private Object scrub(Object value) {
+        if (value instanceof Map<?, ?> map) return scrubMap(map);
+        if (value instanceof Collection<?> list) return list.stream().map(this::scrub).toList();
+        return value;
+    }
+
+    private Map<String, Object> scrubMap(Map<?, ?> map) {
+        Map<String, Object> clean = new LinkedHashMap<>();
+        // Khối thống kê ghi tên trường trong "key" và giá trị trong "value": xét theo tên đó.
+        String statKey = normalizeKey(Objects.toString(map.get("key"), ""));
+        map.forEach((key, item) -> {
+            String name = String.valueOf(key);
+            String normalized = normalizeKey(name);
+            if (isSecret(normalized)) return;
+            boolean statValue = name.equals("value");
+            if (statValue && isSecret(statKey)) {
+                clean.put(name, null);
+            } else if (item instanceof String text && (isContact(normalized) || statValue && isContact(statKey))) {
+                clean.put(name, mask(text));
+            } else {
+                clean.put(name, scrub(item));
+            }
+        });
+        return clean;
+    }
+
+    private static String normalizeKey(String key) {
+        return key.replace("_", "").toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isSecret(String key) {
+        return SECRET_KEYS.stream().anyMatch(key::contains);
+    }
+
+    private static boolean isContact(String key) {
+        return key.contains("phone") || key.contains("email");
     }
 
     public JsonNode readTree(String json) {

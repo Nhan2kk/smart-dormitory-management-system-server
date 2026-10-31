@@ -11,7 +11,16 @@ import java.util.Map;
 public record ChatAiToolParameter(
         String name, Type type, String description, List<String> allowedValues, int maxLength, boolean required) {
 
-    public enum Type { ENUM, TEXT, MONTH, DATE }
+    public enum Type { ENUM, TEXT, MONTH, DATE, QUERY }
+
+    private static final int MAX_QUERY_LENGTH = 12000;
+
+    /** Đối tượng truy vấn có cấu trúc của công cụ tra_cuu_du_lieu (không phải chuỗi SQL). */
+    public static ChatAiToolParameter query() {
+        return new ChatAiToolParameter(
+                "query", Type.QUERY, "Truy vấn có cấu trúc trên danh mục được cấp quyền; không chứa SQL.",
+                List.of(), MAX_QUERY_LENGTH, true);
+    }
 
     public static ChatAiToolParameter oneOf(String name, String description, List<String> values) {
         return new ChatAiToolParameter(name, Type.ENUM, description, List.copyOf(values), 0, false);
@@ -35,11 +44,39 @@ public record ChatAiToolParameter(
         schema.put("type", "string");
         schema.put("description", description);
         switch (type) {
+            case QUERY -> {
+                schema.put("type", "object");
+                schema.put("properties", querySchemaProperties());
+                schema.put("required", List.of("entity"));
+                schema.put("additionalProperties", false);
+            }
             case ENUM -> schema.put("enum", allowedValues);
             case TEXT -> schema.put("maxLength", maxLength);
             case MONTH -> schema.put("pattern", "^\\d{4}-\\d{2}$");
             case DATE -> schema.put("pattern", "^\\d{4}-\\d{2}-\\d{2}$");
         }
         return schema;
+    }
+
+    private static Map<String, Object> querySchemaProperties() {
+        Map<String, Object> filter = Map.of(
+                "type", "object",
+                "properties", Map.of(
+                        "field", Map.of("type", "string"),
+                        "op", Map.of("type", "string", "enum",
+                                List.of("eq", "ne", "in", "contains", "gte", "lte", "between", "is_null")),
+                        "value", Map.of("type", "string", "description",
+                                "Giá trị dạng chuỗi; in/between dùng mảng JSON viết thành chuỗi, is_null dùng true/false.")),
+                "required", List.of("field", "op", "value"));
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("entity", Map.of("type", "string"));
+        properties.put("filters", Map.of("type", "array", "maxItems", 10, "items", filter));
+        properties.put("aggregation", Map.of("type", "string", "enum", List.of("list", "count", "sum", "avg", "min", "max")));
+        properties.put("field", Map.of("type", "string", "description", "Trường gộp số cho sum/avg/min/max."));
+        properties.put("groupBy", Map.of("type", "string"));
+        properties.put("sortBy", Map.of("type", "string"));
+        properties.put("sortDir", Map.of("type", "string", "enum", List.of("asc", "desc")));
+        properties.put("limit", Map.of("type", "integer", "minimum", 1, "maximum", 50));
+        return properties;
     }
 }

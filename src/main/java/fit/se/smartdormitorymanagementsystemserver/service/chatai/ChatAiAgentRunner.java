@@ -21,7 +21,7 @@ public class ChatAiAgentRunner {
     /** Chặn vòng lặp vô hạn nếu AI service trả sai; AI service tự giới hạn 3 vòng. */
     static final int MAX_ROUNDS = 5;
     static final int MAX_CALLS_PER_ROUND = 6;
-    static final int MAX_BLOCKS = 6;
+    static final int MAX_BLOCKS = 8;
 
     private final AiChatClient aiChatClient;
     private final ChatAiToolRegistry registry;
@@ -40,10 +40,10 @@ public class ChatAiAgentRunner {
             String question,
             String conversationId,
             boolean useRegulations) {
-        String scope = tools.getFirst().scope().wireValue();
+        String scope = caller.role() == UserRole.STUDENT ? "personal" : "management";
         String refusal = refusalMessage(caller.role(), configuration.getLanguage());
         List<Map<String, Object>> declarations = tools.stream().map(tool -> {
-            Map<String, Object> declaration = registry.declaration(tool);
+            Map<String, Object> declaration = registry.declaration(tool, caller, configuration);
             declaration.put("authorities", tool.requiredAuthorities().stream().filter(caller::has).sorted().toList());
             return declaration;
         }).toList();

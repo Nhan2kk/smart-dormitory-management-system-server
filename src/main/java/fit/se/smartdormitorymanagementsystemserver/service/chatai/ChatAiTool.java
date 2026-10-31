@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
+import fit.se.smartdormitorymanagementsystemserver.models.ChatAiConfiguration;
 import java.util.List;
 import java.util.Set;
 
@@ -14,6 +15,15 @@ public interface ChatAiTool {
     String name();
 
     String description();
+    /** Mô tả gửi model cho riêng người hỏi (ví dụ kèm danh mục thực thể được phép); mặc định như {@link #description()}. */
+    default String descriptionFor(ChatAiCaller caller, ChatAiConfiguration configuration) {
+        return description();
+    }
+
+    /** Nguồn dữ liệu bật/tắt được ở trang cấu hình; mặc định theo nhóm công cụ. */
+    default String dataSourceId() {
+        return scope().dataSourceId();
+    }
 
     ChatAiToolScope scope();
 

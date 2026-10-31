@@ -31,15 +31,22 @@ public class ChatAiToolExecutor {
 
     private final ChatAiToolRegistry registry;
     private final TransactionOperations readOnlyTransaction;
+    private final ChatAiDataShaper shaper;
 
     @Autowired
-    public ChatAiToolExecutor(ChatAiToolRegistry registry, PlatformTransactionManager transactionManager) {
-        this(registry, readOnly(transactionManager));
+    public ChatAiToolExecutor(ChatAiToolRegistry registry, PlatformTransactionManager transactionManager, ChatAiDataShaper shaper) {
+        this.registry = registry;
+        this.readOnlyTransaction = readOnly(transactionManager);
+        this.shaper = shaper;
     }
 
     ChatAiToolExecutor(ChatAiToolRegistry registry, TransactionOperations readOnlyTransaction) {
         this.registry = registry;
         this.readOnlyTransaction = readOnlyTransaction;
+        this.shaper = new ChatAiDataShaper(new tools.jackson.databind.ObjectMapper());
+    }
+    public ChatAiToolExecutor(ChatAiToolRegistry registry, PlatformTransactionManager transactionManager) {
+        this(registry, readOnly(transactionManager));
     }
 
     public record Call(String id, String name, Map<String, Object> arguments) {}
@@ -67,7 +74,7 @@ public class ChatAiToolExecutor {
         try {
             ChatAiToolArguments arguments =
                     ChatAiToolArguments.validate(tool.parameters(), call.arguments(), language);
-            ChatAiToolOutput output = readOnlyTransaction.execute(status -> tool.execute(arguments));
+            ChatAiToolOutput output = shaper.secure(readOnlyTransaction.execute(status -> tool.execute(arguments)));
             log.info("Chat AI tool executed: user={} role={} tool={} args={}",
                     caller.userId(), caller.role(), tool.name(), call.arguments() == null ? Map.of() : call.arguments().keySet());
             return new Execution(call.id(), call.name(), true, output.data(), null, output.blocks());

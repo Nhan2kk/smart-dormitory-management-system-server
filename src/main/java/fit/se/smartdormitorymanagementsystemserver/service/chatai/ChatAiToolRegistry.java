@@ -26,7 +26,7 @@ public class ChatAiToolRegistry {
     public List<ChatAiTool> availableFor(ChatAiCaller caller, ChatAiConfiguration configuration) {
         return tools.stream()
                 .filter(tool -> isPermitted(tool, caller))
-                .filter(tool -> isSourceEnabled(tool, configuration))
+                .filter(tool -> isSourceEnabled(tool, caller, configuration))
                 .toList();
     }
 
@@ -64,9 +64,27 @@ public class ChatAiToolRegistry {
         return declaration;
     }
 
-    private static boolean isSourceEnabled(ChatAiTool tool, ChatAiConfiguration configuration) {
+    public Map<String, Object> declaration(ChatAiTool tool, ChatAiCaller caller, ChatAiConfiguration configuration) {
+        var result = declaration(tool);
+        result.put("description", tool.descriptionFor(caller, configuration));
+        return result;
+    }
+
+    /** Công cụ dùng được khi cả nguồn cha theo vai trò (cá nhân/quản lý) lẫn nguồn riêng của công cụ đều bật. */
+    private static boolean isSourceEnabled(ChatAiTool tool, ChatAiCaller caller, ChatAiConfiguration configuration) {
+        String parent = caller.role() == UserRole.STUDENT
+                ? ChatAiDataSources.PERSONAL_DATA
+                : ChatAiDataSources.MANAGEMENT_DATA;
+        String source = tool.dataSourceId();
+        if (source == null && tool.scope() != null) source = tool.scope().dataSourceId();
+        return source != null && enabled(parent, configuration) && enabled(source, configuration);
+    }
+
+    /** Nguồn chưa có trong cấu hình đã lưu (thêm sau) mặc định được bật. */
+    public static boolean enabled(String id, ChatAiConfiguration configuration) {
+        if (id == null) return false;
         return configuration.getDataSources().stream()
-                .filter(source -> tool.scope().dataSourceId().equals(source.getId()))
+                .filter(source -> id.equals(source.getId()))
                 .findFirst()
                 .map(source -> source.isEnabled())
                 .orElse(true);

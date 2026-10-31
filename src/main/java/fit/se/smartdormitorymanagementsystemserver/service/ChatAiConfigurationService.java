@@ -23,11 +23,13 @@ public class ChatAiConfigurationService {
     private static final String CONFIGURATION_ID = "DEFAULT";
     private static final List<String> SUPPORTED_DATA_SOURCE_IDS =
             List.of("regulations", "rooms", "guides", "utilities", "faq", "services",
-                    ChatAiDataSources.PERSONAL_DATA, ChatAiDataSources.MANAGEMENT_DATA);
+                    ChatAiDataSources.PERSONAL_DATA, ChatAiDataSources.MANAGEMENT_DATA,
+                    ChatAiDataSources.FACILITY_DATA, ChatAiDataSources.STAFF_DATA, ChatAiDataSources.STRUCTURED_QUERY);
     /** Nguồn thêm sau: cấu hình đã lưu trước đó hoặc client cũ không gửi thì mặc định bật. */
     private static final Set<String> ENABLED_BY_DEFAULT_DATA_SOURCE_IDS = Set.of(
             "regulations", "rooms", "guides", "faq",
-            ChatAiDataSources.PERSONAL_DATA, ChatAiDataSources.MANAGEMENT_DATA);
+            ChatAiDataSources.PERSONAL_DATA, ChatAiDataSources.MANAGEMENT_DATA,
+            ChatAiDataSources.FACILITY_DATA, ChatAiDataSources.STAFF_DATA, ChatAiDataSources.STRUCTURED_QUERY);
 
     private static final List<String> LEGACY_DATA_SOURCE_IDS =
             List.of("regulations", "rooms", "guides", "utilities", "faq", "services");

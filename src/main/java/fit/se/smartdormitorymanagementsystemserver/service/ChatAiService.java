@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiBootstrapRes
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiFeedbackRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.ChatAiConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
@@ -12,6 +13,7 @@ import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCaller;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCallerResolver;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiTool;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolRegistry;
+import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolScope;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.springframework.http.HttpStatus;
@@ -19,7 +21,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ChatAiService {
-    private static final int MAX_DATA_QUICK_QUESTIONS = 4;
+    private static final int MAX_DATA_QUICK_QUESTIONS = 12;
 
     private final ChatAiConfigurationService configurationService;
     private final CurrentUserService currentUserService;
@@ -60,7 +62,7 @@ public class ChatAiService {
                         .map(question -> new ChatAiBootstrapResponse.QuickQuestionResponse(
                                 question.getId(), question.getTextKey()))
                         .toList(),
-                tools.isEmpty() ? null : tools.getFirst().scope().wireValue(),
+                tools.isEmpty() ? null : scopeOf(callerResolver.current()),
                 IntStream.range(0, dataQuestionKeys.size())
                         .mapToObj(index -> new ChatAiBootstrapResponse.QuickQuestionResponse(
                                 "data-" + (index + 1), dataQuestionKeys.get(index)))
@@ -119,5 +121,11 @@ public class ChatAiService {
                 : conversationId;
         return new ChatAiMessageResponse(
                 null, resolvedConversationId, fallbackMessage, List.of(), false, false);
+    }
+
+    /** Nhóm dữ liệu của cuộc trò chuyện theo vai trò người hỏi (không theo công cụ đầu tiên trong danh sách). */
+    private static String scopeOf(ChatAiCaller caller) {
+        ChatAiToolScope scope = caller.role() == UserRole.STUDENT ? ChatAiToolScope.PERSONAL : ChatAiToolScope.MANAGEMENT;
+        return scope.wireValue();
     }
 }
