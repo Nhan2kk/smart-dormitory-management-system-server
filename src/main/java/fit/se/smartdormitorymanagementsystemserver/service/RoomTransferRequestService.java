@@ -298,8 +298,8 @@ public class RoomTransferRequestService {
         roomUtilities.assertDeparture(current.getRoom().getId(), student.getId(), false);
 
         // Khoản chênh lệch tiền phòng khác 0 → sinh viên phải xác nhận sẽ thanh toán/nhận trước khi gửi yêu cầu.
-        BigDecimal priceDifference =
-                calculatePriceDifference(student.getId(), current.getRoom(), desiredRoom);
+        var priceSnapshot = calculatePriceBreakdown(student.getId(), current.getRoom(), desiredRoom);
+        BigDecimal priceDifference = priceSnapshot.amount();
         boolean acknowledged = Boolean.TRUE.equals(priceDifferenceAcknowledged);
         if (priceDifference.signum() != 0 && !acknowledged) {
             throw new ApiException(
@@ -313,6 +313,11 @@ public class RoomTransferRequestService {
         }
 
         RoomTransferRequest request = new RoomTransferRequest();
+        request.setOldMonthlyPrice(priceSnapshot.oldMonthlyPrice());
+        request.setNewMonthlyPrice(priceSnapshot.newMonthlyPrice());
+        request.setPriceRemainingMonths(priceSnapshot.remainingMonths());
+        request.setPriceTotalMonths(priceSnapshot.totalMonths());
+        request.setAcknowledgedPriceDifference(priceDifference);
         if (priceDifference.signum() != 0) {
             request.setPriceDifferenceAcknowledged(true);
             request.setPriceDifferenceAcknowledgedAt(OffsetDateTime.now(ZoneOffset.UTC));
@@ -370,7 +375,7 @@ public class RoomTransferRequestService {
                     "Yêu cầu đã được xử lý — xem chênh lệch chính thức qua chi tiết yêu cầu");
         }
         return toPricePreviewResponse(
-                calculatePriceBreakdown(request.studentId(), request.getCurrentRoom(), request.getDesiredRoom()),
+                snapshotBreakdown(request),
                 recipientOf(request.studentId()));
     }
 
@@ -530,7 +535,7 @@ public class RoomTransferRequestService {
         // Chênh lệch giá phòng — dương nghĩa là phòng mới đắt hơn (SV phải nộp thêm), âm nghĩa là
         // phòng mới rẻ hơn (KTX phải hoàn trả lại phần chênh lệch cho SV).
         BigDecimal priceDifference =
-                calculatePriceDifference(request.studentId(), request.getCurrentRoom(), request.getDesiredRoom());
+                snapshotBreakdown(request).amount();
 
         // Có chênh lệch giá thì sinh viên phải đã xác nhận sẽ thanh toán/nhận mới được duyệt (các bước tiếp theo).
         if (priceDifference.signum() != 0 && !request.isPriceDifferenceAcknowledged()) {
@@ -813,7 +818,7 @@ public class RoomTransferRequestService {
                 request.getDesiredBuilding(),
                 request.getDesiredFloor(),
                 request.getDesiredRoom(),
-                request.getDesiredBed());
+                request.getDesiredBed(), request.getNewMonthlyPrice());
 
         // Phải sau recordRoomTransfer: sinh viên nhận phòng ở phòng mới, biên bản sinh 1 lần duy nhất
         // ở đây (completeTransfer là điểm duy nhất đổi giường thật).
@@ -918,8 +923,25 @@ public class RoomTransferRequestService {
             BigDecimal totalMonths) {}
 
     /** Đơn theo kỳ lưu trú: tổng = N của kỳ, mốc = ngày bắt đầu kỳ, giá cũ = giá tháng đang áp dụng đã lưu. Đơn cũ
-     * 6/12 tháng: mốc = ngày bắt đầu ở của biên bản đăng ký, giá cũ = giá hiện tại của phòng. "Hôm nay" theo giờ
+     * 6/12 tháng: mốc = ngày bắt đầu ở của biên bản đăng ký, giá cũ lấy từ snapshot hoặc tổng tiền đã chốt chia
+     * kỳ hạn. "Hôm nay" theo giờ
      * Việt Nam; ngày chuyển tính cho phòng mới (đã ở = Tính(mốc, hôm qua)). */
+    /**
+     * Chênh lệch đã chốt lúc tạo yêu cầu, để đổi giá giữa chừng không làm sai khoản sinh viên đã xác nhận. Yêu cầu cũ
+     * chưa có snapshot giữ khoản đã xác nhận; không có cả khoản đó thì mới tính lại theo logic cũ.
+     */
+    private PriceBreakdown snapshotBreakdown(RoomTransferRequest request) {
+        BigDecimal acknowledged = request.getAcknowledgedPriceDifference();
+        if (request.getOldMonthlyPrice() == null || request.getNewMonthlyPrice() == null) {
+            if (acknowledged != null) return new PriceBreakdown(acknowledged, null, null, null, null, null);
+            return calculatePriceBreakdown(request.studentId(), request.getCurrentRoom(), request.getDesiredRoom());
+        }
+        BigDecimal difference = request.getNewMonthlyPrice().subtract(request.getOldMonthlyPrice());
+        BigDecimal amount = acknowledged == null ? BigDecimal.ZERO : acknowledged;
+        return new PriceBreakdown(amount, request.getOldMonthlyPrice(), request.getNewMonthlyPrice(), difference,
+                request.getPriceRemainingMonths(), request.getPriceTotalMonths());
+    }
+
     private PriceBreakdown calculatePriceBreakdown(String studentId, Room oldRoom, Room newRoom) {
         if (oldRoom == null || newRoom == null) {
             return new PriceBreakdown(BigDecimal.ZERO, null, null, null, null, null);

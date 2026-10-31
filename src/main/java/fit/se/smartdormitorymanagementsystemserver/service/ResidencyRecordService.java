@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityRefe
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
+import java.math.BigDecimal;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
@@ -140,6 +141,25 @@ public class ResidencyRecordService {
             Floor newFloor,
             Room newRoom,
             Bed newBed) {
+        return recordRoomTransfer(
+                studentId, roomTransferRequestId, oldBuilding, oldFloor, oldRoom, oldBed,
+                newBuilding, newFloor, newRoom, newBed, null);
+    }
+
+    /** @param monthlyPriceSnapshot giá tháng đã chốt khi tạo yêu cầu chuyển phòng; null = giá phòng mới hiện tại. */
+    @Transactional
+    public ResidencyRecord recordRoomTransfer(
+            String studentId,
+            String roomTransferRequestId,
+            Building oldBuilding,
+            Floor oldFloor,
+            Room oldRoom,
+            Bed oldBed,
+            Building newBuilding,
+            Floor newFloor,
+            Room newRoom,
+            Bed newBed,
+            BigDecimal monthlyPriceSnapshot) {
         ResidencyRecord record = new ResidencyRecord();
         record.setStudent(references.student(studentId));
         record.setRecordType(ResidencyRecordType.ROOM_TRANSFER);
@@ -154,8 +174,8 @@ public class ResidencyRecordService {
         record.setRoomTransferRequest(references.roomTransferRequest(roomTransferRequestId));
         inheritStayPeriod(record, studentId);
         // Giá tháng đang áp dụng := giá phòng mới tại thời điểm chuyển; ngày hết hạn ở giữ nguyên.
-        if (record.getMonthlyPrice() != null && newRoom != null && newRoom.getPrice() != null) {
-            record.setMonthlyPrice(newRoom.getPrice());
+        if (newRoom != null && (monthlyPriceSnapshot != null || newRoom.getPrice() != null)) {
+            record.setMonthlyPrice(monthlyPriceSnapshot != null ? monthlyPriceSnapshot : newRoom.getPrice());
         }
         applyStudentAndCode(record, studentId);
         return residencyRecordRepository.save(record);

@@ -91,7 +91,7 @@ public class Registration {
     private BigDecimal billedMonths;
 
     /** Giá tháng của phòng lúc đăng ký (giá tháng đang áp dụng ban đầu). */
-    @Column(name = "monthly_price", precision = 15, scale = 0)
+    @Column(name = "monthly_price", precision = 15, scale = 2)
     private BigDecimal monthlyPrice;
 
     /** Đã tới ngày bắt đầu ở nhưng giường còn người cũ: chờ BQL bàn giao giường. */
