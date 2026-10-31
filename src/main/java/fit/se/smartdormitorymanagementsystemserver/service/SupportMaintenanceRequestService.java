@@ -51,6 +51,11 @@ public class SupportMaintenanceRequestService {
     private final BusinessNotifier notifier;
     private final long autoConfirmDays;
 
+    /** Số ngày sau khi xử lý xong thì yêu cầu bảo trì tự xác nhận hoàn tất (app.support-maintenance.auto-confirm-days). */
+    public long autoConfirmDays() {
+        return autoConfirmDays;
+    }
+
     public SupportMaintenanceRequestService(
             SupportMaintenanceRequestRepository requestRepository,
             CurrentUserService currentUserService,

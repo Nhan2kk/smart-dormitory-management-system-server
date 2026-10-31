@@ -14,4 +14,6 @@ public final class ChatAiDataSources {
     public static final String STAFF_DATA = "staff_data";
     /** Tra cứu có cấu trúc trên danh mục thực thể được phép. */
     public static final String STRUCTURED_QUERY = "structured_query";
+    /** Quy định/thời hạn đang cấu hình: lịch chốt và hạn đóng điện nước, đợt đăng ký, hạn thanh toán. */
+    public static final String POLICY_DATA = "policy_data";
 }

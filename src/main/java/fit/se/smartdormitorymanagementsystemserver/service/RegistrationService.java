@@ -99,6 +99,11 @@ public class RegistrationService {
     private final UserRepository userRepository;
     private final RoomUtilityAccountRepository roomUtilityAccountRepository;
 
+    /** Thời gian giữ chỗ chờ thanh toán sau khi đăng ký (cấu hình app.registration.payment-deadline). */
+    public Duration paymentDeadline() {
+        return paymentDeadline;
+    }
+
     public RegistrationService(
             RegistrationRepository registrationRepository,
             RegistrationCampaignRepository campaignRepository,

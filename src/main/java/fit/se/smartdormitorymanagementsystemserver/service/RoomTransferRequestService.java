@@ -109,6 +109,11 @@ public class RoomTransferRequestService {
     @org.springframework.beans.factory.annotation.Autowired
     private RoomUtilityService roomUtilities;
 
+    /** Số ngày phải tất toán chênh lệch/đền bù sau khi duyệt chuyển phòng (app.room-transfer.settlement-deadline-days). */
+    public long settlementDeadlineDays() {
+        return settlementDeadlineDays;
+    }
+
     public RoomTransferRequestService(EntityReferenceResolver references,
             RoomTransferRequestRepository requestRepository,
             RoomTransferAssetEvaluationRepository assetEvaluationRepository,
