@@ -11,5 +11,10 @@ public record ApiErrorResponse(
         String message,
         String path,
         String code,
-        String actionPath) {
+        String actionPath,
+        Object details) {
+    public ApiErrorResponse(OffsetDateTime timestamp, int status, String error, String message,
+            String path, String code, String actionPath) {
+        this(timestamp, status, error, message, path, code, actionPath, null);
+    }
 }

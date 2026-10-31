@@ -24,6 +24,11 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotIncidentRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy;
+import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy.Deletability;
+import java.util.ArrayList;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -45,8 +50,17 @@ public class RoomService {
     private final IotDeviceRepository iotDeviceRepository;
     private final IotIncidentRepository iotIncidentRepository;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private RoomUtilityService roomUtilities;
+
+    @Autowired
+    private RoomDeletionPolicy deletionPolicy;
+
+    @Autowired
+    private AuditLogService audit;
+
+    /** Kết quả xóa hàng loạt: phòng đã xóa và phòng bị chặn kèm lý do. */
+    public record BatchDeletion(List<String> deleted, List<Deletability> blocked) {}
 
     public RoomService(EntityReferenceResolver references,
             RoomRepository roomRepository,
@@ -117,17 +131,49 @@ public class RoomService {
         return toResponse(roomRepository.save(room));
     }
 
+    @Transactional(readOnly = true)
+    public Deletability deletability(String id) {
+        findOrThrow(id);
+        return deletionPolicy.inspect(id);
+    }
+
+    /** Chỉ xóa cứng phòng chưa phát sinh dữ liệu; không gỡ lịch sử nghiệp vụ/IoT để vượt điều kiện. */
     @Transactional
     public void deleteRoom(String id) {
-        Room room = findOrThrow(id);
-        if (bedRepository.countByRoom_IdAndStatus(id, BedStatus.OCCUPIED) > 0) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT, "Không thể xóa phòng đang có sinh viên ở");
+        Room room = roomRepository.findUtilityLockedById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy phòng"));
+        Deletability usage = deletionPolicy.inspect(id);
+        if (!usage.deletable()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Phòng đã phát sinh dữ liệu nên không thể xóa",
+                    "ROOM_IN_USE", null, usage.usages());
         }
         roomUtilities.prepareRoomDeletion(id);
         iotDeviceRepository.releaseRoom(id);
-        iotIncidentRepository.releaseRoom(id);
         roomRepository.delete(room);
+        roomRepository.flush();
+        audit.recordSuccessAfterCommit("FACILITY", "ROOM_DELETED", "Xóa phòng chưa phát sinh dữ liệu",
+                "ROOM", id, room.getCode(), null, null, null, Map.of());
+    }
+
+    @Transactional
+    public BatchDeletion deleteBatch(List<String> ids) {
+        List<String> deleted = new ArrayList<>();
+        List<Deletability> blocked = new ArrayList<>();
+        // Khóa theo thứ tự id ổn định để hai lần xóa hàng loạt chồng nhau không deadlock.
+        for (String id : ids.stream().distinct().sorted().toList()) {
+            if (roomRepository.findUtilityLockedById(id).isEmpty()) {
+                blocked.add(new Deletability(id, false, List.of(), "ROOM_NOT_FOUND"));
+                continue;
+            }
+            Deletability usage = deletionPolicy.inspect(id);
+            if (usage.deletable()) {
+                deleteRoom(id);
+                deleted.add(id);
+            } else {
+                blocked.add(usage);
+            }
+        }
+        return new BatchDeletion(deleted, blocked);
     }
 
     @Transactional
@@ -207,26 +253,51 @@ public class RoomService {
             return;
         }
         if (newCapacity > currentCount) {
-            for (int i = currentCount + 1; i <= newCapacity; i++) {
+            // Mã giường mới lấp vào chỗ trống trong dãy mã để không trùng mã giường còn giữ lại.
+            Set<String> existingCodes = beds.stream().map(Bed::getCode).collect(Collectors.toSet());
+            int nextCode = 1;
+            for (int i = currentCount; i < newCapacity; i++) {
+                while (existingCodes.contains(String.format("%02d", nextCode))) nextCode++;
                 Bed bed = new Bed();
-                bed.setCode(String.format("%02d", i));
+                bed.setCode(String.format("%02d", nextCode++));
                 bed.setRoom(room);
                 bed.setStatus(BedStatus.AVAILABLE);
+                room.getBeds().add(bed);
                 bedRepository.save(bed);
             }
             return;
         }
         int toRemove = currentCount - newCapacity;
         List<Bed> removable = beds.stream()
-                .filter(bed -> bed.getStatus() == BedStatus.AVAILABLE || bed.getStatus() == BedStatus.MAINTENANCE)
+                .filter(this::isRemovable)
                 .sorted(Comparator.comparing(Bed::getCode).reversed())
                 .toList();
-        if (removable.size() < toRemove) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "Không thể giảm sức chứa vì còn giường đang có người ở hoặc đã được giữ chỗ");
-        }
-        bedRepository.deleteAll(removable.subList(0, toRemove));
+        if (removable.size() < toRemove) throw capacityInUse();
+        List<Bed> removed = removable.subList(0, toRemove);
+        Set<String> removedIds = removed.stream().map(Bed::getId).collect(Collectors.toSet());
+        room.getBeds().removeIf(bed -> removedIds.contains(bed.getId()));
+        bedRepository.deleteAll(removed);
+    }
+
+    /** Kiểm tra trước (không ghi) việc giảm sức chứa, dùng cho chế độ chỉ kiểm tra của import phòng. */
+    @Transactional(readOnly = true)
+    public void validateCapacity(String roomId, int newCapacity) {
+        List<Bed> beds = bedRepository.findByRoom_IdOrderByCodeAsc(roomId);
+        if (newCapacity >= beds.size()) return;
+        long removable = beds.stream().filter(this::isRemovable).count();
+        if (removable < beds.size() - newCapacity) throw capacityInUse();
+    }
+
+    /** Giường trống/bảo trì, không có sinh viên và chưa từng được bản ghi nghiệp vụ nào tham chiếu. */
+    private boolean isRemovable(Bed bed) {
+        boolean free = bed.getStatus() == BedStatus.AVAILABLE || bed.getStatus() == BedStatus.MAINTENANCE;
+        return free && bed.studentId() == null && !deletionPolicy.hasBedReferences(bed.getId());
+    }
+
+    private static ApiException capacityInUse() {
+        return new ApiException(HttpStatus.CONFLICT,
+                "Không thể giảm sức chứa vì giường còn người ở, giữ chỗ hoặc lịch sử nghiệp vụ",
+                "ROOM_CAPACITY_IN_USE", null);
     }
 
     private RoomResponse toResponse(Room room) {

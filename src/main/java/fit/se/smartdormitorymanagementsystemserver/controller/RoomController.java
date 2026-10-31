@@ -12,6 +12,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.room.BedStatusChangeReque
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomBatchDeleteRequest;
+import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy.Deletability;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -75,6 +77,18 @@ public class RoomController {
     public ResponseEntity<Void> deleteRoom(@Valid @RequestBody IdRequest request) {
         roomService.deleteRoom(request.id());
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/deletability")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    public Deletability deletability(@Valid @RequestBody IdRequest request) {
+        return roomService.deletability(request.id());
+    }
+
+    @PostMapping("/delete-batch")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    public RoomService.BatchDeletion deleteBatch(@Valid @RequestBody RoomBatchDeleteRequest request) {
+        return roomService.deleteBatch(request.ids());
     }
 
     @PostMapping("/beds/update")

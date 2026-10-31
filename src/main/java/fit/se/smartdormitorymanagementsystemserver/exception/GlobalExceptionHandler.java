@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -39,12 +40,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(
             ApiException exception, HttpServletRequest request) {
-        return buildResponse(
-                exception.getStatus(),
-                exception.getMessage(),
-                request.getRequestURI(),
-                exception.getCode(),
-                exception.getActionPath());
+        return ResponseEntity.status(exception.getStatus()).body(new ApiErrorResponse(
+                OffsetDateTime.now(), exception.getStatus().value(), exception.getStatus().getReasonPhrase(),
+                exception.getMessage(), request.getRequestURI(), exception.getCode(),
+                exception.getActionPath(), exception.getDetails()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -53,7 +52,15 @@ public class GlobalExceptionHandler {
         String message = exception.getBindingResult().getFieldErrors().stream()
                 .map(fieldError -> fieldError.getField() + ": " + fieldError.getDefaultMessage())
                 .collect(Collectors.joining("; "));
-        return buildResponse(HttpStatus.BAD_REQUEST, message, request.getRequestURI());
+        return buildResponse(HttpStatus.BAD_REQUEST, message, request.getRequestURI(), "VALIDATION_ERROR", null);
+    }
+
+    /** Ràng buộc DB (unique/khóa ngoại) bị vi phạm do tranh chấp đồng thời: trả 409 thay vì 500. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataConflict(
+            DataIntegrityViolationException exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.CONFLICT, "Dữ liệu bị trùng hoặc đang được sử dụng bởi hồ sơ khác",
+                request.getRequestURI(), "DATA_CONFLICT", null);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
