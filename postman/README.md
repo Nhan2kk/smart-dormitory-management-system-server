@@ -99,4 +99,4 @@ cần đã chạy qua `00 - Auth` ít nhất 1 lần trong phiên làm việc hi
 
 ## Cập nhật quản lý 31/10/2026
 
-Collection `SDMS-Management-Updates.postman_collection.json` bổ sung loại phòng/giá, xóa phòng an toàn, nhân viên, import và AI đọc DB. Đặt biến trong collection và chạy từng request trên DB thử; các request `[GHI]` sửa dữ liệu. Xem [hướng dẫn tích hợp](../FE_MANAGEMENT_UPDATES_INTEGRATION.md) để chạy migration đúng thứ tự.
+Collection `SDMS-Management-Updates.postman_collection.json` bổ sung xóa phòng an toàn, nhân viên, import và AI đọc DB. Đặt biến trong collection và chạy từng request trên DB thử; các request `[GHI]` sửa dữ liệu. Xem [hướng dẫn tích hợp](../FE_MANAGEMENT_UPDATES_INTEGRATION.md) để chạy migration đúng thứ tự.

@@ -96,7 +96,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
                 + "tài liệu nội quy): ngày/giờ chốt chỉ số điện nước, hạn đóng tiền điện nước, ân hạn và mức xử lý "
                 + "khi chậm đóng, mốc của kỳ này và kỳ sau, lịch mới sắp áp dụng; số đợt đăng ký KTX đang mở/sắp "
                 + "mở với thời gian bắt đầu/kết thúc đăng ký và kỳ lưu trú; hạn thanh toán đơn đăng ký, hạn tất "
-                + "toán khi chuyển phòng, số ngày tự xác nhận yêu cầu bảo trì. Giá phòng dùng bang_gia_phong, giá "
+                + "toán khi chuyển phòng, số ngày tự xác nhận yêu cầu bảo trì. Giá "
                 + "điện nước dùng bieu_gia_dien_nuoc; đơn đăng ký của chính sinh viên dùng xem_dang_ky_ktx.";
     }
 

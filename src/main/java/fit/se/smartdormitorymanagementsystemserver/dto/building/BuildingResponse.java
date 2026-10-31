@@ -1,6 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.building;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.common.PriceRange;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -19,7 +18,7 @@ public record BuildingResponse(
         /** Giới tính cấu hình ở cấp tòa: "male" | "female" | null (phân khu theo từng tầng). */
         String gender,
         /** Số giường còn trống (AVAILABLE, không tính phòng bảo trì) — gợi ý chỉ tiêu khi cấu hình đợt đăng ký. */
-        long freeBeds, PriceRange priceRange) {
+        long freeBeds) {
 
     public static BuildingResponse from(Building building, int floors, int rooms, int occupiedRooms) {
         return from(building, floors, rooms, occupiedRooms, null, 0);
@@ -27,17 +26,6 @@ public record BuildingResponse(
 
     public static BuildingResponse from(
             Building building, int floors, int rooms, int occupiedRooms, String genderSummary, long freeBeds) {
-        return from(building,floors,rooms,occupiedRooms,genderSummary,freeBeds,null);
-    }
-
-    public static BuildingResponse from(
-            Building building,
-            int floors,
-            int rooms,
-            int occupiedRooms,
-            String genderSummary,
-            long freeBeds,
-            PriceRange priceRange) {
         double occupancyRate = rooms == 0
                 ? 0.0
                 : BigDecimal.valueOf(occupiedRooms * 100.0 / rooms)
@@ -54,6 +42,6 @@ public record BuildingResponse(
                 building.getBaseRoomPrice(),
                 genderSummary,
                 building.getGender() != null ? building.getGender().toWireValue() : null,
-                freeBeds, priceRange);
+                freeBeds);
     }
 }

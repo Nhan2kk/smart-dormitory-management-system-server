@@ -54,7 +54,6 @@ public class Floor {
     private Gender gender;
 
     @Column(name = "base_room_price", precision = 14, scale = 2)
-    @Deprecated
     private BigDecimal baseRoomPrice;
 
     @Column(name = "created_at", nullable = false, updatable = false)

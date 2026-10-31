@@ -30,23 +30,11 @@
       "value": ""
     },
     {
-      "key": "room_type_id",
-      "value": ""
-    },
-    {
       "key": "room_id",
       "value": ""
     },
     {
       "key": "employee_id",
-      "value": ""
-    },
-    {
-      "key": "price_change_id",
-      "value": ""
-    },
-    {
-      "key": "effective_date",
       "value": ""
     }
   ],
@@ -94,343 +82,6 @@
       ]
     },
     {
-      "name": "01 Loại phòng và giá",
-      "item": [
-        {
-          "name": "Tìm loại",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/management/room-types/search",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"page\": 0,\n  \"size\": 20\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Thống kê",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": "{{base_url}}/management/room-types/statistics",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tạo loại [GHI]",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/management/room-types/create",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"code\": \"TEST-4\",\n  \"name\": \"Phòng kiểm thử 4 người\",\n  \"capacity\": 4,\n  \"hasBunkBeds\": true,\n  \"monthlyPrice\": 500000,\n  \"status\": \"ACTIVE\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));",
-                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"room_type_id\", pm.response.json().id); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Chi tiết",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/management/room-types/detail",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"id\": \"{{room_type_id}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Preview giá",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/management/room-types/price/preview",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"roomTypeId\": \"{{room_type_id}}\",\n  \"newPrice\": 600000,\n  \"effectiveFrom\": \"{{effective_date}}\",\n  \"reason\": \"Điều chỉnh giá trên DB kiểm thử\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Đổi/lên lịch giá [GHI]",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/management/room-types/price/change",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"roomTypeId\": \"{{room_type_id}}\",\n  \"newPrice\": 600000,\n  \"effectiveFrom\": \"{{effective_date}}\",\n  \"reason\": \"Điều chỉnh giá trên DB kiểm thử\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));",
-                  "if (pm.response.code < 300) { pm.collectionVariables.set(\"price_change_id\", pm.response.json().id); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Lịch sử",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/management/room-types/price/history/search",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"page\": 0,\n  \"size\": 20\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Hủy lịch đang chờ [GHI]",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/management/room-types/price/cancel",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"id\": \"{{price_change_id}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
       "name": "02 Phòng và xóa có kiểm tra",
       "item": [
         {
@@ -456,7 +107,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"TEST-ROOM\",\n  \"buildingId\": \"{{building_id}}\",\n  \"floorId\": \"{{floor_id}}\",\n  \"roomTypeId\": \"{{room_type_id}}\"\n}",
+              "raw": "{\n  \"code\": \"TEST-ROOM\",\n  \"buildingId\": \"{{building_id}}\",\n  \"floorId\": \"{{floor_id}}\",\n  \"type\": \"Phòng 4 người\",\n  \"capacity\": 4,\n  \"hasBunkBeds\": true,\n  \"price\": 500000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1071,7 +722,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"mode\": \"CREATE_ONLY\",\n  \"dryRun\": true,\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"code\": \"ROOM-IMPORT\",\n      \"building\": \"{{building_id}}\",\n      \"floor\": \"{{floor_id}}\",\n      \"roomType\": \"TEST-4\"\n    }\n  ]\n}",
+              "raw": "{\n  \"mode\": \"CREATE_ONLY\",\n  \"dryRun\": true,\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"code\": \"ROOM-IMPORT\",\n      \"building\": \"{{building_id}}\",\n      \"floor\": \"{{floor_id}}\",\n      \"type\": \"Phòng 4 người\",\n      \"capacity\": \"4\",\n      \"hasBunkBeds\": \"Có\",\n      \"price\": \"500000\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1114,7 +765,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"mode\": \"CREATE_ONLY\",\n  \"dryRun\": false,\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"code\": \"ROOM-IMPORT\",\n      \"building\": \"{{building_id}}\",\n      \"floor\": \"{{floor_id}}\",\n      \"roomType\": \"TEST-4\"\n    }\n  ]\n}",
+              "raw": "{\n  \"mode\": \"CREATE_ONLY\",\n  \"dryRun\": false,\n  \"rows\": [\n    {\n      \"rowNumber\": 2,\n      \"code\": \"ROOM-IMPORT\",\n      \"building\": \"{{building_id}}\",\n      \"floor\": \"{{floor_id}}\",\n      \"type\": \"Phòng 4 người\",\n      \"capacity\": \"4\",\n      \"hasBunkBeds\": \"Có\",\n      \"price\": \"500000\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1278,49 +929,6 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"question\": \"Có bao nhiêu nhân viên đang nghỉ phép?\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.within(200, 299));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Giá phòng 4 người bao nhiêu?",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/chat-ai/messages",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staff_token}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"question\": \"Giá phòng 4 người bao nhiêu?\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

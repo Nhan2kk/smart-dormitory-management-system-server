@@ -8,7 +8,8 @@ import java.math.BigDecimal;
 public record BuildingRequest(
         @NotBlank(message = "name không được để trống") String name,
         String status,
-        @DecimalMin(value = "0", message = "baseRoomPrice phải >= 0")
+        @NotNull(message = "baseRoomPrice không được để trống")
+                @DecimalMin(value = "0", message = "baseRoomPrice phải >= 0")
                 BigDecimal baseRoomPrice,
         /** "male" | "female" (áp cho mọi tầng) | "by_floor" (phân khu theo từng tầng) | null (giữ nguyên). */
         String gender) {}

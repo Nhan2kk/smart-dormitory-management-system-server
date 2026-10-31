@@ -9,7 +9,6 @@ import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.RoomTypeRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.AssetService;
 import fit.se.smartdormitorymanagementsystemserver.service.AuditLogService;
@@ -55,7 +54,6 @@ public class FacilityImportService {
             FloorRepository floors,
             RoomRepository rooms,
             AssetRepository assets,
-            RoomTypeRepository roomTypes,
             UserRepository users,
             AssetService assetService,
             RoomService roomService,
@@ -73,7 +71,7 @@ public class FacilityImportService {
         this.audit = audit;
         this.currentUser = currentUser;
         register(new AssetRowImporter(validator, assets, assetService, labels));
-        register(new RoomRowImporter(validator, rooms, roomTypes, roomService, labels));
+        register(new RoomRowImporter(validator, rooms, roomService, labels));
         register(new EmployeeRowImporter(validator, users, employeeService, labels));
     }
 

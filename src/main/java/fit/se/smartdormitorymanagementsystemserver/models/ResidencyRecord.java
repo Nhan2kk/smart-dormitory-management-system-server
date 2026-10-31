@@ -131,7 +131,7 @@ public class ResidencyRecord {
     private LocalDate stayStartDate;
 
     /** Giá tháng đang áp dụng: giá phòng lúc đăng ký, cập nhật thành giá phòng mới khi chuyển phòng. */
-    @Column(name = "monthly_price", precision = 15, scale = 2)
+    @Column(name = "monthly_price", precision = 15, scale = 0)
     private BigDecimal monthlyPrice;
 
     @Column(name = "created_at", nullable = false, updatable = false)

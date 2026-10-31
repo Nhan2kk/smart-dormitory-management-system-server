@@ -1,43 +1,14 @@
-# Nhân viên, import CSVC, giá phòng và AI đọc dữ liệu
+# Nhân viên, import CSVC, xóa phòng và AI đọc dữ liệu
 
 Cập nhật 31/10/2026. API có prefix `/api/sdms/v1`, dùng JWT hiện tại. Các API đọc mới đều dùng POST. Dữ liệu mẫu dưới đây dành cho DB kiểm thử.
 
 ## Chuẩn bị database
 
 1. Sao lưu PostgreSQL và kiểm tra phục hồi trên DB bản sao. Dừng các tác vụ ghi trong cửa sổ triển khai.
-2. Chạy `src/main/resources/database/room_type_pricing_schema.sql` với `psql -v ON_ERROR_STOP=1 -f <file>`.
-3. Chạy `room_type_pricing_preflight.sql`: rà soát mã/email/phone trùng, cấu hình phòng sai và giá lịch sử thiếu. Sửa dữ liệu nguồn nếu có lỗi; không dựng lại giá lịch sử bằng giá hiện tại. Sau khi dữ liệu sạch, chạy `employee_management_schema.sql` và `facility_import_constraints.sql`. Script nhân viên tạo sequence cấp mã NV; `ddl-auto=update` không thay thế bước này.
-4. Chạy `room_type_pricing_backfill.sql`. Script nhóm theo sức chứa, giường tầng và hạng phòng, dùng giá xuất hiện nhiều nhất (hòa thì chọn giá thấp hơn). Script chỉ gán loại, xuất báo cáo giá lệch để người quản trị duyệt.
-5. Chỉnh danh mục/giá loại trên DB bản sao và duyệt báo cáo trước khi chạy `room_type_pricing_apply.sql`. Bước này đồng bộ `rooms.price`, đặt `room_type_id NOT NULL`; không sửa snapshot đăng ký/cư trú/chuyển phòng.
-6. Khởi động BE → AI service → web/mobile; kiểm tra lịch giá, tài khoản và dữ liệu theo checklist của kế hoạch ở thư mục cha.
+2. Chạy `employee_management_schema.sql` và `facility_import_constraints.sql` với `psql -v ON_ERROR_STOP=1 -f <file>`. Script nhân viên tạo sequence cấp mã NV; `ddl-auto=update` không thay thế bước này.
+3. Khởi động BE → AI service → web/mobile; kiểm tra tài khoản và dữ liệu theo checklist của kế hoạch ở thư mục cha.
 
-Các script chưa được chạy trên DB thật trong lần sửa mã nguồn này. Phòng cũ chưa được phân loại vẫn sửa được thông tin, giữ giá cũ cho tới khi backfill; phòng tạo mới bắt buộc có loại.
-
-## Giá phòng
-
-Đọc bằng quyền `co_so_vat_chat.xem`; ghi bằng `co_so_vat_chat.quan_ly` hoặc ADMIN.
-
-| API | Body / kết quả |
-|---|---|
-| `/management/room-types/search` | `{page:0,size:20,keyword:"",status:""}` → PageResponse |
-| `/management/room-types/statistics` | không body → total, minPrice, maxPrice, pending trên toàn bộ danh mục |
-| `/management/room-types/detail` | `{id}` |
-| `/management/room-types/create` | `{code,name,capacity,hasBunkBeds,monthlyPrice,description,status}` |
-| `/management/room-types/update` | `{id,data:{...}}`; đổi giá phải qua API điều chỉnh |
-| `/management/room-types/delete` | `{id}`; loại có phòng/lịch sử giá bị chặn |
-| `/management/room-types/price/preview` | `{roomTypeId,newPrice,effectiveFrom:"yyyy-MM-dd",reason}` → số phòng/đơn chịu tác động |
-| `/management/room-types/price/change` | cùng body preview → lịch giá |
-| `/management/room-types/price/cancel` | `{id}` của lịch SCHEDULED |
-| `/management/room-types/price/history/search` | `{page:0,size:20}` → lịch sử phân trang |
-| `/student/room-types/search` | cùng body search, chỉ trả loại ACTIVE cho sinh viên |
-
-`RoomRequest.roomTypeId` xác định giá/sức chứa/giường tầng; gửi `price` cũ vẫn được đọc nhưng không dùng làm nguồn giá. Nếu gửi capacity/hasBunkBeds phải khớp loại. Tòa/tầng trả `priceRange:{min,max}`; các cột baseRoomPrice cũ chỉ để tương thích.
-
-Scheduler chạy 00:05 giờ Việt Nam và kiểm tra bù mỗi phút sau khi ứng dụng khởi động. Khóa DB cùng thứ tự loại → lịch giá giúp nhiều instance không áp trùng. Lịch cũ hơn một mức giá đã áp bị hủy thay vì ghi đè. Đơn chuyển phòng mới chụp giá cũ/mới, số tháng và khoản chênh lệch ngay khi tạo; đơn cũ có khoản đã xác nhận giữ khoản đó.
-
-Đăng ký kiểu 6/12 tháng mới cũng chụp monthlyPrice. Khi đơn cũ thiếu giá tháng, căn cứ giá dùng tổng tiền đã chốt chia kỳ hạn; sau chuyển phòng dùng snapshot cư trú mới. Cột giá tháng của đăng ký/cư trú giữ hai chữ số thập phân.
-
-`POST /management/floors/create-with-rooms` nhận `{data:<FloorRequest>,rooms:[{code,roomTypeId,area}]}` (tối đa 100 phòng); cả tầng và phòng nằm trong cùng transaction.
+Các script chưa được chạy trên DB thật trong lần sửa mã nguồn này. Giá phòng giữ nguyên cách cũ (giá từng phòng, giá cơ bản theo tòa); bản cập nhật này không thay đổi giá.
 
 ## Xóa phòng
 
@@ -69,15 +40,15 @@ Tạo/reset trả `{employee,temporaryPassword}`. Mật khẩu tự sinh chỉ h
 {"mode":"CREATE_ONLY","dryRun":true,"rows":[{"rowNumber":2,"code":"TS-DEMO","name":"Quạt","type":"Điện","condition":"Tốt"}]}
 ```
 
-Kết quả: `{total,created,updated,skipped,dryRun,errors:[{rowNumber,code,field,reason}],credentials:[]}`. Nhân viên dùng username làm khóa; phòng dùng roomType là **mã loại**. Danh mục vị trí chấp nhận ID/tên/mã, kiểm tra nhất quán tòa/tầng/phòng và từ chối tên mơ hồ. Ngày dùng ISO hoặc dd/MM/yyyy.
+Kết quả: `{total,created,updated,skipped,dryRun,errors:[{rowNumber,code,field,reason}],credentials:[]}`. Nhân viên dùng username làm khóa; phòng dùng mã phòng làm khóa và nhận `type` (tên loại, tùy chọn), `capacity`, `hasBunkBeds` (Có/Không), `price`. Danh mục vị trí chấp nhận ID/tên/mã, kiểm tra nhất quán tòa/tầng/phòng và từ chối tên mơ hồ. Ngày dùng ISO hoặc dd/MM/yyyy.
 
-CREATE_ONLY từ chối mã có sẵn. UPSERT thay hồ sơ: ô trống xóa trường tùy chọn và phân công tòa; riêng status/condition/role trống giữ nguyên. Password chỉ dùng cho tạo mới. Dry run kiểm dữ liệu nhưng không ghi; khi nhập thật, mỗi dòng có transaction riêng để một lỗi không rollback dòng khác. Phải kiểm lại ở BE khi lưu vì dữ liệu có thể thay đổi sau preview. Room import sinh giường theo loại; giảm sức chứa chỉ xóa giường không còn người/giữ chỗ/lịch sử.
+CREATE_ONLY từ chối mã có sẵn. UPSERT thay hồ sơ: ô trống xóa trường tùy chọn và phân công tòa; riêng status/condition/role trống giữ nguyên. Password chỉ dùng cho tạo mới. Dry run kiểm dữ liệu nhưng không ghi; khi nhập thật, mỗi dòng có transaction riêng để một lỗi không rollback dòng khác. Phải kiểm lại ở BE khi lưu vì dữ liệu có thể thay đổi sau preview. Room import sinh giường theo sức chứa; giảm sức chứa chỉ xóa giường không còn người/giữ chỗ/lịch sử.
 
 `POST /management/imports/errors/export {errors:[...]}` trả Excel lỗi. Quyền assets=`tai_san.quan_ly`, rooms=`co_so_vat_chat.quan_ly`, employees=ADMIN. Giới hạn 1000 dòng cũng được kiểm tại API.
 
 ## AI đọc dữ liệu
 
-31 tool: 15 tool cũ + 14 tool nghiệp vụ mới + `quy_dinh_hien_hanh` + `tra_cuu_du_lieu`. Không cấp SQL tùy ý. Spring kiểm JWT, quyền, nguồn dữ liệu và scope trước mỗi lượt; tool chạy read-only. Sinh viên chỉ đọc hồ sơ/dữ liệu phòng hiện tại của mình hoặc bảng giá công khai. Nhân viên không có quyền đọc hồ sơ nhân sự của ADMIN.
+30 tool: 15 tool cũ + 13 tool nghiệp vụ mới + `quy_dinh_hien_hanh` + `tra_cuu_du_lieu`. Không cấp SQL tùy ý. Spring kiểm JWT, quyền, nguồn dữ liệu và scope trước mỗi lượt; tool chạy read-only. Sinh viên chỉ đọc hồ sơ/dữ liệu phòng hiện tại của mình hoặc dữ liệu công khai. Nhân viên không có quyền đọc hồ sơ nhân sự của ADMIN.
 
 Các nguồn mới: facility_data, staff_data, structured_query, policy_data. Nguồn cha personal_data/management_data vẫn được kiểm. Tắt nguồn ở cấu hình cũng chặn entity tương ứng trong structured query.
 
@@ -89,4 +60,4 @@ AI service mặc định 4 vòng, mô tả tool tối đa 16000 ký tự, cắt 
 
 ## Kiểm tra thủ công
 
-Import `postman/SDMS-Management-Updates.postman_collection.json`, đặt base_url/staff_token và các ID của DB thử. Các request ghi có tên riêng, chạy từng request sau khi xem body. Trang web: Cơ sở vật chất → Loại phòng và bảng giá; Cài đặt → Quản lý nhân viên; Import ở Tài sản/Phòng/Nhân viên. Trợ giúp đã có ba hướng dẫn vi/en.
+Import `postman/SDMS-Management-Updates.postman_collection.json`, đặt base_url/staff_token và các ID của DB thử. Các request ghi có tên riêng, chạy từng request sau khi xem body. Trang web: Cài đặt → Quản lý nhân viên; Import ở Tài sản/Phòng/Nhân viên. Trợ giúp đã có hai hướng dẫn vi/en.

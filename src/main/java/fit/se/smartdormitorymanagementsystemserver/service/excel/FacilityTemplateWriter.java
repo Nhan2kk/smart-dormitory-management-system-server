@@ -5,7 +5,6 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.RoomTypeRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.importing.ImportKind;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -38,20 +37,18 @@ public class FacilityTemplateWriter {
                     + "ở trang nhân viên.",
             "Tình trạng tài sản: Tốt/GOOD, Hư hỏng/DAMAGED, Đang bảo trì/MAINTENANCE.",
             "Trạng thái tài sản: Đang dùng/ACTIVE, Ngừng dùng/INACTIVE. Phòng: ACTIVE/EMPTY/MAINTENANCE.",
+            "Phòng: sức chứa là số nguyên 1–100; giường tầng ghi Có/Không; giá/tháng để trống nếu chưa có.",
             "Vai trò nhân viên: EMPLOYEE/ADMIN. Tòa phụ trách: phân cách bằng dấu ;. Không đổi username.",
             "Mật khẩu trống: hệ thống sinh và chỉ hiển thị một lần sau khi nhập; hãy lưu trước khi đóng kết quả.");
 
     private final BuildingRepository buildings;
     private final FloorRepository floors;
     private final RoomRepository rooms;
-    private final RoomTypeRepository roomTypes;
 
-    public FacilityTemplateWriter(
-            BuildingRepository buildings, FloorRepository floors, RoomRepository rooms, RoomTypeRepository roomTypes) {
+    public FacilityTemplateWriter(BuildingRepository buildings, FloorRepository floors, RoomRepository rooms) {
         this.buildings = buildings;
         this.floors = floors;
         this.rooms = rooms;
-        this.roomTypes = roomTypes;
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +90,7 @@ public class FacilityTemplateWriter {
 
     /** Mã/id hiện có để người dùng tra khi điền file. */
     private void writeCatalog(Sheet catalog) {
-        appendRow(catalog, List.of("Loại", "Mã/id", "Tên/ký hiệu", "Tòa", "Tầng", "Giá/tháng"));
+        appendRow(catalog, List.of("Loại", "Mã/id", "Tên/ký hiệu", "Tòa", "Tầng"));
         buildings.findAll().forEach(building ->
                 appendRow(catalog, List.of("Tòa", building.getId(), building.getName())));
         floors.findAll().forEach(floor -> appendRow(catalog, List.of(
@@ -103,8 +100,6 @@ public class FacilityTemplateWriter {
                 floor.getBuilding().getName())));
         rooms.findAll().forEach(room -> appendRow(catalog, List.of(
                 "Phòng", room.getId(), room.getCode(), room.getBuilding().getName(), room.getFloor().getName())));
-        roomTypes.findAll().forEach(type -> appendRow(catalog, List.of(
-                "Loại phòng", type.getCode(), type.getName(), "", "", type.getMonthlyPrice().toPlainString())));
     }
 
     private static void appendRow(Sheet sheet, List<String> values) {

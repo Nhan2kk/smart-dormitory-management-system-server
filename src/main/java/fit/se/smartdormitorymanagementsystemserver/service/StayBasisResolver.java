@@ -9,7 +9,6 @@ import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepos
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -21,7 +20,8 @@ import org.springframework.stereotype.Component;
  * Căn cứ tính tiền của lần ở hiện tại, dùng chung cho chuyển phòng và trả phòng:
  * <ul>
  *   <li>Đơn theo kỳ lưu trú: tổng = N của đơn, mốc = ngày bắt đầu kỳ của đợt, giá = giá tháng đang áp dụng đã lưu.</li>
- *   <li>Đơn 6/12 tháng: ưu tiên snapshot cư trú/đăng ký; đơn cũ thiếu snapshot dùng tổng tiền đã chốt chia kỳ hạn.</li>
+ *   <li>Đơn cũ 6/12 tháng: tổng = 6/12, mốc = ngày bắt đầu ở của biên bản nhận phòng đăng ký, giá = giá hiện tại của
+ *       phòng (monthlyPrice null).</li>
  * </ul>
  */
 @Component
@@ -44,7 +44,7 @@ public class StayBasisResolver {
     /**
      * @param totalMonths  tổng số tháng của kỳ (N, hoặc 6/12 với đơn cũ)
      * @param periodStart  mốc tính số tháng đã ở
-     * @param monthlyPrice giá tháng đã chốt; null chỉ khi không có căn cứ giá lịch sử
+     * @param monthlyPrice giá tháng đang áp dụng; null = dùng giá hiện tại của phòng (đơn cũ)
      */
     public record StayBasis(
             Registration registration, BigDecimal totalMonths, LocalDate periodStart, BigDecimal monthlyPrice,
@@ -76,22 +76,7 @@ public class StayBasisResolver {
                 .map(checkIn -> new StayBasis(
                         checkIn.getRegistration(),
                         BigDecimal.valueOf(checkIn.getRegistration().getPricingPeriod().getMonths()),
-                        checkIn.getStayStartDate(), legacyMonthlyPrice(studentId, checkIn.getRegistration()), false));
-    }
-
-    /**
-     * Giá tháng đã chốt của đơn cũ 6/12 tháng: ưu tiên snapshot cư trú gần nhất (chưa trả phòng), rồi snapshot của
-     * đơn; đơn rất cũ không có snapshot thì lấy tổng tiền đã chốt chia số tháng của kỳ.
-     */
-    private BigDecimal legacyMonthlyPrice(String studentId, Registration registration) {
-        BigDecimal snapshot = residencyRecordRepository.findFirstByStudent_IdOrderByEffectiveDateDesc(studentId)
-                .filter(record -> record.getRecordType() != ResidencyRecordType.CHECKOUT)
-                .map(ResidencyRecord::getMonthlyPrice)
-                .orElse(registration.getMonthlyPrice());
-        if (snapshot != null) return snapshot;
-        if (registration.getTotalAmount() == null || registration.getPricingPeriod() == null) return null;
-        BigDecimal months = BigDecimal.valueOf(registration.getPricingPeriod().getMonths());
-        return registration.getTotalAmount().divide(months, 2, RoundingMode.HALF_UP);
+                        checkIn.getStayStartDate(), null, false));
     }
 
     /**

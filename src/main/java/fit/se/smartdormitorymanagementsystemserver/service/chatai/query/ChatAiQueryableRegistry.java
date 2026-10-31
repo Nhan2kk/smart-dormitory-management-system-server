@@ -17,7 +17,6 @@ import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
-import fit.se.smartdormitorymanagementsystemserver.models.RoomType;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
@@ -44,8 +43,6 @@ public class ChatAiQueryableRegistry {
     public enum StudentScope {
         /** Dữ liệu công khai (tòa, tầng, đợt đăng ký chưa hủy). */
         PUBLIC,
-        /** Chỉ bản ghi đang sử dụng (loại phòng ACTIVE). */
-        ACTIVE,
         /** Chính hồ sơ của sinh viên. */
         SELF,
         /** Phòng sinh viên đang ở. */
@@ -88,7 +85,7 @@ public class ChatAiQueryableRegistry {
 
     /** Thực thể cơ sở vật chất sinh viên được xem trong phạm vi của mình mà không cần quyền chức năng. */
     private static final Set<Class<?>> STUDENT_FACILITY_ENTITIES =
-            Set.of(Room.class, Bed.class, Building.class, Floor.class, Asset.class, RoomType.class);
+            Set.of(Room.class, Bed.class, Building.class, Floor.class, Asset.class);
 
     private final List<Entity> entities;
     private final ChatAiConfigurationRepository configurations;
@@ -139,7 +136,7 @@ public class ChatAiQueryableRegistry {
         catalog.add(new EntityBuilder("rooms", "Phòng", Room.class, facility)
                 .authority(PermissionCodes.FACILITY_READ).student(StudentScope.OWN_ROOM)
                 .text("id").text("code").text("building", "building.name").text("floor", "floor.name")
-                .text("roomType", "roomType.name").number("capacity").bool("hasBunkBeds").money("price")
+                .text("type").number("capacity").bool("hasBunkBeds").money("price")
                 .enumeration("status").build());
         catalog.add(new EntityBuilder("beds", "Giường", Bed.class, facility)
                 .authority(PermissionCodes.FACILITY_READ).owner("student.id")
@@ -190,10 +187,6 @@ public class ChatAiQueryableRegistry {
         catalog.add(new EntityBuilder("iot_devices", "Thiết bị IoT", IotDevice.class, facility)
                 .authority(PermissionCodes.IOT_READ)
                 .text("id").text("room", "room.code").build());
-        catalog.add(new EntityBuilder("room_types", "Loại phòng và bảng giá", RoomType.class, facility)
-                .student(StudentScope.ACTIVE)
-                .text("id").text("code").text("name").number("capacity").bool("hasBunkBeds").money("monthlyPrice")
-                .enumeration("status").build());
         catalog.add(new EntityBuilder("asset_maintenance", "Lịch sử bảo trì tài sản", AssetMaintenanceRecord.class,
                         facility)
                 .authority(PermissionCodes.ASSET_READ)

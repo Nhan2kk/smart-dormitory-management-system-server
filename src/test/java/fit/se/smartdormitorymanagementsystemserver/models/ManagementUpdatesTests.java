@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomRequest;
-import fit.se.smartdormitorymanagementsystemserver.dto.roomtype.RoomTypeDtos;
 import fit.se.smartdormitorymanagementsystemserver.dto.employee.EmployeeDtos;
 import fit.se.smartdormitorymanagementsystemserver.dto.importing.ImportDtos;
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
@@ -40,7 +39,6 @@ class ManagementUpdatesTests {
     AuditLogService audit;
     BusinessNotifier notifier;
     RoomService rooms;
-    RoomTypeService pricing;
     EmployeeService employees;
     StructuredQueryExecutor query;
     StructuredQueryValidator queryValidator;
@@ -55,16 +53,17 @@ class ManagementUpdatesTests {
         em=SharedEntityManagerCreator.createSharedEntityManager(factory);repos=new JpaRepositoryFactory(em);
         current=mock(CurrentUserService.class);audit=mock(AuditLogService.class);notifier=mock(BusinessNotifier.class);
         rooms=new RoomService(new EntityReferenceResolver(em),repo(RoomRepository.class),repo(BuildingRepository.class),repo(FloorRepository.class),repo(BedRepository.class),repo(StudentRepository.class),repo(IotDeviceRepository.class),repo(IotIncidentRepository.class));
-        ReflectionTestUtils.setField(rooms,"roomUtilities",mock(RoomUtilityService.class));ReflectionTestUtils.setField(rooms,"deletionPolicy",new RoomDeletionPolicy(em));ReflectionTestUtils.setField(rooms,"audit",audit);ReflectionTestUtils.setField(rooms,"roomTypes",repo(RoomTypeRepository.class));
-        pricing=new RoomTypeService(repo(RoomTypeRepository.class),repo(RoomPriceChangeRepository.class),repo(RoomRepository.class),em,current,audit,notifier);
+        ReflectionTestUtils.setField(rooms,"roomUtilities",mock(RoomUtilityService.class));ReflectionTestUtils.setField(rooms,"deletionPolicy",new RoomDeletionPolicy(em));ReflectionTestUtils.setField(rooms,"audit",audit);
         employees=new EmployeeService(repo(EmployeeRepository.class),repo(UserRepository.class),repo(BuildingRepository.class),repo(RefreshTokenRepository.class),encoder,current,mock(PermissionService.class),mock(AccessControlService.class),audit,em);
         catalog=new ChatAiQueryableRegistry(repo(ChatAiConfigurationRepository.class));queryValidator=new StructuredQueryValidator(catalog,JsonMapper.builder().build());query=new StructuredQueryExecutor(em,queryValidator);
     }
     private <T>T repo(Class<T> type){return repos.getRepository(type);}
     private void rollback(Consumer<EntityManager> action){new TransactionTemplate(manager).executeWithoutResult(status->{try{action.accept(em);}finally{status.setRollbackOnly();}});}
     private Employee actor(){var actor=new Employee();actor.setUsername("admin-"+UUID.randomUUID());actor.setFullName("Quản trị kiểm thử");actor.setEmployeeCode("AD-"+UUID.randomUUID().toString().substring(0,10));actor.setPosition("Quản trị");actor.setRole(UserRole.ADMIN);actor.setPasswordHash(encoder.encode("password123"));em.persist(actor);em.flush();when(current.getCurrentUser()).thenReturn(actor);when(current.getCurrentUserId()).thenReturn(actor.getId());return actor;}
-    private RoomType type(int capacity,BigDecimal price){var t=new RoomType();t.setCode("T-"+UUID.randomUUID().toString().substring(0,12));t.setName("Loại "+capacity+" người");t.setCapacity(capacity);t.setMonthlyPrice(price);em.persist(t);em.flush();return t;}
-    private Room room(RoomType type){var b=new Building();b.setName("A-"+UUID.randomUUID());em.persist(b);var f=new Floor();f.setName("Tầng 1");f.setSymbol("T1");f.setBuilding(b);em.persist(f);em.flush();var response=rooms.createRoom(new RoomRequest("R-"+UUID.randomUUID().toString().substring(0,12),b.getId(),f.getId(),null,BigDecimal.TEN,type.getCapacity(),type.isHasBunkBeds(),"EMPTY",new BigDecimal("999999"),null,type.getId()));return em.find(Room.class,response.id());}
+    /** Thông số phòng kiểm thử: sức chứa và giá nhập trực tiếp trên phòng. */
+    private record RoomSpec(int capacity,BigDecimal price){}
+    private RoomSpec type(int capacity,BigDecimal price){return new RoomSpec(capacity,price);}
+    private Room room(RoomSpec type){var b=new Building();b.setBaseRoomPrice(BigDecimal.ZERO);b.setName("A-"+UUID.randomUUID());em.persist(b);var f=new Floor();f.setName("Tầng 1");f.setSymbol("T1");f.setBuilding(b);em.persist(f);em.flush();var response=rooms.createRoom(new RoomRequest("R-"+UUID.randomUUID().toString().substring(0,12),b.getId(),f.getId(),"Loại "+type.capacity()+" người",BigDecimal.TEN,type.capacity(),false,"EMPTY",type.price(),null));return em.find(Room.class,response.id());}
     private Asset asset(Room room,String code,String name){var a=new Asset();a.setCode(code);a.setName(name);a.setType("Điện");a.setRoom(room);a.setBuilding(room.getBuilding());a.setFloor(room.getFloor());em.persist(a);em.flush();return a;}
     private ChatAiCaller admin(){return new ChatAiCaller("admin",UserRole.ADMIN,Set.of());}
 
@@ -94,42 +93,12 @@ class ManagementUpdatesTests {
         try {
             var r=room(type(2,BigDecimal.TEN));var bed=repo(BedRepository.class).findByRoom_IdOrderByCodeAsc(r.getId()).getLast();
             var registration=(Registration)new EntityRelationshipMappingTests.Fixtures(s.unwrap(org.hibernate.Session.class)).build(Registration.class);registration.setRoom(r);registration.setBed(bed);em.persist(registration);em.flush();
-            var smaller=type(1,BigDecimal.TEN);rooms.updateRoom(r.getId(),new RoomRequest(r.getCode(),r.getBuilding().getId(),r.getFloor().getId(),null,null,1,false,"EMPTY",null,null,smaller.getId()));em.flush();
+            rooms.updateRoom(r.getId(),new RoomRequest(r.getCode(),r.getBuilding().getId(),r.getFloor().getId(),null,null,1,false,"EMPTY",null,null));em.flush();
             assertEquals(bed.getId(),repo(BedRepository.class).findByRoom_IdOrderByCodeAsc(r.getId()).getFirst().getId());
-            var larger=type(3,BigDecimal.TEN);rooms.updateRoom(r.getId(),new RoomRequest(r.getCode(),r.getBuilding().getId(),r.getFloor().getId(),null,null,3,false,"EMPTY",null,null,larger.getId()));em.flush();
+            rooms.updateRoom(r.getId(),new RoomRequest(r.getCode(),r.getBuilding().getId(),r.getFloor().getId(),null,null,3,false,"EMPTY",null,null));em.flush();
             var codes=repo(BedRepository.class).findByRoom_IdOrderByCodeAsc(r.getId()).stream().map(Bed::getCode).toList();assertEquals(List.of("01","02","03"),codes);
         }catch(Exception error){throw new AssertionError(error);}
     });}
-    @Test void roomPriceComesFromTypeAndChangingPricePreservesRegistrationSnapshot(){rollback(s->{
-        actor();var type=type(4,new BigDecimal("500000"));var first=room(type);var second=room(type);var other=room(type(2,new BigDecimal("700000")));
-        assertEquals(0,new BigDecimal("500000").compareTo(first.getPrice()));
-        try{var registration=(Registration)new EntityRelationshipMappingTests.Fixtures(s.unwrap(org.hibernate.Session.class)).build(Registration.class);registration.setRoom(first);registration.setMonthlyPrice(first.getPrice());em.persist(registration);em.flush();
-            var change=pricing.changePrice(new RoomTypeDtos.PriceRequest(type.getId(),new BigDecimal("600000"),LocalDate.now(RoomTypeService.VN),"Kiểm thử"));assertEquals("APPLIED",change.status());assertEquals(2,change.affectedRooms());
-            em.clear();assertEquals(0,new BigDecimal("600000").compareTo(em.find(Room.class,second.getId()).getPrice()));assertEquals(0,new BigDecimal("700000").compareTo(em.find(Room.class,other.getId()).getPrice()));assertEquals(0,new BigDecimal("500000").compareTo(em.find(Registration.class,registration.getId()).getMonthlyPrice()));
-        }catch(Exception e){throw new AssertionError(e);}
-    });}
-    @Test void scheduledPriceCanBeCancelledAndCannotApplyEarly(){rollback(s->{
-        actor();var t=type(2,BigDecimal.TEN);room(t);var c=pricing.changePrice(new RoomTypeDtos.PriceRequest(t.getId(),new BigDecimal("20"),LocalDate.now(RoomTypeService.VN).plusDays(1),"Tương lai"));
-        pricing.applyScheduled(c.id());assertEquals("SCHEDULED",em.find(RoomPriceChange.class,c.id()).getStatus().name());assertEquals("CANCELLED",pricing.cancel(c.id()).status());
-        pricing.applyScheduled(c.id());assertEquals(0,BigDecimal.TEN.compareTo(t.getMonthlyPrice()));
-    });}
-    @Test void duePriceIsAppliedOnce(){rollback(s->{
-        actor();var t=type(2,BigDecimal.TEN);room(t);var c=pricing.changePrice(new RoomTypeDtos.PriceRequest(t.getId(),new BigDecimal("20"),LocalDate.now(RoomTypeService.VN).plusDays(1),"Đến hạn"));em.find(RoomPriceChange.class,c.id()).setEffectiveFrom(LocalDate.now(RoomTypeService.VN));em.flush();
-        pricing.applyScheduled(c.id());pricing.applyScheduled(c.id());assertEquals("APPLIED",em.find(RoomPriceChange.class,c.id()).getStatus().name());verify(notifier,times(1)).staff(anyString(),anyString(),eq("APPLIED"),anyString(),anyString(),any(),any(),anyString());
-    });}
-    @Test void concurrentSchedulersApplyTheSameChangeOnlyOnce()throws Exception {
-        String id=new TransactionTemplate(manager).execute(status->{actor();var t=type(2,BigDecimal.TEN);room(t);
-            var c=pricing.changePrice(new RoomTypeDtos.PriceRequest(t.getId(),new BigDecimal("20"),LocalDate.now(RoomTypeService.VN).plusDays(1),"Đồng thời"));
-            em.find(RoomPriceChange.class,c.id()).setEffectiveFrom(LocalDate.now(RoomTypeService.VN));return c.id();});
-        var start=new java.util.concurrent.CountDownLatch(1);
-        try(var executor=java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var tasks=new ArrayList<java.util.concurrent.Future<?>>();
-            for(int i=0;i<2;i++)tasks.add(executor.submit(()->{try{start.await();}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}new TransactionTemplate(manager).executeWithoutResult(s->pricing.applyScheduled(id));}));
-            start.countDown();for(var task:tasks)task.get(15,java.util.concurrent.TimeUnit.SECONDS);
-        }
-        verify(notifier,times(1)).staff(anyString(),eq(id),eq("APPLIED"),anyString(),anyString(),any(),any(),anyString());
-        new TransactionTemplate(manager).executeWithoutResult(s->assertEquals("APPLIED",em.find(RoomPriceChange.class,id).getStatus().name()));
-    }
     @Test void structuredTotalsAndGroupingUseAllRecordsAndTypedFilters(){rollback(s->{
         var r=room(type(2,BigDecimal.TEN));String marker="Quạt "+UUID.randomUUID();for(int i=0;i<27;i++)asset(r,"TS-"+UUID.randomUUID().toString().substring(0,12),marker);
         var filters=List.of(new Filter("name","eq",marker));var listing=query.execute(new StructuredQuerySpec("assets",filters,"list",null,null,null,"asc",5),admin());assertEquals(27,listing.total());assertEquals(5,listing.rows().size());assertTrue(listing.truncated());
@@ -170,7 +139,7 @@ class ManagementUpdatesTests {
         String prefix=UUID.randomUUID().toString().substring(0,8);String[] building=new String[1];
         new TransactionTemplate(manager).executeWithoutResult(status->{actor();var room=room(type(2,BigDecimal.TEN));building[0]=room.getBuilding().getName();});
         var validator=jakarta.validation.Validation.buildDefaultValidatorFactory();
-        var importer=new FacilityImportService(repo(BuildingRepository.class),repo(FloorRepository.class),repo(RoomRepository.class),repo(AssetRepository.class),repo(RoomTypeRepository.class),repo(UserRepository.class),new AssetService(repo(AssetRepository.class),repo(AssetMaintenanceRecordRepository.class),repo(BuildingRepository.class),repo(FloorRepository.class),repo(RoomRepository.class)),rooms,employees,new EnumLabelResolver(),validator.getValidator(),manager,audit,current);
+        var importer=new FacilityImportService(repo(BuildingRepository.class),repo(FloorRepository.class),repo(RoomRepository.class),repo(AssetRepository.class),repo(UserRepository.class),new AssetService(repo(AssetRepository.class),repo(AssetMaintenanceRecordRepository.class),repo(BuildingRepository.class),repo(FloorRepository.class),repo(RoomRepository.class)),rooms,employees,new EnumLabelResolver(),validator.getValidator(),manager,audit,current);
         List<Map<String,Object>> rows=List.of(Map.of("code","OK-"+prefix,"name","Quạt","type","Điện","condition","Tốt","building",building[0]),Map.of("code","BAD-"+prefix,"name","Đèn","type","Điện","building","Không có tòa"),Map.of("code","OK-"+prefix,"name","Trùng","type","Điện"));
         var dry=importer.run("assets",new ImportDtos.Request("CREATE_ONLY",true,rows));assertEquals(1,dry.created());assertEquals(2,dry.errors().size());
         new TransactionTemplate(manager).executeWithoutResult(status->assertFalse(repo(AssetRepository.class).existsByCodeIgnoreCase("OK-"+prefix)));

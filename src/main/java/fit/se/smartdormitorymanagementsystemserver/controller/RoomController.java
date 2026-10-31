@@ -44,7 +44,7 @@ public class RoomController {
                 request.floorId(),
                 request.status(),
                 request.sortBy(),
-                request.sortDirection(), request.roomTypeId()));
+                request.sortDirection()));
     }
 
     /** Sinh viên đang ở phòng (giường OCCUPIED), kèm mã giường. */

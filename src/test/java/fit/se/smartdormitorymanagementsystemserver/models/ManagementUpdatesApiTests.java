@@ -17,10 +17,9 @@ class ManagementUpdatesApiTests extends RelationshipApiTestSupport {
     private static final ObjectMapper JSON=new ObjectMapper();
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder json(String path,Object data){return post(path).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(data));}
     private JsonNode adminPost(String path,Object data)throws Exception{return JSON.readTree(mvc.perform(json(path,data).header(HttpHeaders.AUTHORIZATION,token(admin))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());}
-    private JsonNode type()throws Exception{return adminPost("/management/room-types/create",Map.of("code","API-"+UUID.randomUUID().toString().substring(0,8),"name","Phòng kiểm thử","capacity",3,"hasBunkBeds",true,"monthlyPrice",450000,"status","ACTIVE"));}
 
-    @Test void roomCreationUsesTypeDefaultsAndDeletionPreviewReturnsBusinessReasons()throws Exception {
-        var type=type();var created=adminPost("/management/rooms",Map.of("code","API-"+UUID.randomUUID().toString().substring(0,8),"buildingId",room.getFloor().getBuilding().getId(),"floorId",room.getFloor().getId(),"roomTypeId",type.path("id").asText(),"price",999999));
+    @Test void createdRoomCanBeDeletedAndDeletionPreviewReturnsBusinessReasons()throws Exception {
+        var created=adminPost("/management/rooms",Map.of("code","API-"+UUID.randomUUID().toString().substring(0,8),"buildingId",room.getFloor().getBuilding().getId(),"floorId",room.getFloor().getId(),"capacity",3,"hasBunkBeds",true,"price",450000));
         assertEquals(3,created.path("capacity").asInt());assertTrue(created.path("hasBunkBeds").asBoolean());assertEquals(450000,created.path("price").asInt());assertEquals(3,created.path("beds").size());
         var usage=adminPost("/management/rooms/deletability",Map.of("id",room.getId()));assertFalse(usage.path("deletable").asBoolean());assertTrue(usage.path("usages").size()>0);
         mvc.perform(json("/management/rooms/delete",Map.of("id",created.path("id").asText())).header(HttpHeaders.AUTHORIZATION,token(admin))).andExpect(status().isNoContent());
@@ -39,30 +38,18 @@ class ManagementUpdatesApiTests extends RelationshipApiTestSupport {
         mvc.perform(json("/management/employees/detail",Map.of("id",id)).header(HttpHeaders.AUTHORIZATION,token(admin))).andExpect(status().isNotFound());
         mvc.perform(post("/management/employees/statistics").header(HttpHeaders.AUTHORIZATION,token(employee))).andExpect(status().isForbidden());
     }
-    @Test void transferPreviewKeepsFrozenPricesAndLegacyAcknowledgedAmount()throws Exception {
-        new TransactionTemplate(transactionManager).executeWithoutResult(s->{
-            var stored=entityManager.find(RoomTransferRequest.class,transfer.getId());stored.setStatus(fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus.PENDING);
-            stored.setOldMonthlyPrice(new java.math.BigDecimal("500000"));stored.setNewMonthlyPrice(new java.math.BigDecimal("600000"));
-            stored.setPriceRemainingMonths(new java.math.BigDecimal("2.5"));stored.setPriceTotalMonths(new java.math.BigDecimal("6"));
-            stored.setAcknowledgedPriceDifference(new java.math.BigDecimal("250000"));stored.getDesiredRoom().setPrice(new java.math.BigDecimal("900000"));
-        });
-        var preview=adminPost("/management/room-transfer-requests/price-preview",Map.of("id",transfer.getId()));
-        assertEquals(500000,preview.path("currentRoomPrice").asInt());assertEquals(600000,preview.path("desiredRoomPrice").asInt());assertEquals(250000,preview.path("priceDifferenceAmount").asInt());assertEquals(2.5,preview.path("remainingMonths").asDouble());
-        new TransactionTemplate(transactionManager).executeWithoutResult(s->{var stored=entityManager.find(RoomTransferRequest.class,transfer.getId());stored.setOldMonthlyPrice(null);stored.setNewMonthlyPrice(null);});
-        var legacy=adminPost("/management/room-transfer-requests/price-preview",Map.of("id",transfer.getId()));assertEquals(250000,legacy.path("priceDifferenceAmount").asInt());assertTrue(legacy.path("desiredRoomPrice").isNull());
-    }
     @Test void importTemplatesAreExcelAndInvalidRowsAreRejectedBeforeWriting()throws Exception {
         mvc.perform(post("/management/assets/import-template").header(HttpHeaders.AUTHORIZATION,token(admin))).andExpect(status().isOk()).andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
         mvc.perform(json("/management/assets/import",Map.of("mode","INVALID","dryRun",true,"rows",List.of(Map.of("code","X"))))
             .header(HttpHeaders.AUTHORIZATION,token(admin))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
-    @Test void importsAcceptOneThousandAssetsAndCreateTypedRoomsAndEmployees()throws Exception {
+    @Test void importsAcceptOneThousandAssetsAndCreateRoomsAndEmployees()throws Exception {
         String marker=UUID.randomUUID().toString().substring(0,8);var rows=new ArrayList<Map<String,Object>>();
         for(int i=0;i<1000;i++)rows.add(Map.of("code","IMP-"+marker+"-"+i,"name","Quạt "+i,"type","Điện","condition","Tốt"));
         var dry=adminPost("/management/assets/import",Map.of("mode","CREATE_ONLY","dryRun",true,"rows",rows));assertEquals(1000,dry.path("created").asInt());assertEquals(0,dry.path("skipped").asInt());
         var imported=adminPost("/management/assets/import",Map.of("mode","CREATE_ONLY","dryRun",false,"rows",rows));assertEquals(1000,imported.path("created").asInt());assertEquals(0,imported.path("errors").size());
-        var type=type();String roomCode="IMP-R-"+marker;
-        var roomResult=adminPost("/management/rooms/import",Map.of("mode","CREATE_ONLY","dryRun",false,"rows",List.of(Map.of("code",roomCode,"building",room.getFloor().getBuilding().getId(),"floor",room.getFloor().getId(),"roomType",type.path("code").asText()))));assertEquals(1,roomResult.path("created").asInt());
+        String roomCode="IMP-R-"+marker;
+        var roomResult=adminPost("/management/rooms/import",Map.of("mode","CREATE_ONLY","dryRun",false,"rows",List.of(Map.of("code",roomCode,"building",room.getFloor().getBuilding().getId(),"floor",room.getFloor().getId(),"capacity","3","hasBunkBeds","Có","price","450000"))));assertEquals(1,roomResult.path("created").asInt());
         new TransactionTemplate(transactionManager).executeWithoutResult(s->{var stored=entityManager.createQuery("select r from Room r where r.code=:code",Room.class).setParameter("code",roomCode).getSingleResult();assertEquals(3,stored.getBeds().size());assertEquals(450000,stored.getPrice().intValueExact());});
         new TransactionTemplate(transactionManager).executeWithoutResult(s->entityManager.createNativeQuery("create sequence if not exists employee_code_seq start with 1 increment by 1").executeUpdate());
         var staff=adminPost("/management/employees/import",Map.of("mode","CREATE_ONLY","dryRun",false,"rows",List.of(Map.of("username","imp-nv-"+marker,"fullName","Nhân viên import","position","Bảo vệ","gender","Nam"))));assertEquals(1,staff.path("created").asInt());assertEquals(1,staff.path("credentials").size());

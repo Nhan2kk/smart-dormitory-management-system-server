@@ -9,7 +9,8 @@ import org.springframework.http.HttpStatus;
 public enum ImportKind {
     ASSETS("assets", "code", "Mã tài sản *", "Tên tài sản *", "Loại *", "Tòa", "Tầng", "Phòng", "Tình trạng",
             "Trạng thái", "Ngày đưa vào sử dụng", "Ghi chú"),
-    ROOMS("rooms", "code", "Mã phòng *", "Tòa *", "Tầng *", "Loại phòng *", "Diện tích", "Trạng thái", "Ghi chú"),
+    ROOMS("rooms", "code", "Mã phòng *", "Tòa *", "Tầng *", "Loại phòng", "Sức chứa *", "Giường tầng", "Giá/tháng",
+            "Diện tích", "Trạng thái", "Ghi chú"),
     EMPLOYEES("employees", "username", "Tên đăng nhập *", "Họ và tên *", "Email", "Số điện thoại", "Chức vụ *",
             "Phòng ban", "Ngày vào làm", "Vai trò", "Tòa phụ trách", "Ngày sinh", "Giới tính", "Địa chỉ", "Mật khẩu");
 

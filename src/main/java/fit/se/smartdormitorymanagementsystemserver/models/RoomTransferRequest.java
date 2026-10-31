@@ -178,15 +178,6 @@ public class RoomTransferRequest {
     @Column(name = "acknowledged_price_difference", precision = 14, scale = 2)
     private BigDecimal acknowledgedPriceDifference;
 
-    @Column(name = "old_monthly_price", precision = 14, scale = 2)
-    private BigDecimal oldMonthlyPrice;
-    @Column(name = "new_monthly_price", precision = 14, scale = 2)
-    private BigDecimal newMonthlyPrice;
-    @Column(name="price_remaining_months",precision=12,scale=6)
-    private BigDecimal priceRemainingMonths;
-    @Column(name="price_total_months",precision=12,scale=6)
-    private BigDecimal priceTotalMonths;
-
     /** Tổng tiền đền bù tài sản hư hao mà sinh viên phải chịu (costResponsibility = STUDENT). */
     @Column(name = "compensation_amount", precision = 14, scale = 2)
     private BigDecimal compensationAmount;

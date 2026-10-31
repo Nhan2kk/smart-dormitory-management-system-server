@@ -51,11 +51,6 @@ public class Room {
     @Column(length = 100)
     private String type;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "room_type_id")
-    @ToString.Exclude @EqualsAndHashCode.Exclude
-    private RoomType roomType;
-
     @Column(precision = 10, scale = 2)
     private BigDecimal area;
 

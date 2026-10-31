@@ -1,7 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.query;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
-import fit.se.smartdormitorymanagementsystemserver.enums.RoomTypeStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
@@ -199,7 +198,6 @@ public class StructuredQueryExecutor {
             case PUBLIC -> entity.entityClass() == RegistrationCampaign.class
                     ? List.of(cb.isNull(root.get("cancelledAt")))
                     : List.of();
-            case ACTIVE -> List.of(cb.equal(root.get("status"), RoomTypeStatus.ACTIVE));
             case SELF -> List.of(cb.equal(root.get("id"), caller.userId()));
             case OWN_ROOM -> List.of(root.get("id").in(currentRoomOf(caller, query)));
             case IN_OWN_ROOM -> List.of(root.get("room").get("id").in(currentRoomOf(caller, query)));

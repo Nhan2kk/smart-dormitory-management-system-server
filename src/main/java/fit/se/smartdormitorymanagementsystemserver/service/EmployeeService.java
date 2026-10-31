@@ -20,6 +20,7 @@ import jakarta.persistence.EntityManager;
 import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.LinkedHashSet;
@@ -43,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class EmployeeService {
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int TEMPORARY_PASSWORD_BYTES = 18;
     private static final String CODE_SEQUENCE = "employee_code_seq";
@@ -215,7 +217,7 @@ public class EmployeeService {
             throw conflict("Số điện thoại đã được sử dụng", "PHONE_EXISTS");
         }
         parseRole(request.role());
-        if (request.birthDate() != null && !request.birthDate().isBefore(LocalDate.now(RoomTypeService.VN))) {
+        if (request.birthDate() != null && !request.birthDate().isBefore(LocalDate.now(VN))) {
             throw badRequest("Ngày sinh phải trước hôm nay", "INVALID_BIRTH_DATE");
         }
         Set<String> buildingIds = request.buildingIds();
