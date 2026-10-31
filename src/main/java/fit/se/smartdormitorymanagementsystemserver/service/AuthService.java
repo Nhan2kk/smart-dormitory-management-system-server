@@ -52,7 +52,7 @@ public class AuthService {
                 .findByUsername(request.username().trim())
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại"));
 
-        if (!user.isActive()) {
+        if (!user.isActive() || user.getDeletedAt() != null) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Tài khoản đã bị vô hiệu hóa");
         }
 
@@ -60,6 +60,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Sai mật khẩu");
         }
 
+        user.setLastLoginAt(OffsetDateTime.now(ZoneOffset.UTC));
         return issueTokens(user, AuthClient.fromWire(request.client()));
     }
 
@@ -70,7 +71,7 @@ public class AuthService {
                         hashToken(request.refreshToken()), OffsetDateTime.now(ZoneOffset.UTC))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Refresh token không hợp lệ"));
 
-        if (!refreshToken.getUser().isActive()) {
+        if (!refreshToken.getUser().isActive() || refreshToken.getUser().getDeletedAt() != null) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Tài khoản đã bị vô hiệu hóa");
         }
 

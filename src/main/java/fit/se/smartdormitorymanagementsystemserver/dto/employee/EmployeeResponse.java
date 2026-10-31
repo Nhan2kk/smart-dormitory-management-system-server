@@ -1,7 +1,9 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.employee;
 
 import fit.se.smartdormitorymanagementsystemserver.models.Employee;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public record EmployeeResponse(
         String id,
@@ -14,7 +16,14 @@ public record EmployeeResponse(
         String role,
         String status,
         boolean active,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        String gender,
+        LocalDate birthDate,
+        String address,
+        String department,
+        LocalDate hiredDate,
+        List<EmployeeDtos.Building> buildings,
+        OffsetDateTime lastLoginAt) {
 
     public static EmployeeResponse from(Employee employee) {
         return new EmployeeResponse(
@@ -28,6 +37,15 @@ public record EmployeeResponse(
                 employee.getRole().name(),
                 employee.getStatus().name().toLowerCase(),
                 employee.isActive(),
-                employee.getCreatedAt());
+                employee.getCreatedAt(),
+                employee.getGender(),
+                employee.getBirthDate(),
+                employee.getAddress(),
+                employee.getDepartment(),
+                employee.getHiredDate(),
+                employee.getBuildings().stream()
+                        .map(building -> new EmployeeDtos.Building(building.getId(), building.getName()))
+                        .toList(),
+                employee.getLastLoginAt());
     }
 }

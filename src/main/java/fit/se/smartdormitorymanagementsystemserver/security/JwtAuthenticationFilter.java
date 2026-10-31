@@ -43,6 +43,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String username = jwtService.extractUsername(token);
                 userRepository.findByUsername(username)
                         .filter(User::isActive)
+                        .filter(user -> user.getDeletedAt() == null)
                         .ifPresent(this::setAuthentication);
             }
         }

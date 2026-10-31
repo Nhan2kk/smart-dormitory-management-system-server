@@ -4,10 +4,12 @@ import jakarta.persistence.EntityManager;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.PermissionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.RoleAccessResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.UserAccessResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.EmployeeStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.Employee;
 import fit.se.smartdormitorymanagementsystemserver.models.PermissionConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.models.RolePermission;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
@@ -84,6 +86,7 @@ public class AccessControlService {
 
     private List<UserAccessResponse> toUserResponses(List<User> users) {
         return users.stream()
+                .filter(user -> user.getDeletedAt() == null)
                 .map(user -> UserAccessResponse.from(
                         user, permissionService.getEffectivePermissions(user)))
                 .toList();
@@ -151,6 +154,7 @@ public class AccessControlService {
 
     @Transactional
     public UserAccessResponse updateUserRole(String userId, UserRole newRole) {
+        userRepository.lockActiveAdmins();
         User actor = currentUserService.requireCurrentUser();
         User target = requireUser(userId);
         if (target.getRole() == UserRole.STUDENT) {
@@ -250,6 +254,7 @@ public class AccessControlService {
 
     @Transactional
     public UserAccessResponse updateUserStatus(String userId, boolean active) {
+        userRepository.lockActiveAdmins();
         User actor = currentUserService.requireCurrentUser();
         User target = requireUser(userId);
         if (actor.getId().equals(userId) && !active) {
@@ -258,6 +263,10 @@ public class AccessControlService {
         preventLastAdminChange(target, target.getRole(), active);
         boolean before = target.isActive();
         target.setActive(active);
+        // Khóa/mở tài khoản ở trang phân quyền cũng đồng bộ trạng thái hồ sơ nhân viên.
+        if (target instanceof Employee employee) {
+            employee.setStatus(active ? EmployeeStatus.ACTIVE : EmployeeStatus.INACTIVE);
+        }
         userRepository.save(target);
         if (before != active && active) notifyUser(target, "Tài khoản đã được kích hoạt", "Bạn có thể sử dụng lại tài khoản.");
         auditLogService.recordSuccessAfterCommit(
@@ -300,13 +309,14 @@ public class AccessControlService {
 
     private User requireUser(String userId) {
         return userRepository.findById(userId)
+                .filter(user -> user.getDeletedAt() == null)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng"));
     }
 
     private void preventLastAdminChange(User target, UserRole resultingRole, boolean resultingActive) {
         if (target.getRole() == UserRole.ADMIN
                 && (!resultingActive || resultingRole != UserRole.ADMIN)
-                && userRepository.countByRoleAndActiveTrue(UserRole.ADMIN) <= 1) {
+                && target.isActive() && userRepository.lockActiveAdmins().size() <= 1) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Hệ thống phải còn ít nhất một quản trị viên hoạt động");
         }
     }

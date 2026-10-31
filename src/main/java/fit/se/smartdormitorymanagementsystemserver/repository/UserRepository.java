@@ -14,6 +14,22 @@ public interface UserRepository extends JpaRepository<User, String> {
 
     boolean existsByUsername(String username);
 
+    boolean existsByUsernameIgnoreCase(String username);
+
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, String id);
+
+    boolean existsByPhoneAndIdNot(String phone, String id);
+
+    /** Khóa mọi quản trị viên đang hoạt động để kiểm tra "còn ít nhất một admin" không bị tranh chấp. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT u FROM User u
+        WHERE u.role = fit.se.smartdormitorymanagementsystemserver.enums.UserRole.ADMIN
+          AND u.active = true AND u.deletedAt IS NULL
+        ORDER BY u.id
+    """)
+    List<User> lockActiveAdmins();
+
     /** Tên đăng nhập đã được dùng (so không phân biệt hoa thường). */
     @org.springframework.data.jpa.repository.Query(
             "SELECT LOWER(u.username) FROM User u WHERE LOWER(u.username) IN :usernames")

@@ -33,6 +33,7 @@ public class CurrentUserService {
         return userRepository
                 .findByUsername(authentication.getName())
                 .filter(User::isActive)
+                .filter(user -> user.getDeletedAt() == null)
                 .orElseThrow(() ->
                         new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không còn hiệu lực"));
     }

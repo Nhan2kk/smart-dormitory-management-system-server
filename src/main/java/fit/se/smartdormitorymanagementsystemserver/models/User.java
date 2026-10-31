@@ -68,6 +68,8 @@ public class User {
 
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
+    @Column(name="last_login_at")
+    private OffsetDateTime lastLoginAt;
 
 
     /** Inverse side of UserPermission.user; ownership and writes remain on the child. */
