@@ -44,10 +44,10 @@ public final class RoomUtilityDtos {
   public record ScheduleInput(
       @Min(1) @Max(31) int closeDay,
       @Min(0) @Max(23) int closeHour,
-      @Min(1) @Max(31) int dueDayOfMonth,
+      /** Hạn đóng = ngày chốt + chừng này ngày; tối đa 28 để hạn luôn trước lần chốt kế tiếp. */
+      @Min(1) @Max(28) int paymentDays,
       @Min(0) @Max(23) int dueHour,
       @Min(0) @Max(59) int dueMinute,
-      @Min(1) @Max(15) int minPaymentDays,
       @Min(1) @Max(720) int dueSoonWarningHours,
       @Min(0) @Max(23) int dailyReminderHour,
       @Min(1) @Max(30) int gracePeriodDays,
@@ -69,12 +69,11 @@ public final class RoomUtilityDtos {
       String id,
       int closeDay,
       int closeHour,
-      /** Null ở cấu hình cũ: hạn = ngày chốt + paymentDays. */
+      /** Chỉ có ở phiên bản lưu theo kiểu "ngày X trong tháng"; null = hạn = ngày chốt + paymentDays. */
       Integer dueDayOfMonth,
       int dueHour,
       int dueMinute,
       int paymentDays,
-      int minPaymentDays,
       int dueSoonWarningHours,
       int dailyReminderHour,
       int gracePeriodDays,

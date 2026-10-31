@@ -25,10 +25,7 @@ public class RoomUtilitySchedule {
   /** Giờ chốt chỉ số (0–23). */
   private int closeHour;
 
-  /**
-   * Cột cũ: số ngày sau ngày chốt là tới hạn. Từ bản 3 chỉ dùng cho phiên bản cũ chưa có {@link
-   * #dueDayOfMonth}; phiên bản mới lưu số ngày từ chốt đến hạn của tháng mẫu để tham khảo.
-   */
+  /** Hạn đóng = ngày chốt + số ngày này, lúc {@link #dueHour}:{@link #dueMinute}. */
   private int paymentDays;
 
   /** Giờ của hạn đóng (0–23). */
@@ -37,10 +34,10 @@ public class RoomUtilitySchedule {
   /** Phút của hạn đóng (0–59). Null ở phiên bản cũ = 0. */
   private Integer dueMinute;
 
-  /** Hạn đóng là ngày này trong tháng (1–31). Null ở phiên bản cũ: hạn = ngày chốt + paymentDays. */
+  /** Chỉ có ở phiên bản lưu theo kiểu "hạn là ngày X trong tháng"; phiên bản mới để null. */
   private Integer dueDayOfMonth;
 
-  /** Hóa đơn phát hành trễ vẫn có ít nhất số ngày này để đóng, tính từ lúc phát hành. */
+  /** Chỉ có ở phiên bản cũ ("thời gian đóng tối thiểu"); null = phát hành trễ tính paymentDays từ ngày phát hành. */
   private Integer minPaymentDays;
 
   /** Số giờ trước hạn bắt đầu nhắc "sắp hết hạn". */

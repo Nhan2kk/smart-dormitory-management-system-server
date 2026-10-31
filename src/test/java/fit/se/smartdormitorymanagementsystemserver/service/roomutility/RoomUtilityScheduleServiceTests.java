@@ -19,15 +19,16 @@ import org.mockito.ArgumentCaptor;
 class RoomUtilityScheduleServiceTests extends RoomUtilityTestBase {
   private static final Instant FUTURE = Instant.now().plus(Duration.ofDays(1));
 
-  /** Cấu hình theo IUH: chốt 00:00 ngày 1, hạn 23:59 ngày 10, ân hạn 5 ngày. */
+  /** Cấu hình theo IUH: chốt 00:00 ngày 1, hạn 9 ngày sau chốt lúc 23:59 (hết ngày 10), ân hạn 5 ngày. */
   private static ScheduleInput iuh() {
-    return new ScheduleInput(1, 0, 10, 23, 59, 3, 72, 8, 5, 48, true, 30, 3, 12, true, FUTURE);
+    return new ScheduleInput(1, 0, 9, 23, 59, 72, 8, 5, 48, true, 30, 3, 12, true, FUTURE);
   }
 
   private static ScheduleInput with(
-      int closeDay, int dueDay, int dueSoonHours, int grace, int finalHours, int disciplineDays) {
+      int closeDay, int paymentDays, int dueSoonHours, int grace, int finalHours, int disciplineDays) {
     return new ScheduleInput(
-        closeDay, 0, dueDay, 23, 59, 3, dueSoonHours, 8, grace, finalHours, true, disciplineDays, 3, 12, true, FUTURE);
+        closeDay, 0, paymentDays, 23, 59, dueSoonHours, 8, grace, finalHours, true, disciplineDays, 3, 12, true,
+        FUTURE);
   }
 
   @Test
@@ -51,7 +52,9 @@ class RoomUtilityScheduleServiceTests extends RoomUtilityTestBase {
     var capture = ArgumentCaptor.forClass(RoomUtilitySchedule.class);
     verify(schedules).save(capture.capture());
     var s = capture.getValue();
-    assertEquals(10, s.getDueDayOfMonth());
+    assertNull(s.getDueDayOfMonth());
+    assertNull(s.getMinPaymentDays());
+    assertEquals(9, s.getPaymentDays());
     assertEquals(59, s.getDueMinute());
     assertEquals(5, s.getGracePeriodDays());
     assertEquals(48, s.getFinalWarningHoursBeforeGraceEnd());
@@ -60,8 +63,8 @@ class RoomUtilityScheduleServiceTests extends RoomUtilityTestBase {
     assertEquals(30, s.getDisciplineOverdueDays());
     assertEquals(3, s.getDisciplineViolationCount());
     assertEquals(12, s.getDisciplineWindowMonths());
-    assertTrue(s.getPaymentDays() >= 9);
-    assertEquals(10, saved.dueDayOfMonth());
+    assertNull(saved.dueDayOfMonth());
+    assertEquals(9, saved.paymentDays());
   }
 
   @Test
@@ -92,17 +95,27 @@ class RoomUtilityScheduleServiceTests extends RoomUtilityTestBase {
   @Test
   void configureRejectsInvalidOrder() {
     loginStaff();
-    // Nhắc trước hạn dài hơn khoảng từ chốt tới hạn (ngày 1 → ngày 2 chỉ ~48 giờ).
-    assertThrows(ApiException.class, () -> scheduleService.configure(with(1, 2, 72, 5, 48, 30)));
+    // Nhắc trước hạn dài hơn khoảng từ chốt tới hạn (chốt ngày 1, hạn sau 1 ngày chỉ ~48 giờ).
+    assertThrows(ApiException.class, () -> scheduleService.configure(with(1, 1, 72, 5, 48, 30)));
     // Cảnh báo cuối không nằm trong ân hạn.
-    assertThrows(ApiException.class, () -> scheduleService.configure(with(1, 10, 72, 2, 48, 30)));
+    assertThrows(ApiException.class, () -> scheduleService.configure(with(1, 9, 72, 2, 48, 30)));
     // Kỷ luật không sau ân hạn.
-    assertThrows(ApiException.class, () -> scheduleService.configure(with(1, 10, 72, 5, 48, 5)));
+    assertThrows(ApiException.class, () -> scheduleService.configure(with(1, 9, 72, 5, 48, 5)));
+    // Hạn đóng rơi vào/sau lần chốt kế tiếp: chốt 00:00 ngày 1, hạn 28 ngày sau = 23:59 01/03 (sau chốt 01/03).
+    assertThrows(ApiException.class, () -> scheduleService.configure(with(1, 28, 72, 5, 48, 30)));
     // Thời điểm hiệu lực ở quá khứ.
     var past =
-        new ScheduleInput(1, 0, 10, 23, 59, 3, 72, 8, 5, 48, true, 30, 3, 12, true, Instant.now().minusSeconds(60));
+        new ScheduleInput(1, 0, 9, 23, 59, 72, 8, 5, 48, true, 30, 3, 12, true, Instant.now().minusSeconds(60));
     assertThrows(ApiException.class, () -> scheduleService.configure(past));
     verify(schedules, never()).save(any());
+  }
+
+  @Test
+  void longestDueThatStaysBeforeTheNextCloseIsAccepted() {
+    loginStaff();
+    // Chốt ngày 1: hạn 27 ngày sau = 23:59 28/02, vẫn trước lần chốt 00:00 01/03 ở tháng ngắn nhất.
+    scheduleService.configure(with(1, 27, 72, 5, 48, 30));
+    verify(schedules).save(any());
   }
 
   @Test

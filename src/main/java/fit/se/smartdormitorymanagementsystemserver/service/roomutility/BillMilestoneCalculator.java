@@ -34,25 +34,27 @@ public class BillMilestoneCalculator {
    * Hạn đóng của hóa đơn chốt tại {@code periodTo}, phát hành lúc {@code issuedAt}.
    *
    * <ol>
-   *   <li>Cấu hình mới: hạn là ngày {@code dueDayOfMonth} của tháng chốt; nếu ngày đó không sau ngày
-   *       chốt thì lấy ngày đó của tháng sau. Ví dụ chốt 01/11, hạn ngày 10 → 10/11; chốt 25/11, hạn
-   *       ngày 5 → 05/12.
-   *   <li>Cấu hình cũ: hạn = ngày chốt + {@code legacyPaymentDays} ngày.
-   *   <li>Phát hành trễ: hạn không sớm hơn ngày phát hành + {@code minPaymentDays} ngày (cùng giờ hạn).
+   *   <li>Hạn = ngày chốt + {@code paymentDays} ngày, lúc giờ hạn. Ví dụ chốt 01/11, hạn sau 9 ngày →
+   *       23:59 10/11.
+   *   <li>Phiên bản đã lưu theo kiểu "ngày X trong tháng" ({@code dueDayOfMonth}) giữ cách tính cũ: ngày X
+   *       của tháng chốt, nếu không sau ngày chốt thì ngày X tháng sau.
+   *   <li>Phát hành trễ: hạn không sớm hơn ngày phát hành + {@code paymentDays} ngày (phiên bản cũ có lưu
+   *       {@code minPaymentDays} thì dùng số đó).
    * </ol>
    */
   public Instant dueAt(RoomUtilityPolicy p, Instant periodTo, Instant issuedAt) {
     LocalDate closeDate = periodTo.atZone(ZONE).toLocalDate();
     LocalDate dueDate;
     if (p.dueDayOfMonth() == null) {
-      dueDate = closeDate.plusDays(p.legacyPaymentDays());
+      dueDate = closeDate.plusDays(p.paymentDays());
     } else {
       dueDate = dayOf(YearMonth.from(closeDate), p.dueDayOfMonth());
       if (!dueDate.isAfter(closeDate))
         dueDate = dayOf(YearMonth.from(closeDate).plusMonths(1), p.dueDayOfMonth());
     }
     Instant due = at(dueDate, p);
-    Instant earliest = at(issuedAt.atZone(ZONE).toLocalDate().plusDays(p.minPaymentDays()), p);
+    int lateIssueDays = p.minPaymentDays() == null ? p.paymentDays() : p.minPaymentDays();
+    Instant earliest = at(issuedAt.atZone(ZONE).toLocalDate().plusDays(lateIssueDays), p);
     return due.isBefore(earliest) ? earliest : due;
   }
 
@@ -124,6 +126,8 @@ public class BillMilestoneCalculator {
               + " giờ) phải ngắn hơn khoảng từ lúc chốt tới hạn đóng ("
               + shortestHours
               + " giờ ở tháng ngắn nhất)");
+    if (!dueBeforeNextClose(p))
+      problems.add("Hạn đóng phải trước lần chốt chỉ số kế tiếp ở mọi tháng (giảm số ngày hạn đóng)");
     if (p.finalWarningHoursBeforeGraceEnd() >= p.gracePeriodDays() * 24)
       problems.add("Cảnh báo cuối phải nằm trong thời gian ân hạn (ít hơn ân hạn × 24 giờ)");
     if (p.disciplineOverdueDays() <= p.gracePeriodDays())
@@ -137,11 +141,22 @@ public class BillMilestoneCalculator {
     YearMonth month = YearMonth.now(ZONE);
     for (int i = 0; i < 12; i++, month = month.plusMonths(1)) {
       Instant close = closeAt(month, p.closeDay(), p.closeHour());
-      // Tính như phát hành đúng lúc chốt nên không bị kéo dài bởi minPaymentDays.
+      // Tính như phát hành đúng lúc chốt nên không bị kéo dài bởi quy tắc phát hành trễ.
       Instant due = dueWithoutMinimum(p, close);
       shortest = Math.min(shortest, Duration.between(close, due).toHours());
     }
     return shortest;
+  }
+
+  /** Hạn đóng của mỗi kỳ trong 12 tháng tới đều rơi trước mốc chốt của kỳ sau. */
+  private boolean dueBeforeNextClose(RoomUtilityPolicy p) {
+    YearMonth month = YearMonth.now(ZONE);
+    for (int i = 0; i < 12; i++, month = month.plusMonths(1)) {
+      Instant close = closeAt(month, p.closeDay(), p.closeHour());
+      Instant nextClose = closeAt(month.plusMonths(1), p.closeDay(), p.closeHour());
+      if (!dueWithoutMinimum(p, close).isBefore(nextClose)) return false;
+    }
+    return true;
   }
 
   private Instant dueWithoutMinimum(RoomUtilityPolicy p, Instant periodTo) {
@@ -152,7 +167,7 @@ public class BillMilestoneCalculator {
             p.dueDayOfMonth(),
             p.dueHour(),
             p.dueMinute(),
-            p.legacyPaymentDays(),
+            p.paymentDays(),
             0,
             p.dueSoonWarningHours(),
             p.dailyReminderHour(),

@@ -20,6 +20,21 @@ class BillMilestoneCalculatorTests {
   }
 
   @Test
+  void dueCountsDaysFromTheCloseDate() {
+    var p = new RoomUtilityPolicy(25, 0, null, 23, 59, 9, null, 72, 8, 5, 48, true, 30, 3, 12);
+    Instant close = vn("2026-11-25T00:00");
+    assertEquals(vn("2026-12-04T23:59"), calculator.dueAt(p, close, close));
+  }
+
+  @Test
+  void lateIssueWithoutMinimumCountsTheSameDaysFromIssue() {
+    var p = new RoomUtilityPolicy(1, 0, null, 23, 59, 9, null, 72, 8, 5, 48, true, 30, 3, 12);
+    Instant close = vn("2026-11-01T00:00");
+    // Phát hành trễ ngày 06/11: vẫn có đủ 9 ngày, hạn 23:59 15/11 thay vì 10/11.
+    assertEquals(vn("2026-11-15T23:59"), calculator.dueAt(p, close, vn("2026-11-06T09:00")));
+  }
+
+  @Test
   void dueDayInSameMonthAfterClose() {
     var p = policy(1, 10, 0);
     Instant close = vn("2026-11-01T00:00");

@@ -41,7 +41,7 @@ class AuditLogReadCompatibilityTests {
   @Test
   void oldLogWithClassOfChangedRecordStillReads() {
     // Nhật ký "lưu cấu hình lịch chốt" của bản cũ: Mongo lưu kèm _class của record Schedule với các
-    // trường cũ. Record Schedule hiện tại có trường số nguyên mới (dueMinute, minPaymentDays...).
+    // trường cũ. Record Schedule hiện tại đã thêm/bớt trường (dueMinute, bỏ minPaymentDays...).
     var oldSchedule =
         new Document("_class", RoomUtilityDtos.Schedule.class.getName())
             .append("id", "s1")
@@ -64,7 +64,7 @@ class AuditLogReadCompatibilityTests {
   void newLogsAreStoredAsPlainJsonWithoutJavaClass() {
     var schedule =
         new RoomUtilityDtos.Schedule(
-            "s1", 1, 0, 10, 23, 59, 9, 3, 72, 8, 5, 48, true, 30, 3, 12, true,
+            "s1", 1, 0, 10, 23, 59, 9, 72, 8, 5, 48, true, 30, 3, 12, true,
             Instant.parse("2026-11-01T00:00:00Z"), null);
     Map<String, Object> plain = normalizer.toMap(schedule);
     assertEquals(10, plain.get("dueDayOfMonth"));

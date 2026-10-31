@@ -151,14 +151,12 @@ public class RoomUtilityScheduleService {
     s.setId(UUID.randomUUID().toString());
     s.setCloseDay(req.closeDay());
     s.setCloseHour(req.closeHour());
-    s.setDueDayOfMonth(req.dueDayOfMonth());
+    // Hạn đóng tính theo số ngày kể từ ngày chốt; không còn "ngày X trong tháng" và thời gian đóng tối thiểu.
+    s.setDueDayOfMonth(null);
     s.setDueHour(req.dueHour());
     s.setDueMinute(req.dueMinute());
-    // Cột cũ (NOT NULL): lưu số ngày từ chốt tới hạn của tháng hiệu lực để tham khảo.
-    s.setPaymentDays(
-        calculator.paymentDaysOf(
-            policy, YearMonth.from(req.effectiveFrom().atZone(BillMilestoneCalculator.ZONE))));
-    s.setMinPaymentDays(req.minPaymentDays());
+    s.setPaymentDays(req.paymentDays());
+    s.setMinPaymentDays(null);
     s.setDueSoonWarningHours(req.dueSoonWarningHours());
     s.setDailyReminderHour(req.dailyReminderHour());
     s.setGracePeriodDays(req.gracePeriodDays());
@@ -220,7 +218,9 @@ public class RoomUtilityScheduleService {
   static String describe(RoomUtilitySchedule s) {
     String due =
         s.getDueDayOfMonth() == null
-            ? "hạn đóng sau " + s.getPaymentDays() + " ngày"
+            ? String.format(
+                "hạn đóng %02d:%02d, %d ngày sau ngày chốt",
+                s.getDueHour(), s.getDueMinute() == null ? 0 : s.getDueMinute(), s.getPaymentDays())
             : String.format(
                 "hạn đóng %02d:%02d %s", s.getDueHour(), s.getDueMinute(), dayText(s.getDueDayOfMonth()));
     return String.format("chốt chỉ số %02d:00 %s hằng tháng, %s", s.getCloseHour(), dayText(s.getCloseDay()), due);
@@ -275,11 +275,11 @@ public class RoomUtilityScheduleService {
     return new RoomUtilityPolicy(
         r.closeDay(),
         r.closeHour(),
-        r.dueDayOfMonth(),
+        null,
         r.dueHour(),
         r.dueMinute(),
-        0,
-        r.minPaymentDays(),
+        r.paymentDays(),
+        null,
         r.dueSoonWarningHours(),
         r.dailyReminderHour(),
         r.gracePeriodDays(),
@@ -300,7 +300,6 @@ public class RoomUtilityScheduleService {
         s.getDueHour(),
         p.dueMinute(),
         s.getPaymentDays(),
-        p.minPaymentDays(),
         p.dueSoonWarningHours(),
         p.dailyReminderHour(),
         p.gracePeriodDays(),

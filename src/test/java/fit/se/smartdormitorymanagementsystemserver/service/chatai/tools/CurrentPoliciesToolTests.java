@@ -78,7 +78,10 @@ class CurrentPoliciesToolTests {
         JsonNode data = run("dien_nuoc");
 
         JsonNode utility = data.path("utility");
-        assertThat(utility.path("rule").asText()).contains("chốt chỉ số 00:00 ngày 1 hằng tháng", "ngày 10");
+        assertThat(utility.path("rule").asText())
+                .contains("chốt chỉ số 00:00 ngày 1 hằng tháng", "hạn đóng 23:59, 9 ngày sau ngày chốt");
+        assertThat(utility.path("paymentDaysAfterClose").asInt()).isEqualTo(9);
+        assertThat(utility.path("lateIssueRule").asText()).contains("9 ngày kể từ ngày phát hành");
         assertThat(utility.path("thisPeriod").path("dueAt").asText()).isEqualTo("06:59 11/10/2026");
         assertThat(utility.path("upcomingChanges").get(0).path("rule").asText()).contains("ngày 20", "ngày 5");
         assertThat(data.has("registration")).isFalse();
@@ -117,14 +120,13 @@ class CurrentPoliciesToolTests {
         when(registrations.paymentDeadline()).thenReturn(Duration.ofHours(24));
         when(transfers.settlementDeadlineDays()).thenReturn(3L);
         when(maintenance.autoConfirmDays()).thenReturn(7L);
-        when(schedules.policyAt(any())).thenReturn(RoomUtilityPolicy.DEFAULT);
 
         JsonNode deadlines = run("thanh_toan").path("deadlines");
 
         assertThat(deadlines.path("registrationPaymentText").asText()).isEqualTo("24 giờ");
         assertThat(deadlines.path("roomTransferSettlementDays").asLong()).isEqualTo(3);
         assertThat(deadlines.path("maintenanceAutoConfirmDays").asLong()).isEqualTo(7);
-        assertThat(deadlines.path("utilityMinPaymentDays").asInt()).isEqualTo(RoomUtilityPolicy.DEFAULT.minPaymentDays());
+        assertThat(deadlines.has("utilityMinPaymentDays")).isFalse();
     }
 
     private JsonNode run(String topic) {

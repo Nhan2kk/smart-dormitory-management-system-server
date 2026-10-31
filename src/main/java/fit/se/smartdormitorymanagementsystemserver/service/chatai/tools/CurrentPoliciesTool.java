@@ -142,9 +142,10 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         utility.put("rule", describe(policy));
         utility.put("closeDay", policy.closeDay());
         utility.put("closeHour", policy.closeHour());
+        utility.put("paymentDaysAfterClose", policy.dueDayOfMonth() == null ? policy.paymentDays() : null);
         utility.put("dueDayOfMonth", policy.dueDayOfMonth());
         utility.put("dueTime", String.format("%02d:%02d", policy.dueHour(), policy.dueMinute()));
-        utility.put("minPaymentDays", policy.minPaymentDays());
+        utility.put("lateIssueRule", lateIssueRule(policy));
         utility.put("gracePeriodDays", policy.gracePeriodDays());
         utility.put("suspensionEnabled", policy.suspensionEnabled());
         utility.put("disciplineOverdueDays", policy.disciplineOverdueDays());
@@ -155,6 +156,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         utility.put("upcomingChanges", upcomingUtilityVersions(now));
 
         rows.add(row("Điện nước", "Quy định hiện hành", describe(policy)));
+        rows.add(row("Điện nước", "Hóa đơn phát hành trễ", lateIssueRule(policy)));
         rows.add(row("Điện nước", "Chốt chỉ số tháng " + current.month(), DATE_TIME.format(current.closeAt())));
         rows.add(row("Điện nước", "Hạn đóng kỳ tháng " + current.month(), DATE_TIME.format(current.dueAt())));
         rows.add(row("Điện nước", "Hết ân hạn kỳ tháng " + current.month(), format(current.graceEndsAt())));
@@ -188,14 +190,21 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
                 .toList();
     }
 
-    /** "chốt chỉ số 14:00 ngày 24 hằng tháng, hạn đóng 23:59 ngày 10 tháng sau". */
+    /** "chốt chỉ số 00:00 ngày 1 hằng tháng, hạn đóng 23:59, 9 ngày sau ngày chốt, ân hạn 5 ngày". */
     private static String describe(RoomUtilityPolicy policy) {
         String close = String.format("chốt chỉ số %02d:00 %s hằng tháng", policy.closeHour(), dayText(policy.closeDay()));
         String due = policy.dueDayOfMonth() == null
-                ? "hạn đóng sau " + policy.legacyPaymentDays() + " ngày kể từ khi chốt"
+                ? String.format("hạn đóng %02d:%02d, %d ngày sau ngày chốt",
+                        policy.dueHour(), policy.dueMinute(), policy.paymentDays())
                 : String.format("hạn đóng %02d:%02d %s", policy.dueHour(), policy.dueMinute(),
                         dayText(policy.dueDayOfMonth()));
         return close + ", " + due + ", ân hạn " + policy.gracePeriodDays() + " ngày";
+    }
+
+    /** Hóa đơn phát hành trễ (thiếu số công tơ) được tính hạn lại từ ngày phát hành. */
+    private static String lateIssueRule(RoomUtilityPolicy policy) {
+        int days = policy.minPaymentDays() == null ? policy.paymentDays() : policy.minPaymentDays();
+        return "Hóa đơn phát hành trễ có hạn đóng " + days + " ngày kể từ ngày phát hành";
     }
 
     private static String dayText(int day) {
@@ -260,19 +269,15 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
 
     private Map<String, Object> deadlines(List<Map<String, Object>> rows) {
         Duration payment = registrations.paymentDeadline();
-        RoomUtilityPolicy utility = utilitySchedules.policyAt(Instant.now());
         Map<String, Object> deadlines = new LinkedHashMap<>();
         deadlines.put("registrationPaymentHours", payment.toMinutes() / 60.0);
         deadlines.put("registrationPaymentText", durationText(payment));
         deadlines.put("roomTransferSettlementDays", roomTransfers.settlementDeadlineDays());
         deadlines.put("maintenanceAutoConfirmDays", maintenance.autoConfirmDays());
-        deadlines.put("utilityMinPaymentDays", utility.minPaymentDays());
 
         rows.add(row("Thanh toán", "Hạn thanh toán sau khi đăng ký KTX", durationText(payment)));
         rows.add(row("Thanh toán", "Hạn tất toán sau khi duyệt chuyển phòng",
                 roomTransfers.settlementDeadlineDays() + " ngày"));
-        rows.add(row("Thanh toán", "Hóa đơn điện nước phát hành trễ vẫn có tối thiểu",
-                utility.minPaymentDays() + " ngày để đóng"));
         rows.add(row("Bảo trì", "Tự xác nhận hoàn tất yêu cầu bảo trì sau",
                 maintenance.autoConfirmDays() + " ngày"));
         return deadlines;
