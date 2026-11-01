@@ -4,6 +4,10 @@ import java.util.List;
 import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
+import org.apache.poi.xssf.usermodel.XSSFComment;
+import org.apache.poi.xssf.usermodel.XSSFDrawing;
+import org.apache.poi.xssf.usermodel.XSSFRichTextString;
 import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 
@@ -20,6 +24,7 @@ public final class ExcelTableSheet<T> {
     private final XSSFSheet sheet;
     private final ExcelStyleSet styles;
     private final List<ExcelColumn<T>> columns;
+    private int rowCount;
 
     public ExcelTableSheet(XSSFSheet sheet, ExcelStyleSet styles, List<ExcelColumn<T>> columns) {
         this.sheet = sheet;
@@ -36,6 +41,54 @@ public final class ExcelTableSheet<T> {
     /** Chỉ hàng tiêu đề; hàng 2 để dành cho {@link #noteRow(String)}. */
     public ExcelTableSheet<T> heading(String title) {
         writeMerged(0, title, styles.title(), 26);
+        return this;
+    }
+
+    /** Dải tiêu đề nền màu chủ đạo: tiêu đề lớn và dòng chữ nhỏ bên dưới trong cùng một ô. */
+    public ExcelTableSheet<T> banner(String title, String caption) {
+        XSSFRichTextString text = new XSSFRichTextString(title + '\n' + caption);
+        text.applyFont(title.length() + 1, text.length(), styles.bannerCaption().getFont());
+        writeMerged(0, "", styles.banner(), 46).setCellValue(text);
+        return this;
+    }
+
+    /** Nhãn "BẮT BUỘC"/"Tùy chọn" ở hàng ngay trên tiêu đề cột (hàng này FE không đọc). */
+    public ExcelTableSheet<T> requirementRow(List<Boolean> required) {
+        XSSFRow row = sheet.createRow(HEADER_ROW - 1);
+        row.setHeightInPoints(16);
+        for (int index = 0; index < columns.size(); index++) {
+            boolean value = required.get(index);
+            XSSFCell cell = row.createCell(index);
+            cell.setCellValue(value ? "BẮT BUỘC" : "Tùy chọn");
+            cell.setCellStyle(styles.chip(value));
+        }
+        return this;
+    }
+
+    /** Ghi chú hiện khi rê chuột vào tiêu đề cột; chuỗi rỗng thì bỏ qua cột đó. */
+    public ExcelTableSheet<T> headerNotes(List<String> notes) {
+        XSSFDrawing drawing = sheet.createDrawingPatriarch();
+        XSSFRow header = sheet.getRow(HEADER_ROW);
+        for (int index = 0; index < columns.size(); index++) {
+            String note = notes.get(index);
+            if (note == null || note.isBlank()) continue;
+            XSSFClientAnchor anchor = drawing.createAnchor(
+                    0, 0, 0, 0, index, HEADER_ROW + 1, index + 3, HEADER_ROW + 5);
+            XSSFComment comment = drawing.createCellComment(anchor);
+            comment.setString(new XSSFRichTextString(note));
+            comment.setAuthor("Ký túc xá");
+            header.getCell(index).setCellComment(comment);
+        }
+        return this;
+    }
+
+    /** Tô ô "Có" (đỏ đậm) và "Không" (xanh) ở cột {@code columnIndex} của các dòng đã ghi. */
+    public ExcelTableSheet<T> requirementColumn(int columnIndex, List<Boolean> required) {
+        for (int offset = 0; offset < Math.min(rowCount, required.size()); offset++) {
+            sheet.getRow(HEADER_ROW + 1 + offset)
+                    .getCell(columnIndex)
+                    .setCellStyle(styles.requirement(required.get(offset), offset));
+        }
         return this;
     }
 
@@ -60,6 +113,7 @@ public final class ExcelTableSheet<T> {
     }
 
     public ExcelTableSheet<T> rows(List<T> items) {
+        rowCount = items.size();
         for (int offset = 0; offset < items.size(); offset++) {
             XSSFRow row = sheet.createRow(HEADER_ROW + 1 + offset);
             row.setHeightInPoints(20);
@@ -91,6 +145,16 @@ public final class ExcelTableSheet<T> {
         return this;
     }
 
+    /** Các dòng lưu ý nền nhạt nằm dưới bảng, cách bảng một hàng trống. */
+    public ExcelTableSheet<T> remarks(String title, List<String> lines) {
+        int rowIndex = sheet.getLastRowNum() + 2;
+        writeMerged(rowIndex++, title, styles.header(), 22);
+        for (String line : lines) {
+            writeMerged(rowIndex++, "•  " + line, styles.note(), 24);
+        }
+        return this;
+    }
+
     public ExcelTableSheet<T> printLandscape() {
         PrintSetup print = sheet.getPrintSetup();
         print.setLandscape(true);
@@ -100,10 +164,11 @@ public final class ExcelTableSheet<T> {
         sheet.setFitToPage(true);
         sheet.setRepeatingRows(new CellRangeAddress(HEADER_ROW, HEADER_ROW, -1, -1));
         sheet.setDisplayGridlines(false);
+        sheet.getFooter().setCenter("Trang &P / &N");
         return this;
     }
 
-    private void writeMerged(int rowIndex, String text, org.apache.poi.ss.usermodel.CellStyle style, float height) {
+    private XSSFCell writeMerged(int rowIndex, String text, org.apache.poi.ss.usermodel.CellStyle style, float height) {
         XSSFRow row = sheet.createRow(rowIndex);
         row.setHeightInPoints(height);
         XSSFCell cell = row.createCell(0);
@@ -112,5 +177,6 @@ public final class ExcelTableSheet<T> {
         if (columns.size() > 1) {
             sheet.addMergedRegion(new CellRangeAddress(rowIndex, rowIndex, 0, columns.size() - 1));
         }
+        return cell;
     }
 }

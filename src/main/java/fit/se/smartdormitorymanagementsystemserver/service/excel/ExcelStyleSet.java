@@ -15,6 +15,9 @@ public final class ExcelStyleSet {
     private static final byte[] TEXT = {(byte) 0x1f, (byte) 0x29, (byte) 0x37};
     private static final byte[] MUTED = {(byte) 0x6b, (byte) 0x72, (byte) 0x80};
     private static final byte[] WHITE = {(byte) 0xff, (byte) 0xff, (byte) 0xff};
+    private static final byte[] DANGER_TEXT = {(byte) 0xb4, (byte) 0x23, (byte) 0x18};
+    private static final byte[] DANGER_FILL = {(byte) 0xfe, (byte) 0xe4, (byte) 0xe2};
+    private static final byte[] SUCCESS_TEXT = {(byte) 0x06, (byte) 0x76, (byte) 0x47};
 
     private final XSSFWorkbook workbook;
     private final ExcelPalette palette;
@@ -23,6 +26,12 @@ public final class ExcelStyleSet {
     private final XSSFCellStyle subtitle;
     private final XSSFCellStyle header;
     private final XSSFCellStyle note;
+    private final XSSFCellStyle banner;
+    private final XSSFCellStyle bannerCaption;
+    private final XSSFCellStyle requiredChip;
+    private final XSSFCellStyle optionalChip;
+    private final XSSFCellStyle[] requiredValue = new XSSFCellStyle[2];
+    private final XSSFCellStyle[] optionalValue = new XSSFCellStyle[2];
     private final XSSFCellStyle[] body = new XSSFCellStyle[2];
     private final XSSFCellStyle[] bodyCenter = new XSSFCellStyle[2];
     private final XSSFCellStyle[] bodyText = new XSSFCellStyle[2];
@@ -34,10 +43,18 @@ public final class ExcelStyleSet {
         this.subtitle = textStyle(font(10, false, MUTED), HorizontalAlignment.LEFT);
         this.header = headerStyle();
         this.note = noteStyle();
+        this.banner = bannerStyle(font(16, true, WHITE));
+        this.bannerCaption = bannerStyle(font(9, false, palette.border()));
+        this.requiredChip = chipStyle(font(8, true, DANGER_TEXT), DANGER_FILL);
+        this.optionalChip = chipStyle(font(8, false, MUTED), palette.stripe());
         for (int stripe = 0; stripe < 2; stripe++) {
             body[stripe] = bodyStyle(stripe == 1, HorizontalAlignment.LEFT, false);
             bodyCenter[stripe] = bodyStyle(stripe == 1, HorizontalAlignment.CENTER, false);
             bodyText[stripe] = bodyStyle(stripe == 1, HorizontalAlignment.LEFT, true);
+            requiredValue[stripe] = bodyStyle(stripe == 1, HorizontalAlignment.CENTER, false);
+            requiredValue[stripe].setFont(font(10, true, DANGER_TEXT));
+            optionalValue[stripe] = bodyStyle(stripe == 1, HorizontalAlignment.CENTER, false);
+            optionalValue[stripe].setFont(font(10, false, SUCCESS_TEXT));
         }
     }
 
@@ -55,6 +72,26 @@ public final class ExcelStyleSet {
 
     public XSSFCellStyle note() {
         return note;
+    }
+
+    /** Dải tiêu đề nền màu chủ đạo, chữ trắng (file mẫu). */
+    public XSSFCellStyle banner() {
+        return banner;
+    }
+
+    /** Dòng chữ nhỏ trên dải tiêu đề, ví dụ tên hệ thống. */
+    public XSSFCellStyle bannerCaption() {
+        return bannerCaption;
+    }
+
+    /** Nhãn "Bắt buộc"/"Tùy chọn" nằm ngay trên tiêu đề cột. */
+    public XSSFCellStyle chip(boolean required) {
+        return required ? requiredChip : optionalChip;
+    }
+
+    /** Ô "Có"/"Không" của cột bắt buộc trong sheet hướng dẫn. */
+    public XSSFCellStyle requirement(boolean required, int rowIndex) {
+        return required ? requiredValue[rowIndex % 2] : optionalValue[rowIndex % 2];
     }
 
     /** Ô dữ liệu; dòng có {@code rowIndex} lẻ được tô nền nhạt để dễ dò. */
@@ -76,11 +113,29 @@ public final class ExcelStyleSet {
         return style;
     }
 
+    private XSSFCellStyle bannerStyle(XSSFFont font) {
+        XSSFCellStyle style = textStyle(font, HorizontalAlignment.LEFT);
+        style.setFillForegroundColor(color(palette.accent()));
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        style.setIndention((short) 1);
+        style.setWrapText(true);
+        return style;
+    }
+
+    private XSSFCellStyle chipStyle(XSSFFont font, byte[] fill) {
+        XSSFCellStyle style = textStyle(font, HorizontalAlignment.CENTER);
+        style.setFillForegroundColor(color(fill));
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        applyBorder(style, palette.border());
+        return style;
+    }
+
     private XSSFCellStyle noteStyle() {
         XSSFCellStyle style = textStyle(font(10, false, TEXT), HorizontalAlignment.LEFT);
         style.setFillForegroundColor(color(palette.note()));
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         style.setWrapText(true);
+        style.setIndention((short) 1);
         return style;
     }
 

@@ -12,9 +12,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.apache.poi.ss.util.CellAddress;
 import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.xssf.usermodel.XSSFDataValidation;
 import org.apache.poi.xssf.usermodel.XSSFDataValidationHelper;
+import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.http.HttpStatus;
@@ -28,6 +30,7 @@ public class StudentExcelWriter {
     /** Danh sách chọn giới tính áp dụng cho chừng này dòng (đủ cho giới hạn 1000 dòng mỗi lần nhập). */
     private static final int TEMPLATE_VALIDATION_ROWS = 1000;
 
+    private static final byte[] GUIDE_TAB = {(byte) 0xd9, (byte) 0x77, (byte) 0x06};
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
@@ -65,23 +68,36 @@ public class StudentExcelWriter {
     /** File mẫu: sheet nhập liệu kẻ sẵn và sheet hướng dẫn từng cột kèm ví dụ. */
     public byte[] importTemplate(String accentColor) {
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
-            ExcelStyleSet styles = new ExcelStyleSet(workbook, ExcelPalette.fromHex(accentColor));
+            ExcelPalette palette = ExcelPalette.fromHex(accentColor);
+            ExcelStyleSet styles = new ExcelStyleSet(workbook, palette);
+            List<StudentImportColumn> columns = Arrays.asList(StudentImportColumn.values());
+            List<Boolean> required = columns.stream().map(StudentImportColumn::required).toList();
             XSSFSheet data = workbook.createSheet("Danh sách sinh viên");
             new ExcelTableSheet<>(data, styles, templateColumns())
-                    .heading("MẪU NHẬP DANH SÁCH SINH VIÊN")
+                    .banner(
+                            "MẪU NHẬP DANH SÁCH SINH VIÊN",
+                            "Hệ thống quản lý ký túc xá thông minh  •  Nhập dữ liệu từ dòng 5, mỗi sinh viên một dòng")
                     .noteRow("Cột có dấu * là bắt buộc. Nhập mỗi sinh viên một dòng, bắt đầu từ dòng 5; "
                             + "không đổi tên hay thứ tự cột. Tài khoản đăng nhập và mật khẩu ban đầu là mã sinh viên. "
                             + "Xem sheet \"Hướng dẫn\" để biết định dạng từng cột.")
+                    .requirementRow(required)
                     .header()
+                    .headerNotes(columns.stream().map(StudentExcelWriter::headerNote).toList())
                     .blankRows(TEMPLATE_ROWS)
                     .printLandscape();
             addGenderPicker(data);
+            data.setActiveCell(new CellAddress(ExcelTableSheet.HEADER_ROW + 1, 0));
+            data.setTabColor(new XSSFColor(palette.accent(), null));
 
-            new ExcelTableSheet<>(workbook.createSheet("Hướng dẫn"), styles, guideColumns())
-                    .heading("HƯỚNG DẪN ĐIỀN FILE MẪU", "Mỗi dòng mô tả một cột của sheet \"Danh sách sinh viên\".")
+            XSSFSheet guide = workbook.createSheet("Hướng dẫn");
+            new ExcelTableSheet<>(guide, styles, guideColumns())
+                    .banner("HƯỚNG DẪN ĐIỀN FILE MẪU", "Mỗi dòng mô tả một cột của sheet \"Danh sách sinh viên\"")
                     .header()
-                    .rows(Arrays.asList(StudentImportColumn.values()))
+                    .rows(columns)
+                    .requirementColumn(1, required)
                     .printLandscape();
+            guide.setTabColor(new XSSFColor(GUIDE_TAB, null));
+            workbook.setActiveSheet(0);
             return write(workbook);
         } catch (IOException exception) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Không tạo được file mẫu");
@@ -122,7 +138,7 @@ public class StudentExcelWriter {
     private List<ExcelColumn<StudentImportColumn>> guideColumns() {
         return List.of(
                 ExcelColumn.left("Cột", 26, StudentImportColumn::header),
-                ExcelColumn.center("Bắt buộc", 10, column -> column.required() ? "Có" : "Không"),
+                ExcelColumn.center("Bắt buộc", 13, column -> column.required() ? "Có" : "Không"),
                 ExcelColumn.left("Quy định", 52, StudentImportColumn::rule),
                 ExcelColumn.text("Ví dụ", 32, StudentImportColumn::example));
     }
@@ -137,9 +153,16 @@ public class StudentExcelWriter {
                         ExcelTableSheet.HEADER_ROW + TEMPLATE_VALIDATION_ROWS,
                         column,
                         column));
+        validation.setShowPromptBox(true);
+        validation.createPromptBox("Giới tính", "Chọn Nam, Nữ hoặc Khác từ danh sách.");
         validation.setShowErrorBox(true);
         validation.createErrorBox("Giới tính không hợp lệ", "Chọn Nam, Nữ hoặc Khác.");
         sheet.addValidationData(validation);
+    }
+
+    private static String headerNote(StudentImportColumn column) {
+        String example = column.example().isBlank() ? "" : "\nVí dụ: " + column.example();
+        return (column.required() ? "Bắt buộc. " : "Tùy chọn. ") + column.rule() + example;
     }
 
     private static String date(LocalDate value) {

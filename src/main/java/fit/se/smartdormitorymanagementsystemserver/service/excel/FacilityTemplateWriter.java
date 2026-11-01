@@ -5,41 +5,43 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.excel.FacilityTemplateSpec.CatalogScope;
 import fit.se.smartdormitorymanagementsystemserver.service.importing.ImportKind;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellStyle;
-import org.apache.poi.ss.usermodel.FillPatternType;
-import org.apache.poi.ss.usermodel.Font;
-import org.apache.poi.ss.usermodel.IndexedColors;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.util.CellAddress;
+import org.apache.poi.ss.util.CellRangeAddressList;
+import org.apache.poi.xssf.usermodel.XSSFDataValidation;
+import org.apache.poi.xssf.usermodel.XSSFDataValidationHelper;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
+import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** File Excel mẫu cho import (sheet Dữ liệu / Hướng dẫn / Danh mục) và file danh sách dòng lỗi. */
+/**
+ * File Excel mẫu cho import tài sản/phòng/nhân viên (sheet nhập liệu, Hướng dẫn, Danh mục) và file
+ * danh sách dòng lỗi, cùng bố cục và màu sắc với file mẫu sinh viên.
+ */
 @Component
 public class FacilityTemplateWriter {
-    private static final int FIRST_COLUMN_WIDTH = 5500;
-    private static final int COLUMN_WIDTH = 8500;
-    private static final List<String> GUIDE = List.of(
-            "Hướng dẫn nhập dữ liệu",
-            "Cột có * là bắt buộc. Tối đa 1000 dòng. Ngày: dd/MM/yyyy hoặc yyyy-MM-dd.",
-            "Dùng mã/id trong Danh mục. Tầng có thể nhập tên hoặc ký hiệu và phải thuộc tòa.",
-            "CREATE_ONLY: mã trùng báo lỗi. UPSERT: cập nhật hồ sơ đã có. Kiểm tra trước khi nhập.",
-            "UPSERT thay thế các trường của hồ sơ: ô trống xóa dữ liệu tùy chọn/tòa phụ trách. Riêng trạng thái, "
-                    + "tình trạng và vai trò trống được giữ nguyên. Mật khẩu chỉ dùng khi tạo mới; đặt lại mật khẩu "
-                    + "ở trang nhân viên.",
-            "Tình trạng tài sản: Tốt/GOOD, Hư hỏng/DAMAGED, Đang bảo trì/MAINTENANCE.",
-            "Trạng thái tài sản: Đang dùng/ACTIVE, Ngừng dùng/INACTIVE. Phòng: ACTIVE/EMPTY/MAINTENANCE.",
-            "Phòng: sức chứa là số nguyên 1–100; giường tầng ghi Có/Không; giá/tháng để trống nếu chưa có.",
-            "Vai trò nhân viên: EMPLOYEE/ADMIN. Tòa phụ trách: phân cách bằng dấu ;. Không đổi username.",
-            "Mật khẩu trống: hệ thống sinh và chỉ hiển thị một lần sau khi nhập; hãy lưu trước khi đóng kết quả.");
+    /** Số dòng trống kẻ sẵn trong file mẫu. */
+    private static final int TEMPLATE_ROWS = 200;
+    /** Danh sách chọn áp dụng cho chừng này dòng (đủ cho giới hạn 1000 dòng mỗi lần nhập). */
+    private static final int TEMPLATE_VALIDATION_ROWS = 1000;
+
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final String SYSTEM_NAME = "Hệ thống quản lý ký túc xá thông minh";
+    private static final byte[] GUIDE_TAB = {(byte) 0xd9, (byte) 0x77, (byte) 0x06};
+    private static final byte[] CATALOG_TAB = {(byte) 0x0f, (byte) 0x76, (byte) 0x6e};
+    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
 
     private final BuildingRepository buildings;
     private final FloorRepository floors;
@@ -53,85 +55,156 @@ public class FacilityTemplateWriter {
 
     @Transactional(readOnly = true)
     public byte[] template(String kindPath) {
-        ImportKind kind = ImportKind.fromPath(kindPath);
-        try (XSSFWorkbook book = new XSSFWorkbook()) {
-            Sheet data = book.createSheet("Dữ liệu");
-            appendRow(data, kind.templateHeaders());
-            data.createFreezePane(0, 1);
+        FacilityTemplateSpec spec = FacilityTemplateSpec.of(ImportKind.fromPath(kindPath));
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            ExcelStyleSet styles = new ExcelStyleSet(workbook, ExcelPalette.fromHex(ExcelPalette.DEFAULT_ACCENT));
 
-            Sheet guide = book.createSheet("Hướng dẫn");
-            GUIDE.forEach(line -> appendRow(guide, List.of(line)));
+            List<Boolean> required = spec.columns().stream().map(FacilityImportColumn::required).toList();
 
-            writeCatalog(book.createSheet("Danh mục"));
-            styleHeaders(book);
-            return toBytes(book);
+            XSSFSheet data = workbook.createSheet(spec.sheetName());
+            new ExcelTableSheet<>(data, styles, dataColumns(spec))
+                    .banner(spec.title(), SYSTEM_NAME + "  •  Nhập dữ liệu từ dòng 5, mỗi đối tượng một dòng")
+                    .noteRow(spec.note())
+                    .requirementRow(required)
+                    .header()
+                    .headerNotes(spec.columns().stream().map(FacilityTemplateWriter::headerNote).toList())
+                    .blankRows(TEMPLATE_ROWS)
+                    .printLandscape();
+            addChoicePickers(data, spec.columns());
+            data.setActiveCell(new CellAddress(ExcelTableSheet.HEADER_ROW + 1, 0));
+            data.setTabColor(new XSSFColor(ExcelPalette.fromHex(ExcelPalette.DEFAULT_ACCENT).accent(), null));
+
+            XSSFSheet guide = workbook.createSheet("Hướng dẫn");
+            new ExcelTableSheet<>(guide, styles, guideColumns())
+                    .banner("HƯỚNG DẪN ĐIỀN FILE MẪU", "Mỗi dòng mô tả một cột của sheet \"" + spec.sheetName() + "\"")
+                    .header()
+                    .rows(spec.columns())
+                    .requirementColumn(1, required)
+                    .remarks("Lưu ý khi nhập", spec.remarks())
+                    .printLandscape();
+            guide.setTabColor(new XSSFColor(GUIDE_TAB, null));
+
+            XSSFSheet catalog = workbook.createSheet("Danh mục");
+            new ExcelTableSheet<>(catalog, styles, catalogColumns())
+                    .banner("DANH MỤC TRA CỨU", "Tên hoặc mã hiện có trong hệ thống, dùng để điền các cột vị trí")
+                    .header()
+                    .rows(catalog(spec.catalog()))
+                    .printLandscape();
+            catalog.setTabColor(new XSSFColor(CATALOG_TAB, null));
+            workbook.setActiveSheet(0);
+            return write(workbook);
         } catch (IOException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Không tạo được file mẫu");
         }
     }
 
     public byte[] errors(List<RowError> errors) {
-        try (XSSFWorkbook book = new XSSFWorkbook()) {
-            Sheet sheet = book.createSheet("Dòng lỗi");
-            appendRow(sheet, List.of("Dòng", "Mã lỗi", "Cột", "Lý do"));
-            for (RowError error : errors) {
-                appendRow(sheet, List.of(
-                        String.valueOf(error.rowNumber()),
-                        Objects.toString(error.code(), ""),
-                        Objects.toString(error.field(), ""),
-                        Objects.toString(error.reason(), "")));
-            }
-            styleHeaders(book);
-            return toBytes(book);
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            ExcelStyleSet styles = new ExcelStyleSet(workbook, ExcelPalette.fromHex(ExcelPalette.DEFAULT_ACCENT));
+            new ExcelTableSheet<>(workbook.createSheet("Dòng lỗi"), styles, errorColumns())
+                    .banner(
+                            "DANH SÁCH DÒNG LỖI KHI NHẬP",
+                            "Xuất lúc " + ZonedDateTime.now(VIETNAM).format(DATE_TIME)
+                                    + "  •  Tổng số: " + errors.size() + " lỗi  •  Sửa các dòng này trong file gốc rồi nhập lại")
+                    .header()
+                    .rows(errors)
+                    .printLandscape();
+            return write(workbook);
         } catch (IOException e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Không tạo được file lỗi");
         }
     }
 
-    /** Mã/id hiện có để người dùng tra khi điền file. */
-    private void writeCatalog(Sheet catalog) {
-        appendRow(catalog, List.of("Loại", "Mã/id", "Tên/ký hiệu", "Tòa", "Tầng"));
-        buildings.findAll().forEach(building ->
-                appendRow(catalog, List.of("Tòa", building.getId(), building.getName())));
-        floors.findAll().forEach(floor -> appendRow(catalog, List.of(
-                "Tầng",
-                floor.getId(),
-                floor.getName() + " / " + Objects.toString(floor.getSymbol(), ""),
-                floor.getBuilding().getName())));
-        rooms.findAll().forEach(room -> appendRow(catalog, List.of(
-                "Phòng", room.getId(), room.getCode(), room.getBuilding().getName(), room.getFloor().getName())));
+    private static List<ExcelColumn<Void>> dataColumns(FacilityTemplateSpec spec) {
+        return spec.columns().stream()
+                .map(column -> new ExcelColumn<Void>(column.header(), column.width(), column.align(), row -> ""))
+                .toList();
     }
 
-    private static void appendRow(Sheet sheet, List<String> values) {
-        Row row = sheet.createRow(sheet.getPhysicalNumberOfRows());
-        for (int i = 0; i < values.size(); i++) {
-            row.createCell(i).setCellValue(values.get(i));
+    private static List<ExcelColumn<FacilityImportColumn>> guideColumns() {
+        return List.of(
+                ExcelColumn.left("Cột", 30, FacilityImportColumn::header),
+                ExcelColumn.center("Bắt buộc", 13, column -> column.required() ? "Có" : "Không"),
+                ExcelColumn.left("Quy định", 56, FacilityImportColumn::rule),
+                ExcelColumn.text("Ví dụ", 24, FacilityImportColumn::example));
+    }
+
+    private static List<ExcelColumn<CatalogEntry>> catalogColumns() {
+        return List.of(
+                ExcelColumn.center("Loại", 10, CatalogEntry::type),
+                ExcelColumn.text("Mã/id", 38, CatalogEntry::id),
+                ExcelColumn.left("Tên/ký hiệu", 24, CatalogEntry::name),
+                ExcelColumn.center("Tòa", 14, CatalogEntry::building),
+                ExcelColumn.center("Tầng", 14, CatalogEntry::floor));
+    }
+
+    private static List<ExcelColumn<RowError>> errorColumns() {
+        return List.of(
+                ExcelColumn.center("Dòng", 10, error -> String.valueOf(error.rowNumber())),
+                ExcelColumn.left("Mã lỗi", 24, error -> Objects.toString(error.code(), "")),
+                ExcelColumn.left("Cột", 18, error -> Objects.toString(error.field(), "")),
+                ExcelColumn.left("Lý do", 64, error -> Objects.toString(error.reason(), "")));
+    }
+
+    /** Mã/id hiện có để người dùng tra khi điền file, chỉ gồm loại mục mà danh sách này dùng tới. */
+    private List<CatalogEntry> catalog(List<CatalogScope> scopes) {
+        List<CatalogEntry> entries = new ArrayList<>();
+        if (scopes.contains(CatalogScope.BUILDING)) {
+            buildings.findAll().forEach(building ->
+                    entries.add(new CatalogEntry("Tòa", building.getId(), building.getName(), "", "")));
+        }
+        if (scopes.contains(CatalogScope.FLOOR)) {
+            floors.findAll().forEach(floor -> entries.add(new CatalogEntry(
+                    "Tầng",
+                    floor.getId(),
+                    floor.getName() + " / " + Objects.toString(floor.getSymbol(), ""),
+                    floor.getBuilding().getName(),
+                    "")));
+        }
+        if (scopes.contains(CatalogScope.ROOM)) {
+            rooms.findAll().forEach(room -> entries.add(new CatalogEntry(
+                    "Phòng",
+                    room.getId(),
+                    room.getCode(),
+                    room.getBuilding().getName(),
+                    room.getFloor().getName())));
+        }
+        return entries;
+    }
+
+    private static void addChoicePickers(XSSFSheet sheet, List<FacilityImportColumn> columns) {
+        XSSFDataValidationHelper helper = new XSSFDataValidationHelper(sheet);
+        for (int index = 0; index < columns.size(); index++) {
+            FacilityImportColumn column = columns.get(index);
+            if (column.choices().isEmpty()) continue;
+            XSSFDataValidation validation = (XSSFDataValidation) helper.createValidation(
+                    helper.createExplicitListConstraint(column.choices().toArray(String[]::new)),
+                    new CellRangeAddressList(
+                            ExcelTableSheet.HEADER_ROW + 1,
+                            ExcelTableSheet.HEADER_ROW + TEMPLATE_VALIDATION_ROWS,
+                            index,
+                            index));
+            validation.setShowPromptBox(true);
+            validation.createPromptBox(column.header().replace(" *", ""), column.rule());
+            validation.setShowErrorBox(true);
+            validation.createErrorBox(
+                    column.header().replace(" *", "") + " không hợp lệ",
+                    "Chọn một trong: " + String.join(", ", column.choices()) + ".");
+            sheet.addValidationData(validation);
         }
     }
 
-    private static void styleHeaders(XSSFWorkbook book) {
-        Font font = book.createFont();
-        font.setBold(true);
-        font.setColor(IndexedColors.WHITE.getIndex());
-        CellStyle style = book.createCellStyle();
-        style.setFont(font);
-        style.setFillForegroundColor(IndexedColors.DARK_TEAL.getIndex());
-        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        for (Sheet sheet : book) {
-            Row header = sheet.getRow(0);
-            if (header == null) continue;
-            for (Cell cell : header) {
-                cell.setCellStyle(style);
-            }
-            for (int i = 0; i < header.getLastCellNum(); i++) {
-                sheet.setColumnWidth(i, i == 0 ? FIRST_COLUMN_WIDTH : COLUMN_WIDTH);
-            }
-        }
+    private static String headerNote(FacilityImportColumn column) {
+        String example = column.example().isBlank() ? "" : "\nVí dụ: " + column.example();
+        return (column.required() ? "Bắt buộc. " : "Tùy chọn. ") + column.rule() + example;
     }
 
-    private static byte[] toBytes(XSSFWorkbook book) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        book.write(out);
-        return out.toByteArray();
+    private static byte[] write(XSSFWorkbook workbook) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        workbook.write(output);
+        return output.toByteArray();
     }
+
+    /** Một dòng của sheet "Danh mục". */
+    private record CatalogEntry(String type, String id, String name, String building, String floor) {}
 }
