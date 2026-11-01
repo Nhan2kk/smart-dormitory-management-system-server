@@ -20,6 +20,10 @@ public interface CheckInRecordRepository extends JpaRepository<CheckInRecord, St
 
     Optional<CheckInRecord> findFirstByStudent_IdAndRoom_IdOrderByCreatedAtDesc(String studentId, String roomId);
 
+    /** Lần nhận phòng hoàn tất gần nhất của sinh viên vào một phòng (mốc xem số đo điện nước cá nhân). */
+    Optional<CheckInRecord> findFirstByStudent_IdAndRoom_IdAndStatusOrderByActualCheckInDateDesc(
+            String studentId, String roomId, CheckInStatus status);
+
     boolean existsByRoomTransferRequestId(String roomTransferRequestId);
 
     Optional<CheckInRecord> findByRoomTransferRequestId(String roomTransferRequestId);

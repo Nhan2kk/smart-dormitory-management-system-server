@@ -1,22 +1,34 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.Map;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
 public class StudentUtilitiesService {
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private final CurrentUserService currentUserService;
     private final ResidencyRecordService residencyRecordService;
+    private final CheckInRecordRepository checkInRecordRepository;
     private final UtilityTelemetryClient telemetryClient;
     private final UtilityTariffService pricing;
     private final ObjectMapper mapper;
@@ -24,11 +36,13 @@ public class StudentUtilitiesService {
     public StudentUtilitiesService(
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService,
+            CheckInRecordRepository checkInRecordRepository,
             UtilityTelemetryClient telemetryClient,
             UtilityTariffService pricing,
             ObjectMapper mapper) {
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;
+        this.checkInRecordRepository = checkInRecordRepository;
         this.telemetryClient = telemetryClient;
         this.pricing = pricing;
         this.mapper = mapper;
@@ -49,26 +63,108 @@ public class StudentUtilitiesService {
         }
 
         String studentId = currentUserService.getCurrentStudent().getId();
-        String roomCode = residencyRecordService.getCurrentOrThrow(studentId).roomCode();
+        ResidencyRecordResponse residency = residencyRecordService.getCurrentOrThrow(studentId);
+        String roomCode = residency.roomCode();
         if (roomCode == null || roomCode.isBlank()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Sinh viên chưa có phòng hiện tại");
         }
 
-        String raw = telemetryClient.post("rooms/monthly-usage", Map.of(
-                "roomCode", roomCode,
-                "month", selectedMonth.getMonthValue(),
-                "year", selectedMonth.getYear()));
-        JsonNode parsed = mapper.readTree(raw);
-        if (!(parsed instanceof ObjectNode result)) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Dữ liệu IoT không hợp lệ");
+        VisibleFrom visibleFrom = visibleFrom(studentId, residency);
+        // Số đo của tháng có mốc cuối giờ thuộc (đầu tháng, đầu tháng sau] theo giờ Việt Nam.
+        Instant monthEnd = selectedMonth.plusMonths(1).atDay(1).atStartOfDay(VIETNAM).toInstant();
+        ObjectNode result;
+        if (visibleFrom == null || !monthEnd.isAfter(visibleFrom.at())) {
+            // Chưa nhận phòng, hoặc cả tháng nằm trước mốc vào ở: không gọi IoT, trả mảng rỗng (không 404
+            // vì dashboard gọi song song hai tháng).
+            result = mapper.createObjectNode();
+            result.put("roomCode", roomCode.trim().toUpperCase(Locale.ROOT));
+            result.putArray("electricity");
+            result.putArray("water");
+        } else {
+            String raw = telemetryClient.post("rooms/monthly-usage", Map.of(
+                    "roomCode", roomCode,
+                    "month", selectedMonth.getMonthValue(),
+                    "year", selectedMonth.getYear()));
+            JsonNode parsed = mapper.readTree(raw);
+            if (!(parsed instanceof ObjectNode node)) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Dữ liệu IoT không hợp lệ");
+            result = node;
+            // Lọc trước khi ước tính để sản lượng và tiền chỉ tính phần sinh viên đang ở.
+            keepAfter(result, "electricity", visibleFrom.at());
+            keepAfter(result, "water", visibleFrom.at());
+        }
         // The existing residency lookup identifies the current room only. Avoid attaching a past
         // month's room estimate to a student who may have moved since that month.
-        boolean historical = selectedMonth.isBefore(YearMonth.from(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))));
+        boolean historical = selectedMonth.isBefore(YearMonth.from(LocalDate.now(VIETNAM)));
         addEstimate(result, "electricity", "ELECTRICITY", "electricityEstimatedCost", selectedMonth, historical);
         addEstimate(result, "water", "WATER", "waterEstimatedCost", selectedMonth, historical);
         result.remove("electricityUnitPrice");
         result.remove("waterUnitPrice");
         result.put("calculationBasis", "ROOM_ESTIMATE");
+        if (visibleFrom == null) {
+            result.putNull("visibleFrom");
+            result.putNull("visibleFromSource");
+            result.put("residencyStatus", "NOT_CHECKED_IN");
+        } else {
+            result.put("visibleFrom", visibleFrom.at().toString());
+            result.put("visibleFromSource", visibleFrom.source());
+            result.put("residencyStatus", "CHECKED_IN");
+        }
         return mapper.writeValueAsString(result);
+    }
+
+    /**
+     * Mốc bắt đầu xem số đo: giờ hoàn tất biên bản nhận phòng vào phòng hiện tại, làm tròn xuống giờ chẵn
+     * (cùng cách {@link RoomUtilityService#startOnCheckIn}). Có biên bản nhưng chưa hoàn tất = chưa nhận
+     * phòng. Dữ liệu cũ không có biên bản nào cho phòng này thì dùng ngày hiệu lực của hồ sơ lưu trú.
+     */
+    private VisibleFrom visibleFrom(String studentId, ResidencyRecordResponse residency) {
+        String roomId = residency.roomId();
+        if (roomId == null) return null;
+        var completed = checkInRecordRepository
+                .findFirstByStudent_IdAndRoom_IdAndStatusOrderByActualCheckInDateDesc(
+                        studentId, roomId, CheckInStatus.COMPLETED)
+                .filter(record -> record.getActualCheckInDate() != null);
+        if (completed.isPresent()) {
+            Instant at = completed.get().getActualCheckInDate().toInstant().truncatedTo(ChronoUnit.HOURS);
+            return new VisibleFrom(at, "CHECK_IN");
+        }
+        // Hồ sơ lưu trú và giường OCCUPIED được tạo ngay khi thanh toán, kèm biên bản nhận phòng chờ ký,
+        // nên chỉ dùng mốc dự phòng khi phòng này hoàn toàn không có biên bản nhận phòng.
+        boolean hasCheckIn = checkInRecordRepository
+                .findFirstByStudent_IdAndRoom_IdOrderByCreatedAtDesc(studentId, roomId)
+                .isPresent();
+        if (hasCheckIn || residency.effectiveDate() == null) return null;
+        return new VisibleFrom(
+                residency.effectiveDate().toInstant().truncatedTo(ChronoUnit.HOURS), "RESIDENCY_RECORD");
+    }
+
+    /** Số đo IoT đóng dấu cuối giờ: chỉ giữ khoảng đo (recordedAt - 1h, recordedAt] nằm sau mốc. */
+    private void keepAfter(ObjectNode result, String readingsKey, Instant visibleFrom) {
+        JsonNode readings = result.get(readingsKey);
+        ArrayNode kept = mapper.createArrayNode();
+        if (readings != null && readings.isArray()) {
+            for (JsonNode row : readings) {
+                Instant recordedAt = recordedAt(row.get("recordedAt"));
+                if (recordedAt != null && recordedAt.isAfter(visibleFrom)) kept.add(row);
+            }
+        }
+        result.set(readingsKey, kept);
+    }
+
+    private static Instant recordedAt(JsonNode value) {
+        if (value == null) return null;
+        try {
+            if (value.isNumber()) {
+                // Instant ghi dạng số giây (có phần thập phân) khi bật WRITE_DATES_AS_TIMESTAMPS.
+                BigDecimal seconds = value.decimalValue();
+                return Instant.ofEpochSecond(seconds.longValue(),
+                        seconds.remainder(BigDecimal.ONE).movePointRight(9).intValue());
+            }
+            if (value.isString()) return OffsetDateTime.parse(value.asString()).toInstant();
+        } catch (DateTimeException | ArithmeticException exception) {
+            return null;
+        }
+        return null;
     }
 
     private void addEstimate(ObjectNode result, String readingsKey, String commodity, String outputKey,
@@ -95,4 +191,6 @@ public class StudentUtilitiesService {
         result.put(readingsKey + "PriceStatus", historical ? "HISTORICAL_ROOM_UNVERIFIED" : calculation.priceStatus());
         if (tariff != null) result.put(readingsKey + "TariffVersionId", tariff.getId());
     }
+
+    private record VisibleFrom(Instant at, String source) {}
 }
