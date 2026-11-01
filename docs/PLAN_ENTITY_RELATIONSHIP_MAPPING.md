@@ -1,5 +1,7 @@
 # Kế hoạch map lại quan hệ giữa các entity (PostgreSQL)
 
+> **Cập nhật 01/11/2026:** Bộ kiểm thử tự động, fixture và script test của server đã được gỡ theo yêu cầu. Các lệnh và kết quả kiểm thử bên dưới được giữ làm ghi chép lịch sử.
+
 > **Cập nhật local ngày 26/10/2026:** yêu cầu mới là mọi bảng PostgreSQL cùng thuộc một mạng quan hệ, các quan hệ khai báo trực tiếp trong entity, và gom service cùng đối tượng. Mục **16–18** là thiết kế/trạng thái hiện tại trên working tree `main`; các nhận định giai đoạn 1 về `NO_CONSTRAINT`, 68 quan hệ, không đổi schema và deploy không migration ở các mục cũ chỉ còn là mốc lịch sử. Migration đã áp dụng trên Supabase ngày 26/10/2026; kết quả và seed 21 bảng ở mục 18.
 
 

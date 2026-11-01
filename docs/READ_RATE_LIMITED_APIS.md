@@ -144,23 +144,7 @@ Nếu chưa có Redis trong môi trường phát triển, có thể chủ độn
 
 Gắn hoặc bỏ `@ReadRateLimit(key = "api.key")` trên method Controller. Có thể override maxRequests/windowSeconds. Mỗi method có key riêng; các alias của cùng method dùng chung key. Cấu hình key trùng giữa các method hoặc hạn mức không hợp lệ sẽ bị từ chối khi khởi động.
 
-Đồng bộ danh mục này, `src/test/resources/read-rate-limited-apis.tsv` và snapshot hợp đồng API khi thay đổi phạm vi. Test inventory rà soát trực tiếp metadata Controller và sẽ báo lỗi khi một endpoint trả List/PageResponse mới chưa được phân loại.
-
-## Kiểm thử độc lập
-
-Không chạy test bằng application.properties/.env thật. Các test rate limit dưới đây không khởi động database ứng dụng; API regression tests dùng cấu hình H2 tách biệt hiện có.
-
-```powershell
-.\mvnw.cmd '-Dtest=ReadRateLimitInventoryTests,ReadRateLimitWebTests,RedisReadRateLimiterTests' test
-```
-
-Để chạy test Lua/concurrency trên Redis riêng ở loopback, cung cấp port test một cách tường minh:
-
-```powershell
-.\mvnw.cmd '-Dtest=RedisReadRateLimiterIntegrationTests' '-Drate.limit.test.redis.port=16379' test
-```
-
-Test Redis chỉ tạo key prefix test ngẫu nhiên, không FLUSHDB/FLUSHALL. Test tích hợp được skip nếu không cung cấp port. Tốt nhất dùng Redis container test riêng rồi dừng sau khi kiểm tra.
+Đồng bộ danh mục này với annotation Controller khi thay đổi phạm vi. Bộ kiểm thử tự động, manifest test và snapshot hợp đồng API đã được gỡ khỏi server.
 
 ## Log và metrics hiện có
 

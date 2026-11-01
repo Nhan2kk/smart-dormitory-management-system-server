@@ -88,14 +88,10 @@ Giữ `REDIS_HOST=localhost`, port 6379, `READ_RATE_LIMIT_KEY_PREFIX=sdms:local:
 - Message chỉ giữ trường được cho phép, giới hạn độ dài, che URI credential/token/password phổ biến; không ghi Authorization/body/query nhạy cảm. UI render nội dung như text. Độ mới dựa trên timestamp log; monitor không gửi config/URI MongoDB về trình duyệt.
 - Redis 96 MiB `noeviction`, container 160 MiB; collector giới hạn 256 MiB, buffer đĩa riêng. Đây là giới hạn cấu hình, cần đo RAM/đĩa/latency trên VM thật trước khi tăng tải. Không dùng `KEYS *` hoặc bật `MONITOR` thường trực để cung cấp UI.
 
-## Kiểm thử cô lập
+## Kiểm tra biên dịch
 
-`compose.observability-test.yaml` tự dựng MongoDB/Redis riêng, không đọc `.env`, không dùng DB thật. Cổng test: MongoDB 27091, Redis 16391, monitor 24292. Dữ liệu test MongoDB dùng tmpfs, bị xóa khi container dừng.
+Bộ kiểm thử tự động và cấu hình Docker dành riêng cho test đã được gỡ khỏi server. Kiểm tra mã nguồn bằng lệnh biên dịch, không khởi động ứng dụng hoặc kết nối database:
 
 ```powershell
-docker compose -p sdms-observability-test -f compose.observability-test.yaml up -d --build
-.\mvnw.cmd '-Dtest=ObservabilityTests,ObservabilityMongoIntegrationTests,ReadRateLimitWebTests,ReadRateLimitInventoryTests,RedisReadRateLimiterTests,RedisReadRateLimiterIntegrationTests' '-Dobservability.test.mongo.port=27091' '-Drate.limit.test.redis.port=16391' test
-docker compose -p sdms-observability-test -f compose.observability-test.yaml down -v
+.\mvnw.cmd -DskipTests compile
 ```
-
-Các integration test có điều kiện theo hai system properties; bỏ properties sẽ skip phần cần container. MongoDB test có ngưỡng dung lượng tạo index giảm chỉ trong file test, không áp dụng production.
