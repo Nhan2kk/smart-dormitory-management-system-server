@@ -63,6 +63,14 @@ jobs:
             sudo docker compose -f "$COMPOSE_FILE" up -d --wait --wait-timeout 60 redis redis-log-collector
             sudo docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli ping | grep -qx PONG
 
+            # MQTT broker chi chay khi da cap tai khoan (deploy/mosquitto/passwd, xem manage-device.sh).
+            # Chua co thi bo qua: Backend van nhan so do qua HTTPS nhu truoc.
+            if [ -f deploy/mosquitto/passwd ]; then
+              sudo docker compose -f "$COMPOSE_FILE" up -d --wait --wait-timeout 60 mosquitto
+            else
+              echo "Chua cau hinh tai khoan MQTT, bo qua Mosquitto."
+            fi
+
             # Chi thay container sau khi image moi da build thanh cong.
             # Docker Compose se dung/xoa container cu va tao container tu image moi.
             sudo docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate backend
