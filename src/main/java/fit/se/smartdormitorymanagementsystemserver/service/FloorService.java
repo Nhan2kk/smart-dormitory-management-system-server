@@ -14,6 +14,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -23,6 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý tầng trong tòa nhà. */
 @Service
 public class FloorService {
     private final FloorRepository floorRepository;
@@ -30,6 +33,7 @@ public class FloorService {
     private final RoomRepository roomRepository;
     private final BedRepository bedRepository;
 
+    /** Tạo dịch vụ tầng. */
     public FloorService(
             FloorRepository floorRepository,
             BuildingRepository buildingRepository,
@@ -41,12 +45,14 @@ public class FloorService {
         this.bedRepository = bedRepository;
     }
 
+    /** Danh sách tầng theo tòa, trạng thái, từ khóa (sắp xếp mặc định). */
     @Transactional(readOnly = true)
     public PageResponse<FloorResponse> getFloors(
             int page, int size, String buildingId, String statusValue, String keyword) {
         return getFloors(page, size, buildingId, statusValue, keyword, null, null, null);
     }
 
+    /** Danh sách tầng theo tòa, trạng thái, từ khóa, có sắp xếp. */
     @Transactional(readOnly = true)
     public PageResponse<FloorResponse> getFloors(
             int page, int size, String buildingId, String statusValue, String keyword,
@@ -54,6 +60,7 @@ public class FloorService {
         return getFloors(page, size, buildingId, statusValue, keyword, null, sortBy, sortDirection);
     }
 
+    /** Danh sách tầng theo tòa, trạng thái, từ khóa, giới tính, có sắp xếp; kèm số phòng và giường. */
     @Transactional(readOnly = true)
     public PageResponse<FloorResponse> getFloors(
             int page, int size, String buildingId, String statusValue, String keyword, String genderValue,
@@ -83,11 +90,13 @@ public class FloorService {
         return PageResponse.from(floorRepository.findAll(specification, pageable).map(this::toResponse));
     }
 
+    /** Chi tiết tầng. */
     @Transactional(readOnly = true)
     public FloorResponse getFloorById(String id) {
         return toResponse(findOrThrow(id));
     }
 
+    /** Thêm tầng vào tòa. */
     @Transactional
     public FloorResponse createFloor(FloorRequest request) {
         Floor floor = new Floor();
@@ -95,6 +104,7 @@ public class FloorService {
         return toResponse(floorRepository.save(floor));
     }
 
+    /** Cập nhật tầng; không đổi giới tính khi tầng đang có người ở. */
     @Transactional
     public FloorResponse updateFloor(String id, FloorRequest request) {
         Floor floor = findOrThrow(id);
@@ -102,6 +112,7 @@ public class FloorService {
         return toResponse(floorRepository.save(floor));
     }
 
+    /** Xóa tầng chưa có phòng. */
     @Transactional
     public void deleteFloor(String id) {
         Floor floor = findOrThrow(id);
@@ -113,6 +124,7 @@ public class FloorService {
         floorRepository.delete(floor);
     }
 
+    /** Gán dữ liệu gửi lên vào tầng (tòa phải tồn tại). */
     private void applyRequest(Floor floor, FloorRequest request) {
         Building building = buildingRepository
                 .findById(request.buildingId())
@@ -167,9 +179,9 @@ public class FloorService {
     @Transactional
     public void updateFloorGenders(Building building, Map<String, String> genderByFloorId) {
         List<Floor> floors = floorRepository.findByBuildingId(building.getId());
-        Map<String, Floor> byId = new java.util.HashMap<>();
+        Map<String, Floor> byId = new HashMap<>();
         floors.forEach(floor -> byId.put(floor.getId(), floor));
-        Map<Floor, Gender> changes = new java.util.LinkedHashMap<>();
+        Map<Floor, Gender> changes = new LinkedHashMap<>();
         genderByFloorId.forEach((floorId, value) -> {
             Floor floor = byId.get(floorId);
             if (floor == null) {
@@ -212,6 +224,7 @@ public class FloorService {
         floorRepository.saveAll(floors);
     }
 
+    /** Tầng có giường đang có người hoặc giữ chỗ. */
     private boolean inUse(Floor floor) {
         List<String> roomIds = roomRepository.findByFloorId(floor.getId()).stream().map(Room::getId).toList();
         return !roomIds.isEmpty()
@@ -219,6 +232,7 @@ public class FloorService {
                         || bedRepository.countByStatusAndRoom_IdIn(BedStatus.RESERVED, roomIds) > 0);
     }
 
+    /** Tầng kèm số phòng, tổng giường và giường có người. */
     private FloorResponse toResponse(Floor floor) {
         List<Room> rooms = roomRepository.findByFloorId(floor.getId());
         int roomCount = rooms.size();
@@ -231,12 +245,14 @@ public class FloorService {
         return FloorResponse.from(floor, roomCount, totalBeds, occupiedBeds);
     }
 
+    /** Tầng theo id; không thấy thì 404. */
     private Floor findOrThrow(String id) {
         return floorRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tầng"));
     }
 
+    /** Điều kiện tìm tầng theo tòa, trạng thái, từ khóa. */
     private Specification<Floor> buildSpecification(String buildingId, FloorStatus status, String keyword) {
         Specification<Floor> specification = (root, query, cb) -> cb.conjunction();
         if (buildingId != null) {
@@ -256,6 +272,7 @@ public class FloorService {
         return specification;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -263,6 +280,7 @@ public class FloorService {
         return value.trim();
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private FloorStatus parseStatus(String status) {
         if (status == null || status.isBlank() || status.equalsIgnoreCase("all")) {
             return null;
@@ -274,6 +292,7 @@ public class FloorService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(

@@ -28,11 +28,13 @@ public class PaymentLedgerService {
     private final List<PaymentLedgerSource> sources;
     private final CurrentUserService currentUser;
 
+    /** Tạo dịch vụ sổ thu gộp từ các nguồn (lệ phí đăng ký, hóa đơn). */
     public PaymentLedgerService(List<PaymentLedgerSource> sources, CurrentUserService currentUser) {
         this.sources = sources;
         this.currentUser = currentUser;
     }
 
+    /** Các khoản phải thu theo bộ lọc, hạn gần nhất trước. */
     @Transactional(readOnly = true)
     public PageResponse<ReceivableResponse> searchReceivables(PaymentLedgerSearchRequest request) {
         PaymentLedgerQuery query = start(request);
@@ -56,6 +58,7 @@ public class PaymentLedgerService {
                 rows.stream().filter(entry -> !entry.paid()).mapToLong(PaymentLedgerEntry::amount).sum());
     }
 
+    /** Các khoản đã thu theo bộ lọc, mới nhất trước. */
     @Transactional(readOnly = true)
     public PageResponse<PaymentTransactionResponse> searchTransactions(PaymentLedgerSearchRequest request) {
         PaymentLedgerQuery query = start(request);
@@ -66,6 +69,7 @@ public class PaymentLedgerService {
         return page(rows, query, PaymentTransactionResponse::from);
     }
 
+    /** Giá trị cho các ô lọc sổ thu. */
     @Transactional(readOnly = true)
     public PaymentFilterOptionsResponse filterOptions() {
         currentUser.requireStaff();
@@ -77,19 +81,23 @@ public class PaymentLedgerService {
                 .toList());
     }
 
+    /** Kiểm tra quyền nhân viên và đọc bộ lọc. */
     private PaymentLedgerQuery start(PaymentLedgerSearchRequest request) {
         currentUser.requireStaff();
         return new PaymentLedgerQuery(request);
     }
 
+    /** Mọi dòng sổ thu từ các nguồn. */
     private List<PaymentLedgerEntry> loadAll() {
         return sources.stream().flatMap(source -> source.load().stream()).toList();
     }
 
+    /** Số dòng theo trạng thái. */
     private long count(List<PaymentLedgerEntry> rows, PaymentLedgerStatus status) {
         return rows.stream().filter(entry -> entry.status() == status).count();
     }
 
+    /** Cắt một trang từ danh sách đã lọc và chuyển kiểu. */
     private <T> PageResponse<T> page(List<PaymentLedgerEntry> rows, PaymentLedgerQuery query,
             Function<PaymentLedgerEntry, T> mapper) {
         int fromIndex = Math.min(query.page() * query.size(), rows.size());

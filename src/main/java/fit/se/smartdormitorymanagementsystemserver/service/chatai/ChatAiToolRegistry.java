@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class ChatAiToolRegistry {
     private final List<ChatAiTool> tools;
 
+    /** Danh sách công cụ sắp theo tên; báo lỗi khi khởi động nếu trùng tên. */
     public ChatAiToolRegistry(List<ChatAiTool> tools) {
         this.tools = tools.stream().sorted(Comparator.comparing(ChatAiTool::name)).toList();
         long distinct = tools.stream().map(ChatAiTool::name).distinct().count();
@@ -30,10 +31,12 @@ public class ChatAiToolRegistry {
                 .toList();
     }
 
+    /** Công cụ theo tên. */
     public Optional<ChatAiTool> find(String name) {
         return tools.stream().filter(tool -> tool.name().equals(name)).findFirst();
     }
 
+    /** Người hỏi có được dùng công cụ không (đúng vai trò và có quyền cần thiết). */
     public boolean isPermitted(ChatAiTool tool, ChatAiCaller caller) {
         if (caller == null || caller.role() == null || !tool.allowedRoles().contains(caller.role())) {
             return false;
@@ -44,6 +47,7 @@ public class ChatAiToolRegistry {
         return tool.requiredAuthorities().stream().anyMatch(caller.authorities()::contains);
     }
 
+    /** Khai báo công cụ (tên, mô tả, JSON Schema tham số) gửi model. */
     public Map<String, Object> declaration(ChatAiTool tool) {
         Map<String, Object> properties = new LinkedHashMap<>();
         tool.parameters().forEach(parameter -> properties.put(parameter.name(), parameter.toJsonSchema()));
@@ -64,6 +68,7 @@ public class ChatAiToolRegistry {
         return declaration;
     }
 
+    /** Khai báo công cụ với mô tả riêng cho người hỏi. */
     public Map<String, Object> declaration(ChatAiTool tool, ChatAiCaller caller, ChatAiConfiguration configuration) {
         var result = declaration(tool);
         result.put("description", tool.descriptionFor(caller, configuration));

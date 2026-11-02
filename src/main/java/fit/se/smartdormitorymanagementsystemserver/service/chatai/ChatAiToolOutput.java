@@ -9,6 +9,7 @@ import tools.jackson.databind.JsonNode;
  * hiển thị thẳng cho người dùng.
  */
 public record ChatAiToolOutput(JsonNode data, List<ChatAiDataBlock> blocks) {
+    /** Kết quả công cụ: dữ liệu gửi model và các khối hiển thị cho người dùng. */
     public static ChatAiToolOutput of(JsonNode data, ChatAiDataBlock... blocks) {
         return new ChatAiToolOutput(data, List.of(blocks));
     }

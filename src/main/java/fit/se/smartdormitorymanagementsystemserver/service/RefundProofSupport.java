@@ -14,6 +14,7 @@ public class RefundProofSupport {
 
     private final AttachmentService attachmentService;
 
+    /** Tạo bộ kiểm tra chứng từ hoàn trả. */
     public RefundProofSupport(AttachmentService attachmentService) {
         this.attachmentService = attachmentService;
     }
@@ -32,6 +33,7 @@ public class RefundProofSupport {
         attachmentService.validateExists(ids);
     }
 
+    /** Ghi chú hoàn trả tối đa 300 ký tự. */
     public void validateNote(String refundNote) {
         if (refundNote != null && refundNote.trim().length() > MAX_NOTE_LENGTH) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Ghi chú hoàn trả tối đa 300 ký tự");

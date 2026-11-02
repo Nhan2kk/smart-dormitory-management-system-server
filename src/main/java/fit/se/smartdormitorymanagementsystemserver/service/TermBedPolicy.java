@@ -29,6 +29,7 @@ public class TermBedPolicy {
 
     private final RegistrationRepository registrationRepository;
 
+    /** Tạo chính sách giường theo kỳ ở. */
     public TermBedPolicy(RegistrationRepository registrationRepository) {
         this.registrationRepository = registrationRepository;
     }
@@ -68,6 +69,7 @@ public class TermBedPolicy {
         return freeFrom(bed, registrationRepository.findByBedIdAndStatusIn(bed.getId(), HOLDING_STATUSES), campaign);
     }
 
+    /** Ngày giường đang có người/giữ chỗ sẽ trống trước kỳ của đợt; không đặt trước được thì null. */
     private static LocalDate freeFrom(Bed bed, List<Registration> holders, RegistrationCampaign campaign) {
         if (bed.getStatus() != BedStatus.OCCUPIED && bed.getStatus() != BedStatus.RESERVED) {
             return null;

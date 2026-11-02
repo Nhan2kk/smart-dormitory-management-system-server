@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityEscalationService;
 import java.time.Instant;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,9 +26,10 @@ public class RoomUtilityScheduler {
   private final RoomUtilityNotificationService delivery;
   private final RoomUtilityEscalationService escalation;
 
+  /** Mỗi phút: đẩy các mốc nhắc/quá hạn của hóa đơn điện nước chưa thanh toán. */
   @Scheduled(fixedDelay = 60000, initialDelay = 60000, scheduler = "roomUtilityTaskScheduler")
   public void scanReminders() {
-    for (var bill : bills.findByStatusInOrderByDueAtAsc(java.util.List.of("PENDING", "OVERDUE"))) {
+    for (var bill : bills.findByStatusInOrderByDueAtAsc(List.of("PENDING", "OVERDUE"))) {
       try {
         escalation.advance(bill.getId(), Instant.now());
       } catch (Exception e) {
@@ -36,6 +38,7 @@ public class RoomUtilityScheduler {
     }
   }
 
+  /** Mỗi phút: tự chốt hóa đơn điện nước cho các phòng đến hạn; lỗi thì ghi nhận lý do. */
   @Scheduled(fixedDelay = 60000, initialDelay = 60000, scheduler = "roomUtilityTaskScheduler")
   public void scanClosing() {
     for (var room : rooms.findAll()) {
@@ -52,6 +55,7 @@ public class RoomUtilityScheduler {
     }
   }
 
+  /** Mỗi phút: gửi tối đa 100 thông báo điện nước đang chờ. */
   @Scheduled(fixedDelay = 60000, initialDelay = 60000, scheduler = "roomUtilityTaskScheduler")
   public void deliverNotifications() {
     for (var n : outbox.findTop100ByDeliveredAtIsNullOrderByCreatedAtAsc()) {

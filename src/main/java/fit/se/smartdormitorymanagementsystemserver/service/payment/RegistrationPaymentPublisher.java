@@ -10,22 +10,28 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+/** Đẩy sự kiện thanh toán realtime (WebSocket) cho sinh viên sau khi giao dịch DB đã commit. */
 @Component
 public class RegistrationPaymentPublisher {
     private static final Logger log = LoggerFactory.getLogger(RegistrationPaymentPublisher.class);
     private final SimpMessagingTemplate messaging;
     private final UserRepository users;
+    /** Tạo bộ phát sự kiện dùng STOMP và kho tài khoản. */
     public RegistrationPaymentPublisher(SimpMessagingTemplate messaging, UserRepository users) {
-        this.messaging = messaging; this.users = users;
+        this.messaging = messaging;
+        this.users = users;
     }
+    /** Báo thay đổi thanh toán lệ phí đăng ký. */
     public void publish(String studentId, RegistrationPaymentEvent event) {
         sendAfterCommit(studentId, "/queue/registration-payments", event);
     }
 
+    /** Báo thay đổi thanh toán hóa đơn. */
     public void publishBill(String studentId, BillPaymentEvent event) {
         sendAfterCommit(studentId, "/queue/bill-payments", event);
     }
 
+    /** Gửi tới hàng đợi riêng của sinh viên sau khi commit (gửi ngay nếu không có giao dịch). */
     private void sendAfterCommit(String studentId, String destination, Object event) {
         Runnable send = () -> {
             try {
@@ -36,7 +42,10 @@ public class RegistrationPaymentPublisher {
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { send.run(); }
+                @Override
+                public void afterCommit() {
+                    send.run();
+                }
             });
         } else send.run();
     }

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
+/** Công cụ chat AI: bậc giá điện/nước đang có hiệu lực hôm nay. */
 @Component
 public class UtilityTariffTool extends PublicDataChatAiTool {
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -19,22 +20,26 @@ public class UtilityTariffTool extends PublicDataChatAiTool {
 
     private final UtilityTariffService tariffs;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public UtilityTariffTool(ChatAiDataShaper shaper, DatabaseQueryReader reader, UtilityTariffService tariffs) {
         super(shaper, reader);
         this.tariffs = tariffs;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "bieu_gia_dien_nuoc";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Bậc giá điện/nước đang có hiệu lực hôm nay; chỉ trả giá từ database, không suy đoán khi chưa "
                 + "cấu hình.";
     }
 
+    /** Thực thi công cụ: bậc giá điện/nước đang có hiệu lực hôm nay. */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         List<Map<String, Object>> rows = new ArrayList<>();

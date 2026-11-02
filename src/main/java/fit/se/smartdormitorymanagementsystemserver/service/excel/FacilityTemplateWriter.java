@@ -17,10 +17,10 @@ import java.util.List;
 import java.util.Objects;
 import org.apache.poi.ss.util.CellAddress;
 import org.apache.poi.ss.util.CellRangeAddressList;
+import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFDataValidation;
 import org.apache.poi.xssf.usermodel.XSSFDataValidationHelper;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
-import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -47,12 +47,14 @@ public class FacilityTemplateWriter {
     private final FloorRepository floors;
     private final RoomRepository rooms;
 
+    /** Tạo bộ ghi file mẫu dùng danh mục tòa, tầng, phòng hiện có. */
     public FacilityTemplateWriter(BuildingRepository buildings, FloorRepository floors, RoomRepository rooms) {
         this.buildings = buildings;
         this.floors = floors;
         this.rooms = rooms;
     }
 
+    /** File Excel mẫu nhập: sheet nhập liệu, hướng dẫn từng cột và danh mục tòa/tầng/phòng tra cứu. */
     @Transactional(readOnly = true)
     public byte[] template(String kindPath) {
         FacilityTemplateSpec spec = FacilityTemplateSpec.of(ImportKind.fromPath(kindPath));
@@ -98,6 +100,7 @@ public class FacilityTemplateWriter {
         }
     }
 
+    /** File Excel liệt kê các dòng lỗi của lần nhập. */
     public byte[] errors(List<RowError> errors) {
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
             ExcelStyleSet styles = new ExcelStyleSet(workbook, ExcelPalette.fromHex(ExcelPalette.DEFAULT_ACCENT));
@@ -115,12 +118,14 @@ public class FacilityTemplateWriter {
         }
     }
 
+    /** Các cột của sheet nhập liệu. */
     private static List<ExcelColumn<Void>> dataColumns(FacilityTemplateSpec spec) {
         return spec.columns().stream()
                 .map(column -> new ExcelColumn<Void>(column.header(), column.width(), column.align(), row -> ""))
                 .toList();
     }
 
+    /** Các cột của sheet hướng dẫn. */
     private static List<ExcelColumn<FacilityImportColumn>> guideColumns() {
         return List.of(
                 ExcelColumn.left("Cột", 30, FacilityImportColumn::header),
@@ -129,6 +134,7 @@ public class FacilityTemplateWriter {
                 ExcelColumn.text("Ví dụ", 24, FacilityImportColumn::example));
     }
 
+    /** Các cột của sheet danh mục. */
     private static List<ExcelColumn<CatalogEntry>> catalogColumns() {
         return List.of(
                 ExcelColumn.center("Loại", 10, CatalogEntry::type),
@@ -138,6 +144,7 @@ public class FacilityTemplateWriter {
                 ExcelColumn.center("Tầng", 14, CatalogEntry::floor));
     }
 
+    /** Các cột của file lỗi. */
     private static List<ExcelColumn<RowError>> errorColumns() {
         return List.of(
                 ExcelColumn.center("Dòng", 10, error -> String.valueOf(error.rowNumber())),
@@ -172,6 +179,7 @@ public class FacilityTemplateWriter {
         return entries;
     }
 
+    /** Thêm danh sách chọn cho các cột chỉ nhận giá trị cố định. */
     private static void addChoicePickers(XSSFSheet sheet, List<FacilityImportColumn> columns) {
         XSSFDataValidationHelper helper = new XSSFDataValidationHelper(sheet);
         for (int index = 0; index < columns.size(); index++) {
@@ -194,11 +202,13 @@ public class FacilityTemplateWriter {
         }
     }
 
+    /** Ghi chú hiển thị ở tiêu đề cột: quy tắc và ví dụ. */
     private static String headerNote(FacilityImportColumn column) {
         String example = column.example().isBlank() ? "" : "\nVí dụ: " + column.example();
         return (column.required() ? "Bắt buộc. " : "Tùy chọn. ") + column.rule() + example;
     }
 
+    /** Ghi workbook ra mảng byte. */
     private static byte[] write(XSSFWorkbook workbook) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         workbook.write(output);

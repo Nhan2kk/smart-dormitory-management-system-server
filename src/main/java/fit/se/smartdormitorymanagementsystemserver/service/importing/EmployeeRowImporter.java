@@ -21,6 +21,7 @@ class EmployeeRowImporter extends RowImporter {
     private final EmployeeService employeeService;
     private final EnumLabelResolver labels;
 
+    /** Bộ nhập dòng nhân viên. */
     EmployeeRowImporter(
             Validator validator, UserRepository users, EmployeeService employeeService, EnumLabelResolver labels) {
         super(validator);
@@ -29,6 +30,7 @@ class EmployeeRowImporter extends RowImporter {
         this.labels = labels;
     }
 
+    /** Loại dữ liệu: nhân viên. */
     @Override
     ImportKind kind() {
         return ImportKind.EMPLOYEES;
@@ -45,6 +47,7 @@ class EmployeeRowImporter extends RowImporter {
         return keys;
     }
 
+    /** Nhập một dòng nhân viên: tạo mới hoặc cập nhật theo tên đăng nhập; trả true nếu là tạo mới. */
     @Override
     boolean importRow(ImportRow row, Context context) {
         String username = row.required("username");

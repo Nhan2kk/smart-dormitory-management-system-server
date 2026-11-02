@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.UtilityReportStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityBillRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityReportRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
@@ -65,7 +66,7 @@ public class RoomUtilityEscalationService {
         || now.isBefore(b.getDueSoonAt())
         || !now.isBefore(b.getDueAt())) return;
     b.setDueSoonNotifiedAt(now);
-    long hours = Math.max(1, java.time.Duration.between(now, b.getDueAt()).toHours());
+    long hours = Math.max(1, Duration.between(now, b.getDueAt()).toHours());
     notifier.notifyBill(
         b,
         "DUE_SOON",

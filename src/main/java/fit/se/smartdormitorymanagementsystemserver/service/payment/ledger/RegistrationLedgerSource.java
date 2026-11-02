@@ -26,6 +26,7 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
     private final RegistrationPaymentAttemptRepository attempts;
     private final PaymentStudentDirectory directory;
 
+    /** Nguồn sổ thu từ lệ phí đăng ký ở KTX. */
     public RegistrationLedgerSource(RegistrationRepository registrations,
             RegistrationPaymentAttemptRepository attempts, PaymentStudentDirectory directory) {
         this.registrations = registrations;
@@ -33,16 +34,19 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
         this.directory = directory;
     }
 
+    /** Lệ phí của mọi đơn ở trạng thái phải/đã thanh toán dạng dòng sổ thu. */
     @Override
     public List<PaymentLedgerEntry> load() {
         return toEntries(registrations.findByStatusIn(PAYABLE));
     }
 
+    /** Lệ phí đăng ký của một sinh viên dạng dòng sổ thu. */
     @Override
     public List<PaymentLedgerEntry> loadForStudent(String studentId) {
         return toEntries(registrations.findByStudent_IdAndStatusIn(studentId, PAYABLE));
     }
 
+    /** Chuyển đơn đăng ký thành dòng sổ thu (nạp sinh viên và lượt QR theo lô). */
     private List<PaymentLedgerEntry> toEntries(List<Registration> rows) {
         if (rows.isEmpty()) return List.of();
         Map<String, RegistrationPaymentAttempt> paidAttempts = attempts.findByStatus(PaymentAttemptStatus.PAID)
@@ -57,6 +61,7 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
                 .toList();
     }
 
+    /** Một dòng sổ thu từ đơn: số tiền, hạn thanh toán, trạng thái. */
     private PaymentLedgerEntry toEntry(Registration row, Student student, RegistrationPaymentAttempt attempt,
             OffsetDateTime now) {
         boolean paid = row.getStatus() != RegistrationStatus.PENDING_PAYMENT;

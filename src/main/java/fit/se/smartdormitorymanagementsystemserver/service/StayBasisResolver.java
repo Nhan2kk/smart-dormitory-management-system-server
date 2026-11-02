@@ -32,6 +32,7 @@ public class StayBasisResolver {
     private final CheckInRecordRepository checkInRecordRepository;
     private final ResidencyRecordRepository residencyRecordRepository;
 
+    /** Tạo bộ xác định căn cứ lưu trú. */
     public StayBasisResolver(
             RegistrationRepository registrationRepository,
             CheckInRecordRepository checkInRecordRepository,
@@ -50,6 +51,7 @@ public class StayBasisResolver {
             Registration registration, BigDecimal totalMonths, LocalDate periodStart, BigDecimal monthlyPrice,
             boolean fixedTerm) {}
 
+    /** Căn cứ lưu trú hiện tại của sinh viên (đơn đăng ký, kỳ ở, giá); không có thì rỗng. */
     public Optional<StayBasis> resolve(String studentId) {
         Optional<Registration> current = currentFixedTermRegistration(studentId);
         if (current.isPresent()) {

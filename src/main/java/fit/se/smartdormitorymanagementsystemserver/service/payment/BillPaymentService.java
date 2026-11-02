@@ -30,6 +30,7 @@ public class BillPaymentService {
     private final PaymentCodeGenerator codes;
     private final VietQrUrlBuilder qrUrls;
 
+    /** Tạo dịch vụ thanh toán hóa đơn qua QR SePay. */
     public BillPaymentService(SepayProperties properties, BillRepository bills, BillPaymentAttemptRepository attempts,
             CurrentUserService currentUser, PaymentCodeGenerator codes, VietQrUrlBuilder qrUrls) {
         this.properties = properties;
@@ -40,6 +41,7 @@ public class BillPaymentService {
         this.qrUrls = qrUrls;
     }
 
+    /** Tạo (hoặc dùng lại) lượt thanh toán QR cho hóa đơn của sinh viên đang đăng nhập. */
     @Transactional
     public BillPaymentQrResponse initPayment(String billId) {
         if (!properties.isEnabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SePay is not configured");
@@ -67,6 +69,7 @@ public class BillPaymentService {
                 attempt.getQrExpiresAt(), now, attempt.getStatus().name(), bill.getStatus().name());
     }
 
+    /** Trạng thái thanh toán hóa đơn và lượt QR gần nhất. */
     @Transactional(readOnly = true)
     public BillPaymentStatusResponse getStatus(String billId) {
         Bill bill = owned(billId);
@@ -86,6 +89,7 @@ public class BillPaymentService {
                 bill.getPaidAt(), now);
     }
 
+    /** Đánh dấu hết hạn mọi lượt QR đang chờ của hóa đơn. */
     public void expireAttemptsOf(Bill bill) {
         for (BillPaymentAttempt attempt : attempts.findByBill_IdAndStatus(bill.getId(), PaymentAttemptStatus.PENDING)) {
             attempt.setStatus(PaymentAttemptStatus.EXPIRED);
@@ -93,10 +97,12 @@ public class BillPaymentService {
         }
     }
 
+    /** Hóa đơn còn thanh toán được (chờ hoặc từng lỗi). */
     public static boolean payable(Bill bill) {
         return bill.getStatus() == BillStatus.PENDING || bill.getStatus() == BillStatus.FAILED;
     }
 
+    /** Số tiền nguyên (VNĐ) của hóa đơn; không phải số nguyên thì báo lỗi. */
     private long amountOf(Bill bill) {
         try {
             long amount = bill.getAmount().longValueExact();
@@ -107,18 +113,21 @@ public class BillPaymentService {
         }
     }
 
+    /** Hóa đơn của sinh viên đang đăng nhập, khóa ghi. */
     private Bill ownedLocked(String billId) {
         Bill bill = bills.findLockedById(billId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hoá đơn"));
         return requireOwner(bill);
     }
 
+    /** Hóa đơn của sinh viên đang đăng nhập. */
     private Bill owned(String billId) {
         Bill bill = bills.findById(billId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hoá đơn"));
         return requireOwner(bill);
     }
 
+    /** Báo lỗi 403 nếu hóa đơn không thuộc sinh viên đang đăng nhập. */
     private Bill requireOwner(Bill bill) {
         if (!bill.studentId().equals(currentUser.getCurrentStudent().getId())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hoá đơn");

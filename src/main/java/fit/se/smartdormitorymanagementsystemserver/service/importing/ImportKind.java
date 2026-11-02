@@ -13,6 +13,7 @@ public enum ImportKind {
     private final String path;
     private final String identityField;
 
+    /** Loại dữ liệu nhập với đường dẫn API và trường định danh. */
     ImportKind(String path, String identityField) {
         this.path = path;
         this.identityField = identityField;
@@ -23,10 +24,12 @@ public enum ImportKind {
         return path;
     }
 
+    /** Trường định danh để phát hiện dòng trùng. */
     public String identityField() {
         return identityField;
     }
 
+    /** Loại dữ liệu theo đường dẫn API; không hợp lệ thì báo lỗi. */
     public static ImportKind fromPath(String value) {
         return Arrays.stream(values())
                 .filter(kind -> kind.path.equals(value))

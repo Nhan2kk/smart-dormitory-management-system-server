@@ -1,28 +1,28 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import java.util.stream.Collectors;
-import java.util.Set;
-import java.util.Locale;
-import java.util.Comparator;
-import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
-import fit.se.smartdormitorymanagementsystemserver.models.Room;
-import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotRoomSnapshotResponse;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotDeviceSummaryResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotRoomSnapshotResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotDeviceStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.IotDevice;
+import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import jakarta.annotation.PostConstruct;
 import jakarta.persistence.criteria.Predicate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -31,6 +31,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý thiết bị IoT và ảnh chụp số người ở của các phòng cho IoT Service. */
 @Service
 public class IotDeviceService {
     private final EntityReferenceResolver references;
@@ -39,6 +40,7 @@ public class IotDeviceService {
     private final RoomRepository roomRepository;
     private final ResidencyRecordRepository residencyRecordRepository;
 
+    /** Tạo dịch vụ thiết bị IoT. */
     public IotDeviceService(EntityReferenceResolver references, IotDeviceRepository iotDeviceRepository,
             RoomRepository roomRepository, ResidencyRecordRepository residencyRecordRepository) {
         this.references = references;
@@ -47,6 +49,7 @@ public class IotDeviceService {
         this.residencyRecordRepository = residencyRecordRepository;
     }
 
+    /** Khi chưa có thiết bị: tạo sẵn thiết bị cho các phòng KTX (dữ liệu khởi tạo). */
     @PostConstruct
     public void seedInitialDevicesIfEmpty() {
         // Cấu hình gắn thiết bị ESP IoT cho toàn bộ 30 phòng KTX
@@ -130,6 +133,7 @@ public class IotDeviceService {
         }
     }
 
+    /** Danh sách thiết bị theo từ khóa, tòa, trạng thái; phân trang (tối đa 500). */
     @Transactional(readOnly = true)
     public PageResponse<IotDeviceResponse> getDevices(
             int page, int size, String keyword, String buildingCode, String statusStr) {
@@ -150,6 +154,7 @@ public class IotDeviceService {
         return PageResponse.from(resultPage.map(this::toResponse));
     }
 
+    /** Số thiết bị theo trạng thái. */
     @Transactional(readOnly = true)
     public IotDeviceSummaryResponse getSummary() {
         long total = iotDeviceRepository.count();
@@ -165,6 +170,7 @@ public class IotDeviceService {
                 .build();
     }
 
+    /** Chi tiết thiết bị; không thấy thì 404. */
     @Transactional(readOnly = true)
     public IotDeviceResponse getDeviceById(String id) {
         IotDevice device = iotDeviceRepository.findById(id)
@@ -172,6 +178,7 @@ public class IotDeviceService {
         return toResponse(device);
     }
 
+    /** Đăng ký thiết bị (mã không trùng) và gán phòng. */
     @Transactional
     public IotDeviceResponse createDevice(IotDeviceRequest request) {
         if (iotDeviceRepository.existsByDeviceId(request.getDeviceId().trim())) {
@@ -197,6 +204,7 @@ public class IotDeviceService {
         return toResponse(iotDeviceRepository.save(device));
     }
 
+    /** Cập nhật thiết bị và phòng gán. */
     @Transactional
     public IotDeviceResponse updateDevice(String id, IotDeviceRequest request) {
         IotDevice device = iotDeviceRepository.findById(id)
@@ -225,6 +233,7 @@ public class IotDeviceService {
         return toResponse(iotDeviceRepository.save(device));
     }
 
+    /** Xóa thiết bị; không thấy thì 404. */
     @Transactional
     public void deleteDevice(String id) {
         if (!iotDeviceRepository.existsById(id)) {
@@ -233,6 +242,7 @@ public class IotDeviceService {
         iotDeviceRepository.deleteById(id);
     }
 
+    /** Đánh dấu thiết bị vừa liên lạc: ONLINE và cập nhật lần ping. */
     @Transactional
     public IotDeviceResponse pingDevice(String deviceId) {
         IotDevice device = iotDeviceRepository.findByDeviceId(deviceId)
@@ -242,6 +252,7 @@ public class IotDeviceService {
         return toResponse(iotDeviceRepository.save(device));
     }
 
+    /** Điều kiện tìm thiết bị theo từ khóa, tòa, trạng thái. */
     private Specification<IotDevice> buildSpecification(
             String keyword, String buildingCode, IotDeviceStatus status) {
         return (root, query, cb) -> {
@@ -268,6 +279,7 @@ public class IotDeviceService {
         };
     }
 
+    /** Thiết bị trả về. */
     private IotDeviceResponse toResponse(IotDevice device) {
         return IotDeviceResponse.builder()
                 .id(device.getId())
@@ -291,6 +303,7 @@ public class IotDeviceService {
                 .build();
     }
 
+    /** Ảnh chụp các phòng: sức chứa, trạng thái, số người đang ở và có thiết bị thật hay không. */
     @Transactional(readOnly = true)
     public IotRoomSnapshotResponse snapshot() {
         Set<String> assignedRooms = iotDeviceRepository.findAll().stream()

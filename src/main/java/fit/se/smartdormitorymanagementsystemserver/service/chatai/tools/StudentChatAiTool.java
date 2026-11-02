@@ -15,15 +15,18 @@ abstract class StudentChatAiTool implements ChatAiTool {
 
     protected final ChatAiDataShaper shaper;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     protected StudentChatAiTool(ChatAiDataShaper shaper) {
         this.shaper = shaper;
     }
 
+    /** Nhóm công cụ: quản lý, sinh viên hay dữ liệu chung. */
     @Override
     public ChatAiToolScope scope() {
         return ChatAiToolScope.PERSONAL;
     }
 
+    /** Vai trò được dùng công cụ. */
     @Override
     public Set<UserRole> allowedRoles() {
         return Set.of(UserRole.STUDENT);

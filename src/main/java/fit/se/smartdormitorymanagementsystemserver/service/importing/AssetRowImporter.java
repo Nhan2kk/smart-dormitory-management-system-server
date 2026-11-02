@@ -13,6 +13,7 @@ class AssetRowImporter extends RowImporter {
     private final AssetService assetService;
     private final EnumLabelResolver labels;
 
+    /** Bộ nhập dòng tài sản. */
     AssetRowImporter(Validator validator, AssetRepository assets, AssetService assetService, EnumLabelResolver labels) {
         super(validator);
         this.assets = assets;
@@ -20,11 +21,13 @@ class AssetRowImporter extends RowImporter {
         this.labels = labels;
     }
 
+    /** Loại dữ liệu: tài sản. */
     @Override
     ImportKind kind() {
         return ImportKind.ASSETS;
     }
 
+    /** Nhập một dòng tài sản: tạo mới hoặc cập nhật theo mã; trả true nếu là tạo mới. */
     @Override
     boolean importRow(ImportRow row, Context context) {
         String code = row.required("code");

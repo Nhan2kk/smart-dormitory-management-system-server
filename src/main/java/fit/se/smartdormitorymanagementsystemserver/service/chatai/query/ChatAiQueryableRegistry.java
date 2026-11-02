@@ -37,6 +37,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ChatAiQueryableRegistry {
+    /** Kiểu trường truy vấn được. */
     public enum FieldType { TEXT, NUMBER, MONEY, DATE, ENUM, BOOLEAN }
 
     /** Phạm vi bắt buộc áp khi sinh viên tra cứu; {@code null} trong {@link Entity} = sinh viên không được xem. */
@@ -55,9 +56,11 @@ public class ChatAiQueryableRegistry {
         OWNER
     }
 
+    /** Một trường được phép truy vấn: kiểu, có lọc/nhóm được không, có nhạy cảm không, đường dẫn thuộc tính. */
     public record QueryableField(
             String name, FieldType type, boolean filterable, boolean groupable, boolean sensitive, String path) {}
 
+    /** Một thực thể được phép truy vấn: quyền cần có, nguồn dữ liệu, phạm vi sinh viên, các trường. */
     public record Entity(
             String name,
             String description,
@@ -69,6 +72,7 @@ public class ChatAiQueryableRegistry {
             String ownerPath,
             List<QueryableField> fields) {
 
+        /** Trường theo tên; không có thì báo lỗi. */
         public QueryableField field(String name) {
             return fields.stream()
                     .filter(field -> field.name().equals(name))
@@ -90,15 +94,18 @@ public class ChatAiQueryableRegistry {
     private final List<Entity> entities;
     private final ChatAiConfigurationRepository configurations;
 
+    /** Danh mục thực thể truy vấn được, đọc cấu hình bật/tắt nguồn dữ liệu. */
     public ChatAiQueryableRegistry(ChatAiConfigurationRepository configurations) {
         this.configurations = configurations;
         this.entities = List.copyOf(catalog());
     }
 
+    /** Các thực thể người hỏi được truy vấn theo quyền và cấu hình. */
     public List<Entity> available(ChatAiCaller caller, ChatAiConfiguration configuration) {
         return entities.stream().filter(entity -> permitted(entity, caller, configuration)).toList();
     }
 
+    /** Thực thể theo tên nếu người hỏi được phép; không thì báo lỗi. */
     public Entity require(String name, ChatAiCaller caller) {
         ChatAiConfiguration configuration = configurations.findById("DEFAULT").orElse(null);
         return entities.stream()
@@ -108,6 +115,7 @@ public class ChatAiQueryableRegistry {
                         "Thực thể không tồn tại, nguồn bị tắt hoặc tài khoản chưa được cấp quyền."));
     }
 
+    /** Người hỏi có được truy vấn thực thể không (vai trò, quyền, nguồn dữ liệu đang bật). */
     public boolean permitted(Entity entity, ChatAiCaller caller, ChatAiConfiguration configuration) {
         if (caller == null || caller.role() == null) return false;
         if (entity.adminOnly() && caller.role() != UserRole.ADMIN) return false;
@@ -129,6 +137,7 @@ public class ChatAiQueryableRegistry {
 
     // ---------------------------------------------------------------- Danh mục
 
+    /** Khai báo toàn bộ thực thể và trường cho phép truy vấn. */
     private static List<Entity> catalog() {
         String facility = ChatAiDataSources.FACILITY_DATA;
         String management = ChatAiDataSources.MANAGEMENT_DATA;
@@ -223,6 +232,7 @@ public class ChatAiQueryableRegistry {
         private StudentScope studentScope;
         private String ownerPath;
 
+        /** Bắt đầu khai báo một thực thể. */
         EntityBuilder(String name, String description, Class<?> entityClass, String source) {
             this.name = name;
             this.description = description;
@@ -230,51 +240,62 @@ public class ChatAiQueryableRegistry {
             this.source = source;
         }
 
+        /** Quyền cần có để truy vấn thực thể. */
         EntityBuilder authority(String value) {
             authority = value;
             return this;
         }
 
+        /** Chỉ ADMIN được truy vấn. */
         EntityBuilder adminOnly() {
             adminOnly = true;
             return this;
         }
 
+        /** Phạm vi bắt buộc khi sinh viên truy vấn. */
         EntityBuilder student(StudentScope scope) {
             studentScope = scope;
             return this;
         }
 
+        /** Sinh viên chỉ xem bản ghi của chính mình theo đường dẫn chủ sở hữu. */
         EntityBuilder owner(String path) {
             studentScope = StudentScope.OWNER;
             ownerPath = path;
             return this;
         }
 
+        /** Trường văn bản cùng tên thuộc tính. */
         EntityBuilder text(String fieldName) {
             return text(fieldName, fieldName);
         }
 
+        /** Trường văn bản ánh xạ tới đường dẫn thuộc tính. */
         EntityBuilder text(String fieldName, String path) {
             return field(fieldName, FieldType.TEXT, path);
         }
 
+        /** Trường số. */
         EntityBuilder number(String fieldName) {
             return field(fieldName, FieldType.NUMBER, fieldName);
         }
 
+        /** Trường tiền. */
         EntityBuilder money(String fieldName) {
             return field(fieldName, FieldType.MONEY, fieldName);
         }
 
+        /** Trường ngày/thời gian. */
         EntityBuilder date(String fieldName) {
             return field(fieldName, FieldType.DATE, fieldName);
         }
 
+        /** Trường enum. */
         EntityBuilder enumeration(String fieldName) {
             return field(fieldName, FieldType.ENUM, fieldName);
         }
 
+        /** Trường đúng/sai. */
         EntityBuilder bool(String fieldName) {
             return field(fieldName, FieldType.BOOLEAN, fieldName);
         }
@@ -285,6 +306,7 @@ public class ChatAiQueryableRegistry {
             return this;
         }
 
+        /** Hoàn tất khai báo thực thể. */
         Entity build() {
             return new Entity(
                     name, description, entityClass, authority, source, adminOnly, studentScope, ownerPath,

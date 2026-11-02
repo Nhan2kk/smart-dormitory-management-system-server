@@ -4,24 +4,25 @@ import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecord
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
+import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
-import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Map;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
+/** Điện nước của phòng sinh viên đang ở theo tháng (lấy từ IoT Service, kèm ước tính tiền). */
 @Service
 public class StudentUtilitiesService {
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -33,6 +34,7 @@ public class StudentUtilitiesService {
     private final UtilityTariffService pricing;
     private final ObjectMapper mapper;
 
+    /** Tạo dịch vụ điện nước cho sinh viên. */
     public StudentUtilitiesService(
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService,
@@ -48,6 +50,7 @@ public class StudentUtilitiesService {
         this.mapper = mapper;
     }
 
+    /** JSON điện nước tháng (YYYY-MM) của phòng sinh viên, chỉ từ lúc nhận phòng, kèm ước tính tiền theo biểu giá. */
     public String getMyUtilities(String month) {
         if (month == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Thiếu tháng cần xem");
@@ -151,6 +154,7 @@ public class StudentUtilitiesService {
         result.set(readingsKey, kept);
     }
 
+    /** Thời điểm ghi của chỉ số (số giây hoặc chuỗi ISO); sai thì null. */
     private static Instant recordedAt(JsonNode value) {
         if (value == null) return null;
         try {
@@ -167,6 +171,7 @@ public class StudentUtilitiesService {
         return null;
     }
 
+    /** Cộng sản lượng các chỉ số và thêm ước tính tiền, trạng thái giá và phiên bản giá vào kết quả. */
     private void addEstimate(ObjectNode result, String readingsKey, String commodity, String outputKey,
                              YearMonth month, boolean historical) {
         BigDecimal quantity = BigDecimal.ZERO;
@@ -192,5 +197,6 @@ public class StudentUtilitiesService {
         if (tariff != null) result.put(readingsKey + "TariffVersionId", tariff.getId());
     }
 
+    /** Mốc bắt đầu được xem dữ liệu và nguồn của mốc. */
     private record VisibleFrom(Instant at, String source) {}
 }

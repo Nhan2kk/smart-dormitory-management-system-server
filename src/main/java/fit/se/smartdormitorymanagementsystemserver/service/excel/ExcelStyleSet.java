@@ -36,6 +36,7 @@ public final class ExcelStyleSet {
     private final XSSFCellStyle[] bodyCenter = new XSSFCellStyle[2];
     private final XSSFCellStyle[] bodyText = new XSSFCellStyle[2];
 
+    /** Tạo sẵn các kiểu ô dùng chung của workbook theo bảng màu. */
     public ExcelStyleSet(XSSFWorkbook workbook, ExcelPalette palette) {
         this.workbook = workbook;
         this.palette = palette;
@@ -58,18 +59,22 @@ public final class ExcelStyleSet {
         }
     }
 
+    /** Kiểu dòng tiêu đề. */
     public XSSFCellStyle title() {
         return title;
     }
 
+    /** Kiểu dòng phụ đề. */
     public XSSFCellStyle subtitle() {
         return subtitle;
     }
 
+    /** Kiểu ô tiêu đề cột. */
     public XSSFCellStyle header() {
         return header;
     }
 
+    /** Kiểu ô ghi chú. */
     public XSSFCellStyle note() {
         return note;
     }
@@ -104,6 +109,7 @@ public final class ExcelStyleSet {
         };
     }
 
+    /** Ô tiêu đề cột: chữ trắng đậm trên nền màu nhấn. */
     private XSSFCellStyle headerStyle() {
         XSSFCellStyle style = textStyle(font(10, true, WHITE), HorizontalAlignment.CENTER);
         style.setFillForegroundColor(color(palette.accent()));
@@ -113,6 +119,7 @@ public final class ExcelStyleSet {
         return style;
     }
 
+    /** Ô tiêu đề lớn căn trái. */
     private XSSFCellStyle bannerStyle(XSSFFont font) {
         XSSFCellStyle style = textStyle(font, HorizontalAlignment.LEFT);
         style.setFillForegroundColor(color(palette.accent()));
@@ -122,6 +129,7 @@ public final class ExcelStyleSet {
         return style;
     }
 
+    /** Ô nhãn có nền màu, căn giữa. */
     private XSSFCellStyle chipStyle(XSSFFont font, byte[] fill) {
         XSSFCellStyle style = textStyle(font, HorizontalAlignment.CENTER);
         style.setFillForegroundColor(color(fill));
@@ -130,6 +138,7 @@ public final class ExcelStyleSet {
         return style;
     }
 
+    /** Ô ghi chú chữ thường, xuống dòng. */
     private XSSFCellStyle noteStyle() {
         XSSFCellStyle style = textStyle(font(10, false, TEXT), HorizontalAlignment.LEFT);
         style.setFillForegroundColor(color(palette.note()));
@@ -139,6 +148,7 @@ public final class ExcelStyleSet {
         return style;
     }
 
+    /** Ô dữ liệu theo căn lề, có/không tô dòng xen kẽ, có/không định dạng văn bản. */
     private XSSFCellStyle bodyStyle(boolean striped, HorizontalAlignment alignment, boolean textFormat) {
         XSSFCellStyle style = textStyle(font(10, false, TEXT), alignment);
         if (striped) {
@@ -153,6 +163,7 @@ public final class ExcelStyleSet {
         return style;
     }
 
+    /** Kiểu ô cơ bản: font, căn lề, căn giữa dọc, xuống dòng. */
     private XSSFCellStyle textStyle(XSSFFont font, HorizontalAlignment alignment) {
         XSSFCellStyle style = workbook.createCellStyle();
         style.setFont(font);
@@ -161,6 +172,7 @@ public final class ExcelStyleSet {
         return style;
     }
 
+    /** Viền mảnh bốn cạnh với màu cho trước. */
     private void applyBorder(XSSFCellStyle style, byte[] rgb) {
         XSSFColor borderColor = color(rgb);
         style.setBorderTop(BorderStyle.THIN);
@@ -173,6 +185,7 @@ public final class ExcelStyleSet {
         style.setRightBorderColor(borderColor);
     }
 
+    /** Font Arial với cỡ, độ đậm và màu cho trước. */
     private XSSFFont font(int size, boolean bold, byte[] rgb) {
         XSSFFont font = workbook.createFont();
         font.setFontName(FONT);
@@ -182,6 +195,7 @@ public final class ExcelStyleSet {
         return font;
     }
 
+    /** Màu XSSF từ RGB. */
     private XSSFColor color(byte[] rgb) {
         return new XSSFColor(rgb, workbook.getStylesSource().getIndexedColors());
     }

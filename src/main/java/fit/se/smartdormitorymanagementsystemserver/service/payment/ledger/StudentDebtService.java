@@ -38,17 +38,20 @@ public class StudentDebtService {
     private final CurrentUserService currentUser;
     private final Clock clock;
 
+    /** Tạo dịch vụ công nợ sinh viên dùng đồng hồ hệ thống. */
     @Autowired
     public StudentDebtService(List<PaymentLedgerSource> sources, CurrentUserService currentUser) {
         this(sources, currentUser, Clock.systemUTC());
     }
 
+    /** Tạo dịch vụ công nợ với đồng hồ cho trước (để kiểm thử). */
     StudentDebtService(List<PaymentLedgerSource> sources, CurrentUserService currentUser, Clock clock) {
         this.sources = sources;
         this.currentUser = currentUser;
         this.clock = clock;
     }
 
+    /** Tổng nợ, số khoản quá hạn và sắp đến hạn của sinh viên đang đăng nhập. */
     @Transactional(readOnly = true)
     public StudentDebtSummaryResponse summary() {
         List<StudentDebtResponse> debts = loadMine();
@@ -66,6 +69,7 @@ public class StudentDebtService {
                         && debt.paidAt().atZoneSameInstant(VIETNAM).getYear() == year).toList()));
     }
 
+    /** Các khoản của sinh viên theo nhóm (chưa trả, quá hạn, sắp hạn, đã trả), phân trang. */
     @Transactional(readOnly = true)
     public PageResponse<StudentDebtResponse> search(StudentDebtSearchRequest request) {
         StudentDebtSearchRequest value = request == null ? new StudentDebtSearchRequest(null, null, null, null) : request;
@@ -93,6 +97,7 @@ public class StudentDebtService {
                 page + 1 >= totalPages);
     }
 
+    /** Mọi khoản của sinh viên đang đăng nhập từ các nguồn sổ thu. */
     private List<StudentDebtResponse> loadMine() {
         String studentId = currentUser.getCurrentStudent().getId();
         LocalDate today = LocalDate.now(clock.withZone(VIETNAM));
@@ -102,6 +107,7 @@ public class StudentDebtService {
                 .toList();
     }
 
+    /** Một khoản nợ kèm số ngày còn lại tới hạn. */
     private StudentDebtResponse toDebt(PaymentLedgerEntry entry, LocalDate today) {
         Integer daysLeft = entry.dueDate() == null ? null
                 : (int) ChronoUnit.DAYS.between(today, entry.dueDate().atZoneSameInstant(VIETNAM).toLocalDate());
@@ -128,10 +134,12 @@ public class StudentDebtService {
                 open && !("REGISTRATION".equals(entry.sourceType()) && entry.status() == PaymentLedgerStatus.OVERDUE));
     }
 
+    /** Khoản chưa trả. */
     private boolean outstanding(StudentDebtResponse debt) {
         return !"paid".equals(debt.status());
     }
 
+    /** Bộ lọc theo nhóm khoản. */
     private Predicate<StudentDebtResponse> groupFilter(String group) {
         return switch (group.toLowerCase(Locale.ROOT)) {
             case "outstanding" -> this::outstanding;
@@ -153,6 +161,7 @@ public class StudentDebtService {
                 ? byPaid.compare(left, right) : byDue.compare(left, right));
     }
 
+    /** Tổng số tiền các khoản. */
     private long sum(List<StudentDebtResponse> debts) {
         return debts.stream().mapToLong(StudentDebtResponse::amount).sum();
     }

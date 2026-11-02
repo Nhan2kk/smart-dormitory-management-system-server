@@ -43,6 +43,7 @@ public class UtilityReportService {
   private final RoomRepository rooms;
   private final ObjectMapper mapper;
 
+  /** Tạo dịch vụ báo cáo điện nước. */
   public UtilityReportService(
       RoomUtilityBillRepository bills, RoomRepository rooms, ObjectMapper mapper) {
     this.bills = bills;
@@ -50,6 +51,7 @@ public class UtilityReportService {
     this.mapper = mapper;
   }
 
+  /** Báo cáo điện nước theo năm: từng hóa đơn phòng kèm sản lượng kỳ trước và các năm có dữ liệu. */
   @Transactional(readOnly = true)
   public Response report(Request request) {
     int currentYear = LocalDate.now(VN_ZONE).getYear();
@@ -94,6 +96,7 @@ public class UtilityReportService {
     return result;
   }
 
+  /** Một dòng báo cáo từ hóa đơn và ảnh chụp giá/dữ liệu đo. */
   private Row toRow(RoomUtilityBill bill, Room room, BigDecimal previousPeriodKwh) {
     ZonedDateTime period = bill.getPeriodTo().minusSeconds(1).atZone(VN_ZONE);
     JsonNode snapshot = readSnapshot(bill.getPricingSnapshot());
@@ -141,17 +144,20 @@ public class UtilityReportService {
     return years;
   }
 
+  /** Trạng thái thanh toán: paid, overdue hoặc unpaid. */
   private static String paymentStatus(RoomUtilityBill bill) {
     if (!bill.isUnpaid()) return "paid";
     return RoomUtilityBill.STATUS_OVERDUE.equals(bill.getStatus()) ? "overdue" : "unpaid";
   }
 
+  /** Tên tầng (hoặc ký hiệu). */
   private static String floorLabel(Room room) {
     Floor floor = room == null ? null : room.getFloor();
     if (floor == null) return "";
     return floor.getName() != null && !floor.getName().isBlank() ? floor.getName() : floor.getSymbol();
   }
 
+  /** Đọc ảnh chụp giá dạng JSON; lỗi thì đối tượng rỗng. */
   private JsonNode readSnapshot(String snapshot) {
     if (snapshot == null || snapshot.isBlank()) return mapper.createObjectNode();
     try {
@@ -161,6 +167,7 @@ public class UtilityReportService {
     }
   }
 
+  /** Số thập phân từ nút JSON; không có hoặc sai thì null. */
   private static BigDecimal decimal(JsonNode node) {
     if (node == null || node.isMissingNode() || node.isNull()) return null;
     if (node.isNumber()) return node.decimalValue();
@@ -171,10 +178,12 @@ public class UtilityReportService {
     }
   }
 
+  /** Giá trị hoặc 0 nếu null. */
   private static BigDecimal orZero(BigDecimal value) {
     return value == null ? BigDecimal.ZERO : value;
   }
 
+  /** Đầu năm theo giờ Việt Nam. */
   private static Instant startOfYear(int year) {
     return LocalDate.of(year, 1, 1).atStartOfDay(VN_ZONE).toInstant();
   }

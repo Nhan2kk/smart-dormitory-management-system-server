@@ -60,6 +60,7 @@ public class EmployeeService {
     private final AuditLogService audit;
     private final EntityManager entityManager;
 
+    /** Tạo dịch vụ quản lý nhân viên. */
     public EmployeeService(
             EmployeeRepository employees,
             UserRepository users,
@@ -85,6 +86,7 @@ public class EmployeeService {
 
     // ---------------------------------------------------------------- Đọc
 
+    /** Danh sách nhân viên phân trang, không lọc. */
     @Transactional(readOnly = true)
     public PageResponse<EmployeeResponse> getEmployees(int page, int size) {
         return search(new Search(page, size, null, null, null, null, null));
@@ -100,12 +102,14 @@ public class EmployeeService {
         return PageResponse.from(employees.findAll(filter(request), page).map(EmployeeResponse::from));
     }
 
+    /** Chi tiết nhân viên kèm quyền hiệu lực. */
     @Transactional(readOnly = true)
     public Detail detail(String id) {
         Employee employee = find(id);
         return new Detail(EmployeeResponse.from(employee), permissions.getEffectivePermissions(employee));
     }
 
+    /** Số nhân viên chưa xóa theo trạng thái. */
     @Transactional(readOnly = true)
     public Statistics statistics() {
         List<Object[]> rows = entityManager.createQuery(
@@ -144,6 +148,7 @@ public class EmployeeService {
         return new Created(EmployeeResponse.from(employee), temporaryPassword);
     }
 
+    /** Cập nhật nhân viên; không cho làm mất quản trị viên cuối cùng; ghi nhật ký. */
     public EmployeeResponse update(String id, Request request) {
         users.lockActiveAdmins();
         Employee employee = locked(id);
@@ -178,6 +183,7 @@ public class EmployeeService {
         return EmployeeResponse.from(employee);
     }
 
+    /** Đặt mật khẩu tạm mới, thu hồi phiên đăng nhập; ghi nhật ký. */
     public Created resetPassword(String id) {
         Employee employee = locked(id);
         String password = temporaryPassword();
@@ -228,6 +234,7 @@ public class EmployeeService {
 
     // ---------------------------------------------------------------- Hỗ trợ
 
+    /** Điều kiện tìm nhân viên chưa xóa theo các bộ lọc. */
     private Specification<Employee> filter(Search request) {
         Specification<Employee> filter = (root, query, cb) -> cb.isNull(root.get("deletedAt"));
         if (present(request.keyword())) {
@@ -258,6 +265,7 @@ public class EmployeeService {
         return filter;
     }
 
+    /** Gán dữ liệu gửi lên vào nhân viên (chuẩn hóa email, số điện thoại). */
     private void apply(Employee employee, Request request) {
         employee.setFullName(request.fullName().trim());
         employee.setEmail(normalize(request.email(), true));
@@ -298,16 +306,19 @@ public class EmployeeService {
         }
     }
 
+    /** Nhân viên chưa xóa theo id; không thấy thì 404. */
     private Employee find(String id) {
         return employees.findById(id)
                 .filter(employee -> employee.getDeletedAt() == null)
                 .orElseThrow(EmployeeService::notFound);
     }
 
+    /** Nhân viên theo id, khóa ghi; không thấy thì 404. */
     private Employee locked(String id) {
         return employees.findLocked(id).orElseThrow(EmployeeService::notFound);
     }
 
+    /** Ghi nhật ký thao tác trên nhân viên. */
     private void audit(Employee employee, String action, String reason) {
         Map<String, Object> snapshot = Map.of(
                 "employeeCode", employee.getEmployeeCode(),
@@ -318,6 +329,7 @@ public class EmployeeService {
                 null, snapshot, currentUser.getCurrentUser(), reason == null ? Map.of() : Map.of("reason", reason));
     }
 
+    /** Vai trò nhân viên (chỉ EMPLOYEE hoặc ADMIN); sai thì 400. */
     private static UserRole parseRole(String value) {
         try {
             UserRole role = UserRole.valueOf(value.toUpperCase(Locale.ROOT));
@@ -328,6 +340,7 @@ public class EmployeeService {
         throw badRequest("Vai trò nhân viên không hợp lệ", "INVALID_ROLE");
     }
 
+    /** Trạng thái làm việc từ chuỗi; sai thì 400. */
     private static EmployeeStatus parseStatus(String value) {
         try {
             return EmployeeStatus.valueOf(value.toUpperCase(Locale.ROOT));
@@ -336,29 +349,35 @@ public class EmployeeService {
         }
     }
 
+    /** Mật khẩu tạm ngẫu nhiên an toàn. */
     private static String temporaryPassword() {
         byte[] bytes = new byte[TEMPORARY_PASSWORD_BYTES];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    /** Chuỗi có nội dung. */
     private static boolean present(String value) {
         return value != null && !value.isBlank();
     }
 
+    /** Chuỗi đã cắt khoảng trắng (viết thường nếu cần); rỗng thì null. */
     private static String normalize(String value, boolean lowerCase) {
         if (!present(value)) return null;
         return lowerCase ? value.trim().toLowerCase(Locale.ROOT) : value.trim();
     }
 
+    /** Lỗi 404 không tìm thấy nhân viên. */
     private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy nhân viên", "EMPLOYEE_NOT_FOUND", null);
     }
 
+    /** Lỗi 409 với mã lỗi. */
     private static ApiException conflict(String message, String code) {
         return new ApiException(HttpStatus.CONFLICT, message, code, null);
     }
 
+    /** Lỗi 400 với mã lỗi. */
     private static ApiException badRequest(String message, String code) {
         return new ApiException(HttpStatus.BAD_REQUEST, message, code, null);
     }

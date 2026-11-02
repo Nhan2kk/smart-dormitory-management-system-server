@@ -10,6 +10,7 @@ enum CampaignPhase {
     CLOSED,
     CANCELLED;
 
+    /** Giai đoạn của đợt đăng ký tại thời điểm cho trước (sắp mở, đang mở, đã đóng, đã hủy...). */
     static CampaignPhase of(RegistrationCampaign campaign, OffsetDateTime now) {
         if (campaign.getCancelledAt() != null) return CANCELLED;
         boolean ended = campaign.getRegistrationEnd() != null && !campaign.getRegistrationEnd().isAfter(now);

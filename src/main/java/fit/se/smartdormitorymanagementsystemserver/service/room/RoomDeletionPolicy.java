@@ -29,8 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 public class RoomDeletionPolicy {
+    /** Một loại dữ liệu đang tham chiếu tới phòng và số lượng. */
     public record RoomUsage(String code, String label, long count) {}
 
+    /** Kết quả xét xóa phòng: xóa được không và các dữ liệu đang dùng phòng. */
     public record Deletability(String roomId, boolean deletable, List<RoomUsage> usages, String code) {}
 
     /** Mã + nhãn hiển thị cho các entity đã biết; entity khác dùng tên entity. */
@@ -59,10 +61,12 @@ public class RoomDeletionPolicy {
 
     private final EntityManager entityManager;
 
+    /** Tạo chính sách xóa phòng dùng metamodel JPA. */
     public RoomDeletionPolicy(EntityManager entityManager) {
         this.entityManager = entityManager;
     }
 
+    /** Đếm mọi dữ liệu tham chiếu tới phòng (qua quan hệ JPA) để quyết định có xóa được không. */
     @Transactional(readOnly = true)
     public Deletability inspect(String roomId) {
         List<RoomUsage> usages = new ArrayList<>();
@@ -101,6 +105,7 @@ public class RoomDeletionPolicy {
         return false;
     }
 
+    /** Số giường của phòng đang có người hoặc đang giữ chỗ. */
     private long countBusyBeds(String roomId) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Long> query = cb.createQuery(Long.class);
@@ -129,6 +134,7 @@ public class RoomDeletionPolicy {
         return entityManager.createQuery(query).getSingleResult();
     }
 
+    /** Các thuộc tính của entity có kiểu cho trước. */
     private static List<String> attributesOfType(EntityType<?> entity, Class<?> type) {
         return entity.getSingularAttributes().stream()
                 .filter(attribute -> attribute.getJavaType() == type)

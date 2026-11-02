@@ -136,6 +136,7 @@ public class RoomUtilityDisciplineService {
     return dto(p);
   }
 
+  /** Đề xuất kỷ luật mới cho sinh viên với lý do và số lần vi phạm. */
   private RoomUtilityDisciplineProposal proposal(
       RoomUtilityBill b, String studentId, DisciplineReason reason, Integer count, Instant now) {
     var p = new RoomUtilityDisciplineProposal();
@@ -151,6 +152,7 @@ public class RoomUtilityDisciplineService {
     return p;
   }
 
+  /** Đề xuất kỷ luật trả về. */
   private Discipline dto(RoomUtilityDisciplineProposal p) {
     return new Discipline(
         p.getId(),

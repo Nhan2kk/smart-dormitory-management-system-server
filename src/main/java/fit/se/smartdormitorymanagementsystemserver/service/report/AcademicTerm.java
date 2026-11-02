@@ -21,15 +21,18 @@ public record AcademicTerm(int startYear) {
   private static final int START_MONTH = 8;
   private static final int MONTHS = 12;
 
+  /** Năm học chứa ngày cho trước (bắt đầu từ tháng 8). */
   public static AcademicTerm of(LocalDate date) {
     return new AcademicTerm(
         date.getMonthValue() >= START_MONTH ? date.getYear() : date.getYear() - 1);
   }
 
+  /** Năm học chứa thời điểm cho trước (giờ Việt Nam). */
   public static AcademicTerm of(Instant instant) {
     return of(instant.atZone(ZONE).toLocalDate());
   }
 
+  /** Năm học hiện tại. */
   public static AcademicTerm current() {
     return of(LocalDate.now(ZONE));
   }
@@ -48,10 +51,12 @@ public record AcademicTerm(int startYear) {
     return month.getMonthValue() >= START_MONTH ? SEMESTER_1 : SEMESTER_2;
   }
 
+  /** Nhãn năm học dạng 2025-2026. */
   public String label() {
     return startYear + "-" + (startYear + 1);
   }
 
+  /** Năm học trước. */
   public AcademicTerm previous() {
     return new AcademicTerm(startYear - 1);
   }
@@ -62,10 +67,12 @@ public record AcademicTerm(int startYear) {
     return IntStream.range(0, MONTHS).mapToObj(first::plusMonths).toList();
   }
 
+  /** Các tháng thuộc học kỳ của năm học. */
   public List<YearMonth> months(String semester) {
     return months().stream().filter(m -> semesterOf(m).equals(semester)).toList();
   }
 
+  /** Thời điểm thuộc năm học này. */
   public boolean contains(Instant instant) {
     return instant != null && of(instant).equals(this);
   }
@@ -75,6 +82,7 @@ public record AcademicTerm(int startYear) {
     return month.plusMonths(1).atDay(1).atStartOfDay(ZONE).toInstant();
   }
 
+  /** Đầu tháng (giờ Việt Nam). */
   public static Instant startOf(YearMonth month) {
     return month.atDay(1).atStartOfDay(ZONE).toInstant();
   }

@@ -29,6 +29,7 @@ public class ReportChargeCollector {
   private final RoomRepository rooms;
   private final RoomUtilityDirectory directory;
 
+  /** Tạo bộ gom khoản thu từ sổ thu và hóa đơn điện nước. */
   public ReportChargeCollector(
       List<PaymentLedgerSource> ledgerSources,
       RoomUtilityBillRepository utilityBills,
@@ -40,6 +41,7 @@ public class ReportChargeCollector {
     this.directory = directory;
   }
 
+  /** Mọi khoản thu (lệ phí, hóa đơn, điện nước) dạng thống nhất cho báo cáo. */
   public List<ReportCharge> collect() {
     List<ReportCharge> charges = new ArrayList<>();
     ledgerSources.stream()
@@ -50,6 +52,7 @@ public class ReportChargeCollector {
     return charges;
   }
 
+  /** Khoản thu từ một dòng sổ thu. */
   private static ReportCharge fromLedger(PaymentLedgerEntry entry) {
     return new ReportCharge(
         entry.sourceType() + "-" + entry.id(),
@@ -66,6 +69,7 @@ public class ReportChargeCollector {
         instant(entry.paidAt()));
   }
 
+  /** Khoản thu từ các hóa đơn điện nước. */
   private List<ReportCharge> fromUtilityBills() {
     List<RoomUtilityBill> bills = utilityBills.findAll();
     if (bills.isEmpty()) return List.of();
@@ -98,6 +102,7 @@ public class ReportChargeCollector {
         .toList();
   }
 
+  /** Trạng thái thu của hóa đơn điện nước. */
   private static PaymentLedgerStatus utilityStatus(RoomUtilityBill bill) {
     if (!bill.isUnpaid()) return PaymentLedgerStatus.PAID;
     return RoomUtilityBill.STATUS_OVERDUE.equals(bill.getStatus())
@@ -115,6 +120,7 @@ public class ReportChargeCollector {
     };
   }
 
+  /** Thời điểm; null thì null. */
   private static Instant instant(OffsetDateTime value) {
     return value == null ? null : value.toInstant();
   }

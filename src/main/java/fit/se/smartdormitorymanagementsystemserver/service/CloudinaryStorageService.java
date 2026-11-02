@@ -14,12 +14,14 @@ import org.springframework.stereotype.Service;
  * phù hợp khi gọi {@link #upload}; class này không giữ state riêng cho từng loại tài liệu. */
 @Service
 public class CloudinaryStorageService {
+    /** Tệp đã lưu trên Cloudinary: public id, đường dẫn và loại tài nguyên. */
     public record StoredFile(String publicId, String secureUrl, String resourceType) {}
 
     private final Cloudinary cloudinary;
     private final String defaultFolder;
     private final boolean configured;
 
+    /** Tạo dịch vụ lưu trữ Cloudinary từ cấu hình (thiếu cấu hình thì báo lỗi khi tải lên). */
     public CloudinaryStorageService(
             @Value("${app.cloudinary.cloud-name:}") String cloudName,
             @Value("${app.cloudinary.api-key:}") String apiKey,
@@ -67,6 +69,7 @@ public class CloudinaryStorageService {
         deleteQuietly(publicId, "raw");
     }
 
+    /** Xóa tệp trên Cloudinary; lỗi chỉ ghi log. */
     public void deleteQuietly(String publicId, String resourceType) {
         if (!configured || publicId == null || publicId.isBlank()) return;
         try {
@@ -77,6 +80,7 @@ public class CloudinaryStorageService {
         }
     }
 
+    /** Báo lỗi 503 nếu chưa cấu hình Cloudinary. */
     private void requireConfiguration() {
         if (!configured) {
             throw new ApiException(

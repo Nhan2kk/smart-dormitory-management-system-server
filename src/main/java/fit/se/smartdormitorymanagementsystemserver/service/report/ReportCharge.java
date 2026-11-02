@@ -24,6 +24,7 @@ public record ReportCharge(
     PaymentLedgerStatus status,
     Instant paidAt) {
 
+  /** Khoản đã thu. */
   public boolean paid() {
     return status == PaymentLedgerStatus.PAID;
   }

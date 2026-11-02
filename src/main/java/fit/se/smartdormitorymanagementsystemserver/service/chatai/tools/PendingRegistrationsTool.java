@@ -14,6 +14,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: đơn đăng ký KTX trong các đợt đang mở: số đơn đã thanh toán chờ duyệt (PAID), số đơn chờ thanh toán (PENDING_PAYMENT), số đơn đã duyệt và tối đa 10 đơn chờ duyệt mới nhất.
+ */
 @Component
 public class PendingRegistrationsTool extends ManagementChatAiTool {
     private static final int LIMIT = 10;
@@ -26,32 +29,40 @@ public class PendingRegistrationsTool extends ManagementChatAiTool {
 
     private final RegistrationService registrationService;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public PendingRegistrationsTool(ChatAiDataShaper shaper, RegistrationService registrationService) {
         super(shaper);
         this.registrationService = registrationService;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "dang_ky_dang_cho";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Đơn đăng ký KTX trong các đợt đang mở: số đơn đã thanh toán chờ duyệt (PAID), số đơn chờ "
                 + "thanh toán (PENDING_PAYMENT), số đơn đã duyệt và tối đa 10 đơn chờ duyệt mới nhất.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.REGISTRATION_READ);
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.pendingRegistrations");
     }
 
+    /**
+     * Thực thi công cụ: đơn đăng ký KTX trong các đợt đang mở: số đơn đã thanh toán chờ duyệt (PAID), số đơn chờ thanh toán (PENDING_PAYMENT), số đơn đã duyệt và tối đa 10 đơn chờ duyệt mới nhất.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         PageResponse<RegistrationResponse> awaitingApproval = registrationService.search(0, LIMIT, "PAID");

@@ -48,10 +48,12 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
     private enum Topic {
         DIEN_NUOC, DANG_KY, THANH_TOAN, TAT_CA;
 
+        /** Chủ đề quy định từ tham số; bỏ trống là tất cả. */
         static Topic parse(String value) {
             return value == null ? TAT_CA : valueOf(value.toUpperCase());
         }
 
+        /** Chủ đề này có gồm chủ đề cho trước không (ALL gồm mọi chủ đề). */
         boolean includes(Topic topic) {
             return this == TAT_CA || this == topic;
         }
@@ -65,6 +67,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
     private final CampaignReminderConfigurationService campaignReminders;
     private final EntityManager entityManager;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public CurrentPoliciesTool(
             ChatAiDataShaper shaper,
             DatabaseQueryReader reader,
@@ -85,11 +88,13 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         this.entityManager = entityManager;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "quy_dinh_hien_hanh";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Quy định và thời hạn ĐANG CẤU HÌNH trong hệ thống (có thể thay đổi theo thời gian, không có trong "
@@ -100,11 +105,13 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
                 + "điện nước dùng bieu_gia_dien_nuoc; đơn đăng ký của chính sinh viên dùng xem_dang_ky_ktx.";
     }
 
+    /** Nguồn dữ liệu (bật/tắt ở trang cấu hình chat AI) của công cụ. */
     @Override
     public String dataSourceId() {
         return ChatAiDataSources.POLICY_DATA;
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.oneOf(
@@ -114,6 +121,9 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
                 List.of("dien_nuoc", "dang_ky", "thanh_toan", "tat_ca")));
     }
 
+    /**
+     * Thực thi công cụ: quy định và thời hạn ĐANG CẤU HÌNH trong hệ thống (có thể thay đổi theo thời gian, không có trong tài liệu nội quy): ngày/giờ chốt chỉ số điện nước, hạn đóng tiền điện nước, ân hạn và mức xử lý khi chậm đóng, mốc của kỳ này và kỳ sau, lịch mới sắp áp dụng.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         Topic topic = Topic.parse(arguments.text("chu_de"));
@@ -128,6 +138,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
 
     // ---------------------------------------------------------------- Điện nước
 
+    /** Chính sách điện nước đang áp dụng: ngày/giờ chốt, hạn đóng, ân hạn, mốc kỳ này/kỳ sau. */
     private Map<String, Object> utilityPolicy(List<Map<String, Object>> rows) {
         Instant now = Instant.now();
         RoomUtilitySchedule active = utilitySchedules.activeAt(now).orElse(null);
@@ -165,6 +176,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         return utility;
     }
 
+    /** Các mốc (chốt, hạn đóng, hết ân hạn) của một kỳ điện nước. */
     private static Map<String, Object> milestones(SchedulePreview preview) {
         Map<String, Object> milestones = new LinkedHashMap<>();
         milestones.put("month", preview.month());
@@ -207,12 +219,14 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         return "Hóa đơn phát hành trễ có hạn đóng " + days + " ngày kể từ ngày phát hành";
     }
 
+    /** Ngày trong tháng dạng chữ (ngày cuối tháng hiển thị riêng). */
     private static String dayText(int day) {
         return day >= 31 ? "ngày cuối tháng" : "ngày " + day;
     }
 
     // ---------------------------------------------------------------- Đợt đăng ký
 
+    /** Các đợt đăng ký đang mở và sắp mở kèm thời gian. */
     private Map<String, Object> registrationCampaigns(List<Map<String, Object>> rows) {
         OffsetDateTime now = OffsetDateTime.now(VIETNAM);
         List<RegistrationCampaign> campaigns = entityManager
@@ -246,11 +260,13 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         return registration;
     }
 
+    /** Lọc đợt đăng ký theo giai đoạn. */
     private static List<RegistrationCampaign> byPhase(
             List<RegistrationCampaign> campaigns, CampaignPhase phase, OffsetDateTime now) {
         return campaigns.stream().filter(campaign -> CampaignPhase.of(campaign, now) == phase).toList();
     }
 
+    /** Thông tin rút gọn của một đợt đăng ký. */
     private Map<String, Object> campaign(RegistrationCampaign campaign) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("code", campaign.getCode());
@@ -267,6 +283,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
 
     // ---------------------------------------------------------------- Thời hạn khác
 
+    /** Các thời hạn xử lý đang cấu hình (hoàn tiền, quyết toán...). */
     private Map<String, Object> deadlines(List<Map<String, Object>> rows) {
         Duration payment = registrations.paymentDeadline();
         Map<String, Object> deadlines = new LinkedHashMap<>();
@@ -292,6 +309,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         return minutes + " phút";
     }
 
+    /** Một dòng bảng quy định: nhóm, mục, giá trị. */
     private static Map<String, Object> row(String group, String item, String value) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("group", group);
@@ -300,6 +318,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         return row;
     }
 
+    /** Thời gian dạng chuỗi giờ Việt Nam. */
     private static String format(TemporalAccessor value) {
         return value == null ? null : DATE_TIME.format(value);
     }

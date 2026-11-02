@@ -18,46 +18,55 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
+/** Công cụ chat AI: thống kê toàn bộ tòa/tầng/phòng/giường và tỷ lệ lấp đầy. */
 @Component
 public class FacilityStatisticsTool extends ManagementChatAiTool {
     private final DatabaseQueryReader reader;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public FacilityStatisticsTool(ChatAiDataShaper shaper, DatabaseQueryReader reader) {
         super(shaper);
         this.reader = reader;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "thong_ke_co_so_vat_chat";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Thống kê toàn bộ tòa/tầng/phòng/giường và tỷ lệ lấp đầy; tổng không tính trên trang đã cắt, "
                 + "bảng tối đa 50 tòa.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.FACILITY_READ);
     }
 
+    /** Nguồn dữ liệu (bật/tắt ở trang cấu hình chat AI) của công cụ. */
     @Override
     public String dataSourceId() {
         return ChatAiDataSources.FACILITY_DATA;
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.text("toa", "Tên tòa (tùy chọn)", 100, false));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatDatabase.questions." + name());
     }
 
+    /** Thực thi công cụ: thống kê toàn bộ tòa/tầng/phòng/giường và tỷ lệ lấp đầy. */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         String building = arguments.text("toa");
@@ -84,6 +93,7 @@ public class FacilityStatisticsTool extends ManagementChatAiTool {
         return ChatAiToolOutput.of(shaper.tree(data), reader.table("facilities", rows, rows.size()));
     }
 
+    /** Số liệu từng tòa: phòng, giường, đang ở, trống, tỷ lệ lấp đầy. */
     private static List<Map<String, Object>> buildingRows(
             StructuredQueryExecutor.Result beds, StructuredQueryExecutor.Result occupied) {
         Map<Object, Object> occupiedByBuilding = new HashMap<>();
@@ -97,11 +107,13 @@ public class FacilityStatisticsTool extends ManagementChatAiTool {
         }).toList();
     }
 
+    /** Tỷ lệ lấp đầy (%) làm tròn 1 chữ số. */
     private static BigDecimal occupancyRate(long occupied, long total) {
         if (total == 0) return BigDecimal.ZERO;
         return BigDecimal.valueOf(occupied * 100.0 / total).setScale(2, RoundingMode.HALF_UP);
     }
 
+    /** Điều kiện lọc theo tên tòa (nếu có). */
     private static List<Filter> buildingFilter(String building, String field) {
         return building == null ? List.of() : List.of(new Filter(field, "contains", building));
     }

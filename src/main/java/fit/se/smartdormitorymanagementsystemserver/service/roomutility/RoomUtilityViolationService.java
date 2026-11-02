@@ -166,6 +166,7 @@ public class RoomUtilityViolationService {
         .toList();
   }
 
+  /** Lỗi vi phạm trả về. */
   public Violation dto(RoomUtilityViolation v) {
     return new Violation(
         v.getId(),
@@ -185,6 +186,7 @@ public class RoomUtilityViolationService {
         v.getRevokeReason());
   }
 
+  /** Mọi thành viên của kỳ hóa đơn là đối tượng ghi lỗi. */
   private List<Target> wholeRoom(RoomUtilityBill b) {
     return directory.billMembers(b).stream()
         .map(id -> new Target(id, ViolationReason.ROOM_UNPAID, null))
@@ -206,6 +208,7 @@ public class RoomUtilityViolationService {
     return List.copyOf(byStudent.values());
   }
 
+  /** Lỗi vi phạm mới cho một người của kỳ hóa đơn quá hạn. */
   private RoomUtilityViolation violation(RoomUtilityBill b, Target t, int overdueDays, Instant now) {
     var v = new RoomUtilityViolation();
     v.setId(UUID.randomUUID().toString());
@@ -222,6 +225,7 @@ public class RoomUtilityViolationService {
     return v;
   }
 
+  /** Mô tả lý do vi phạm. */
   private static String reasonText(ViolationReason reason, int overdueDays) {
     return switch (reason) {
       case ROOM_UNPAID -> "Phòng quá hạn đóng điện nước " + overdueDays + " ngày.";
@@ -232,6 +236,7 @@ public class RoomUtilityViolationService {
     };
   }
 
+  /** Họ tên các tài khoản, phân tách bằng dấu phẩy. */
   private String names(List<String> ids) {
     return ids.stream().map(directory::name).collect(Collectors.joining(", "));
   }

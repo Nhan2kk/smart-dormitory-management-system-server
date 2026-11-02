@@ -18,14 +18,17 @@ public record FacilityImportColumn(
         String example,
         List<String> choices) {
 
+    /** Cột nhập dạng văn bản kèm quy tắc và ví dụ. */
     public static FacilityImportColumn text(String header, int width, boolean required, String rule, String example) {
         return new FacilityImportColumn(header, width, ExcelColumn.Align.TEXT, required, rule, example, List.of());
     }
 
+    /** Cột nhập dạng số kèm quy tắc và ví dụ. */
     public static FacilityImportColumn number(String header, int width, boolean required, String rule, String example) {
         return new FacilityImportColumn(header, width, ExcelColumn.Align.CENTER, required, rule, example, List.of());
     }
 
+    /** Cột nhập chọn một trong các giá trị (có danh sách chọn trong Excel). */
     public static FacilityImportColumn choice(
             String header, int width, boolean required, String rule, String example, String... choices) {
         return new FacilityImportColumn(

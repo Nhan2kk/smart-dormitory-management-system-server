@@ -24,6 +24,7 @@ public class RefundRecordingSupport {
     private final StudentRepository studentRepository;
     private final RefundLogService refundLogs;
 
+    /** Tạo bộ ghi nhận hoàn trả (sổ hoàn trả, nhật ký, thông báo). */
     public RefundRecordingSupport(
             AuditLogService auditLogService,
             BusinessNotifier notifier,
@@ -35,6 +36,7 @@ public class RefundRecordingSupport {
         this.refundLogs = refundLogs;
     }
 
+    /** Ghi sổ hoàn trả, ghi nhật ký thao tác và thông báo cho sinh viên. */
     public void record(RefundEntry entry) {
         var log = refundLogs.record(entry);
         Student student = studentRepository.findById(entry.studentId()).orElse(null);

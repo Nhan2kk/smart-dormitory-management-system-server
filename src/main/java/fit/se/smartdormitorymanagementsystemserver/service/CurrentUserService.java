@@ -17,11 +17,13 @@ public class CurrentUserService {
     private final UserRepository userRepository;
     private final StudentRepository studentRepository;
 
+    /** Tạo dịch vụ lấy người dùng đang đăng nhập. */
     public CurrentUserService(UserRepository userRepository, StudentRepository studentRepository) {
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
     }
 
+    /** Tài khoản đang đăng nhập còn hoạt động; chưa đăng nhập thì 401. */
     public User requireCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null
@@ -38,10 +40,12 @@ public class CurrentUserService {
                         new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không còn hiệu lực"));
     }
 
+    /** Tài khoản đang đăng nhập. */
     public User getCurrentUser() {
         return requireCurrentUser();
     }
 
+    /** Hồ sơ sinh viên của người đang đăng nhập; không phải sinh viên thì 403. */
     public Student getCurrentStudent() {
         User user = requireCurrentUser();
         requireRole(user, UserRole.STUDENT);
@@ -51,14 +55,17 @@ public class CurrentUserService {
                         new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hồ sơ sinh viên"));
     }
 
+    /** Id tài khoản đang đăng nhập. */
     public String getCurrentUserId() {
         return requireCurrentUser().getId();
     }
 
+    /** Báo lỗi 403 nếu người dùng không phải sinh viên. */
     public void requireStudent() {
         requireRole(requireCurrentUser(), UserRole.STUDENT);
     }
 
+    /** Báo lỗi 403 nếu người dùng không phải quản trị viên hoặc nhân viên. */
     public void requireStaff() {
         User user = requireCurrentUser();
         if (user.getRole() != UserRole.ADMIN && user.getRole() != UserRole.EMPLOYEE) {
@@ -68,6 +75,7 @@ public class CurrentUserService {
         }
     }
 
+    /** Báo lỗi 403 nếu vai trò không đúng. */
     private void requireRole(User user, UserRole role) {
         if (user.getRole() != role) {
             throw new ApiException(

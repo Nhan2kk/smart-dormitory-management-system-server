@@ -1,17 +1,12 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import org.springframework.data.domain.*;
-import lombok.RequiredArgsConstructor;
-import java.util.*;
-import fit.se.smartdormitorymanagementsystemserver.repository.*;
-import fit.se.smartdormitorymanagementsystemserver.models.*;
-import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRepresentativeDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.RegistrationPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedAvailabilitySnapshot;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.BedAvailabilityDtos.BedHoldResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationPricePreviewResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRepresentativeDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
@@ -24,6 +19,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignSco
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.*;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
@@ -35,6 +31,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.RegistrationPaymentAtt
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
+import fit.se.smartdormitorymanagementsystemserver.repository.*;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
@@ -46,17 +43,23 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationReposi
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.RegistrationPaymentPublisher;
+import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.convert.DurationStyle;
+import org.springframework.data.domain.*;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -65,6 +68,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Đăng ký KTX: chọn/giữ giường, tạo đơn, thanh toán, hủy, duyệt/từ chối, hết hạn và tra cứu. */
 @Service
 public class RegistrationService {
     private static final List<RegistrationStatus> ACTIVE_STATUSES =
@@ -104,6 +108,7 @@ public class RegistrationService {
         return paymentDeadline;
     }
 
+    /** Tạo dịch vụ đăng ký KTX. */
     public RegistrationService(
             RegistrationRepository registrationRepository,
             RegistrationCampaignRepository campaignRepository,
@@ -157,6 +162,7 @@ public class RegistrationService {
         this.stayTermHandover = stayTermHandover;
     }
 
+    /** Tạo đơn đăng ký cho giường đang giữ (kiểm tra đợt, giới tính, công nợ, đơn trùng) và chờ thanh toán. */
     @Transactional
     public RegistrationResponse create(RegistrationRequest requestDto) {
         Student student = currentUserService.getCurrentStudent();
@@ -303,10 +309,12 @@ public class RegistrationService {
         return bedAvailability.hold(student.getId(), bed.getId(), renew);
     }
 
+    /** Bỏ giữ giường của sinh viên hiện tại. */
     public void releaseBedHold() {
         bedAvailability.release(currentUserService.getCurrentStudent().getId());
     }
 
+    /** Ảnh chụp giường chọn được, không theo đợt. */
     @Transactional(readOnly = true)
     public BedAvailabilitySnapshot availability() {
         return availability(null);
@@ -343,10 +351,12 @@ public class RegistrationService {
                 price.totalAmount(), price.beforeTerm(), price.explanation(), today());
     }
 
+    /** Xem trước giá: ngày ở, số tháng, số tháng tính tiền, đơn giá, tổng tiền và diễn giải. */
     record PricePreview(
             LocalDate stayStartDate, LocalDate stayEndDate, BigDecimal totalMonths, BigDecimal billedMonths,
             BigDecimal monthlyPrice, BigDecimal totalAmount, boolean beforeTerm, String explanation) {}
 
+    /** Tính giá theo kỳ ở của đợt và ngày đăng ký. */
     static PricePreview pricePreview(RegistrationCampaign campaign, Room room, LocalDate registrationDate) {
         LocalDate termStart = campaign.getStayStartDate();
         LocalDate termEnd = campaign.getStayEndDate();
@@ -356,20 +366,20 @@ public class RegistrationService {
         boolean beforeTerm = !registrationDate.isAfter(termStart);
         LocalDate stayStart = beforeTerm ? termStart : registrationDate;
         return new PricePreview(stayStart, termEnd, totalMonths, billed, price,
-                price.multiply(billed).setScale(0, java.math.RoundingMode.HALF_UP), beforeTerm,
+                price.multiply(billed).setScale(0, RoundingMode.HALF_UP), beforeTerm,
                 explain(stayStart, termEnd, beforeTerm, totalMonths));
     }
 
     /** Vd "20/09→20/01 = 4 tháng; 20/01→hết 31/01 = 12 ngày lẻ (tính 0,5 tháng)". */
     static String explain(LocalDate start, LocalDate end, boolean beforeTerm, BigDecimal totalMonths) {
-        java.time.format.DateTimeFormatter format = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         if (beforeTerm) {
             return "Đăng ký trước hoặc đúng ngày bắt đầu kỳ: đóng cả kỳ " + formatMonths(totalMonths) + " tháng";
         }
         LocalDate endExclusive = end.plusDays(1);
-        long full = java.time.temporal.ChronoUnit.MONTHS.between(start, endExclusive);
+        long full = ChronoUnit.MONTHS.between(start, endExclusive);
         LocalDate pivot = start.plusMonths(full);
-        long days = java.time.temporal.ChronoUnit.DAYS.between(pivot, endExclusive);
+        long days = ChronoUnit.DAYS.between(pivot, endExclusive);
         String text = start.format(format) + "→" + pivot.format(format) + " = " + full + " tháng";
         if (days > 0) {
             text += "; " + pivot.format(format) + "→hết " + end.format(format) + " = " + days + " ngày lẻ (tính "
@@ -378,10 +388,12 @@ public class RegistrationService {
         return text;
     }
 
+    /** Số tháng dạng chuỗi dùng dấu phẩy thập phân. */
     static String formatMonths(BigDecimal months) {
         return months.stripTrailingZeros().toPlainString().replace('.', ',');
     }
 
+    /** Ngày hôm nay theo giờ Việt Nam. */
     private static LocalDate today() {
         return LocalDate.now(VIETNAM_ZONE);
     }
@@ -407,6 +419,7 @@ public class RegistrationService {
         }
     }
 
+    /** Đơn đăng ký mới nhất của sinh viên (đã cập nhật hết hạn nếu quá hạn thanh toán). */
     @Transactional
     public RegistrationResponse getMine() {
         Student student = currentUserService.getCurrentStudent();
@@ -438,6 +451,7 @@ public class RegistrationService {
                         "paymentCode", attempt.getPaymentCode()));
     }
 
+    /** Sinh viên hủy đơn đang chờ thanh toán; trả giường và ghi nhật ký. */
     @Transactional
     public RegistrationResponse cancel(String id) {
         Student student = currentUserService.getCurrentStudent();
@@ -474,6 +488,7 @@ public class RegistrationService {
         return RegistrationResponse.from(saved);
     }
 
+    /** Chi tiết đơn; sinh viên chỉ xem đơn của mình. */
     @Transactional(readOnly = true)
     public RegistrationResponse getById(String id) {
         Registration registration = findOrThrow(id);
@@ -484,13 +499,14 @@ public class RegistrationService {
         return RegistrationResponse.from(registration);
     }
 
+    /** Danh sách đơn theo trạng thái cho nhân viên. */
     @Transactional(readOnly = true)
     public PageResponse<RegistrationResponse> search(int page, int size, String status) {
         currentUserService.requireStaff();
         validatePage(page, size);
         RegistrationStatus parsedStatus = parseStatusOrNull(status);
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        var currentCampaignIds = campaignRepository.findOpen(OffsetDateTime.now(java.time.ZoneOffset.UTC))
+        var currentCampaignIds = campaignRepository.findOpen(OffsetDateTime.now(ZoneOffset.UTC))
                 .stream().map(RegistrationCampaign::getId).toList();
         Specification<Registration> specification = (root, query, cb) -> currentCampaignIds.isEmpty()
                 ? cb.disjunction() : root.get("campaign").get("id").in(currentCampaignIds);
@@ -501,6 +517,7 @@ public class RegistrationService {
                 .map(RegistrationResponse::from));
     }
 
+    /** Duyệt đơn đã thanh toán: lập biên bản nhận phòng, ghi cư trú, thông báo, ghi nhật ký. */
     @Transactional
     public RegistrationResponse approve(String id, String note) {
         currentUserService.requireStaff();
@@ -577,7 +594,7 @@ public class RegistrationService {
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
         boolean sameBedRenewal = isSameBedRenewal(saved);
-        String startText = saved.getStayStartDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String startText = saved.getStayStartDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         notifyStudent(saved, "APPROVED", "Đăng ký KTX đã được duyệt",
                 sameBedRenewal
                         ? "Bạn tiếp tục ở giường hiện tại cho kỳ mới từ ngày " + startText + "."
@@ -604,6 +621,7 @@ public class RegistrationService {
                         && other.studentId().equals(registration.studentId()));
     }
 
+    /** Từ chối đơn: trả giường, thông báo, ghi nhật ký. */
     @Transactional
     public RegistrationResponse reject(String id, String note) {
         currentUserService.requireStaff();
@@ -690,6 +708,7 @@ public class RegistrationService {
         }
     }
 
+    /** Đơn chờ thanh toán đã quá hạn thì chuyển hết hạn. */
     public void expireIfNeeded(Registration registration) {
         if (registration.getStatus() == RegistrationStatus.PENDING_PAYMENT
                 && registration.getPaymentDeadline() != null
@@ -699,6 +718,7 @@ public class RegistrationService {
         }
     }
 
+    /** Định kỳ cho hết hạn các đơn quá hạn thanh toán. */
     @Scheduled(fixedDelayString = "${app.registration.expiry-scan-ms:60000}")
     @Transactional
     public void expireDueRegistrations() {
@@ -712,6 +732,7 @@ public class RegistrationService {
         }
     }
 
+    /** Cho đơn hết hạn: trả giường, hủy lượt thanh toán, thông báo. */
     private void expireRegistration(Registration registration) {
         releaseBed(registration);
         registration.setStatus(RegistrationStatus.EXPIRED);
@@ -725,6 +746,7 @@ public class RegistrationService {
                 Map.of("paymentDeadline", saved.getPaymentDeadline().toString()));
     }
 
+    /** Đánh dấu hết hạn các lượt thanh toán đang chờ của đơn. */
     private void expirePaymentAttempts(Registration registration) {
         for (var attempt : paymentAttempts.findByRegistration_IdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
             attempt.setStatus(PaymentAttemptStatus.EXPIRED);
@@ -732,18 +754,21 @@ public class RegistrationService {
         }
     }
 
+    /** Đẩy trạng thái thanh toán realtime cho sinh viên. */
     private void publishPaymentState(Registration registration, String state) {
         paymentPublisher.publish(registration.studentId(), new RegistrationPaymentEvent(
                 registration.getId(), null, state, registration.getStatus().name(), null,
                 registration.getTotalAmount().longValue()));
     }
 
+    /** Gửi thông báo về đơn đăng ký cho sinh viên. */
     private void notifyStudent(Registration registration, String transition, String title, String content,
             NotifyKind kind) {
         notifier.student("REGISTRATION", registration.getId(), transition, registration.studentId(),
                 title, content, kind, NotificationPriority.IMPORTANT, "/student/register-dorm");
     }
 
+    /** Ghi nhật ký thao tác trên đơn sau khi giao dịch commit. */
     private void auditRegistration(
             String action,
             String description,
@@ -765,6 +790,7 @@ public class RegistrationService {
                 metadata);
     }
 
+    /** Trạng thái đơn dùng cho nhật ký. */
     private Map<String, Object> registrationState(Registration registration) {
         return Map.of(
                 "status", registration.getStatus().name(),
@@ -784,6 +810,7 @@ public class RegistrationService {
                 + " · Giường " + registration.getBed().getCode();
     }
 
+    /** Trả giường của đơn về trống (bỏ qua giường đặt trước đang có người). */
     private void releaseBed(Registration registration) {
         Bed bed = registration.getBed();
         // Giường đặt trước (đang có người khác) không thuộc đơn này: không đổi trạng thái.
@@ -794,22 +821,26 @@ public class RegistrationService {
         }
     }
 
+    /** Tổng tiền = giá phòng × số tháng của gói. */
     private BigDecimal computeTotalAmount(Room room, PricingPeriod pricingPeriod) {
         BigDecimal price = room.getPrice() != null ? room.getPrice() : BigDecimal.ZERO;
         return price.multiply(BigDecimal.valueOf(pricingPeriod.getMonths()));
     }
 
+    /** Đơn theo id; không thấy thì 404. */
     private Registration findOrThrow(String id) {
         return registrationRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký"));
     }
 
+    /** Đơn theo id, khóa ghi; không thấy thì 404. */
     private Registration findLockedOrThrow(String id) {
         return registrationRepository.findLockedById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đăng ký"));
     }
 
+    /** Gói thời gian ở từ chuỗi; sai thì 400. */
     private PricingPeriod parsePricingPeriod(String value) {
         try {
             return PricingPeriod.fromWireValue(value);
@@ -818,6 +849,7 @@ public class RegistrationService {
         }
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private RegistrationStatus parseStatusOrNull(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -829,6 +861,7 @@ public class RegistrationService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(
@@ -836,14 +869,15 @@ public class RegistrationService {
         }
     }
 
+  /** Danh sách đơn cho BQL theo các bộ lọc (đợt, phòng, trạng thái, từ khóa). */
   @Transactional(readOnly = true)
   public PageResponse<Row> search(Search request) {
     currentUserService.requireStaff();
-    var currentCampaignIds = campaignRepository.findOpen(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC))
+    var currentCampaignIds = campaignRepository.findOpen(OffsetDateTime.now(ZoneOffset.UTC))
         .stream().map(RegistrationCampaign::getId).toList();
     Specification<Registration> spec =
         (root, query, cb) -> {
-          var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
+          var predicates = new ArrayList<Predicate>();
           predicates.add(currentCampaignIds.isEmpty() ? cb.disjunction()
               : root.get("campaign").get("id").in(currentCampaignIds));
           if (has(request.studentName())) {
@@ -858,7 +892,7 @@ public class RegistrationService {
             predicates.add(cb.equal(root.get("campaign").get("id"), request.campaign()));
           if (has(request.room()))
             predicates.add(cb.equal(root.get("room").get("id"), request.room()));
-          return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+          return cb.and(predicates.toArray(Predicate[]::new));
         };
     var page =
         registrationRepository.findAll(
@@ -911,11 +945,12 @@ public class RegistrationService {
             }));
   }
 
+  /** Lựa chọn bộ lọc: các đợt đang mở và các phòng. */
   @Transactional(readOnly = true)
   public FilterOptions options() {
     currentUserService.requireStaff();
     return new FilterOptions(
-        campaignRepository.findOpen(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)).stream()
+        campaignRepository.findOpen(OffsetDateTime.now(ZoneOffset.UTC)).stream()
             .map(campaign -> new Option(campaign.getId(), campaign.getCode() + " · " + campaign.getName()))
             .toList(),
         roomRepository.findRepresentativeFilterOptions().stream()
@@ -923,10 +958,12 @@ public class RegistrationService {
             .toList());
   }
 
+  /** Chuỗi có nội dung. */
   private boolean has(String value) {
     return value != null && !value.isBlank();
   }
 
+  /** Mẫu LIKE viết thường đã escape ký tự đặc biệt. */
   private String like(String value) {
     return "%"
         + value

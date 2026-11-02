@@ -15,15 +15,18 @@ public final class ChatAiToolArguments {
     private final Map<String, Object> values;
     private final String language;
 
+    /** Tham số đã kiểm tra kèm ngôn ngữ trả lời. */
     private ChatAiToolArguments(Map<String, Object> values, String language) {
         this.values = values;
         this.language = "en".equals(language) ? "en" : "vi";
     }
 
+    /** Không có tham số. */
     public static ChatAiToolArguments empty() {
         return new ChatAiToolArguments(Map.of(), "vi");
     }
 
+    /** Kiểm tra và chuyển kiểu tham số model gửi (ngôn ngữ mặc định tiếng Việt). */
     public static ChatAiToolArguments validate(List<ChatAiToolParameter> parameters, Map<String, ?> raw) {
         return validate(parameters, raw, "vi");
     }
@@ -55,6 +58,7 @@ public final class ChatAiToolArguments {
         return new ChatAiToolArguments(Map.copyOf(values), language);
     }
 
+    /** Chuyển chuỗi tham số về đúng kiểu (enum, tháng, ngày, văn bản, truy vấn). */
     private static Object parse(ChatAiToolParameter parameter, String text) {
         try {
             return switch (parameter.type()) {
@@ -79,6 +83,7 @@ public final class ChatAiToolArguments {
         }
     }
 
+    /** Năm của tham số phải trong khoảng 2000–2100. */
     private static Object checkYear(int year, ChatAiToolParameter parameter, Object value) {
         if (year < 2000 || year > 2100) {
             throw new ChatAiToolException("Tham số " + parameter.name() + " ngoài khoảng cho phép.");
@@ -86,25 +91,31 @@ public final class ChatAiToolArguments {
         return value;
     }
 
+    /** Tham số dạng văn bản; không có thì null. */
     public String text(String name) {
         return (String) values.get(name);
     }
 
+    /** Tham số dạng tháng; không có thì null. */
     public YearMonth month(String name) {
         return (YearMonth) values.get(name);
     }
 
+    /** Tham số dạng ngày; không có thì null. */
     public LocalDate date(String name) {
         return (LocalDate) values.get(name);
     }
 
+    /** Không có tham số nào. */
     public boolean isEmpty() {
         return values.isEmpty();
     }
 
+    /** Ngôn ngữ trả lời (vi/en). */
     public String language() {
         return language;
     }
+    /** Truy vấn có cấu trúc của công cụ tra cứu dữ liệu. */
     public Map<?, ?> query() {
         return (Map<?, ?>) values.get("query");
     }

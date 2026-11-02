@@ -24,18 +24,22 @@ public class ChatAiDataShaper {
 
     private final ObjectMapper objectMapper;
 
+    /** Tạo bộ dựng dữ liệu JSON gửi model. */
     public ChatAiDataShaper(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 
+    /** Đối tượng JSON rỗng. */
     public ObjectNode object() {
         return objectMapper.createObjectNode();
     }
 
+    /** Mảng JSON rỗng. */
     public ArrayNode array() {
         return objectMapper.createArrayNode();
     }
 
+    /** Chuyển giá trị thành JSON sau khi che dữ liệu nhạy cảm. */
     public JsonNode tree(Object value) {
         return objectMapper.valueToTree(value);
     }
@@ -49,12 +53,14 @@ public class ChatAiDataShaper {
         return objectMapper.treeToValue(objectMapper.valueToTree(scrub(plain)), ChatAiToolOutput.class);
     }
 
+    /** Che đệ quy dữ liệu nhạy cảm (mật khẩu, token, liên hệ) trong map/list. */
     private Object scrub(Object value) {
         if (value instanceof Map<?, ?> map) return scrubMap(map);
         if (value instanceof Collection<?> list) return list.stream().map(this::scrub).toList();
         return value;
     }
 
+    /** Bỏ khóa bí mật và che thông tin liên hệ trong một map. */
     private Map<String, Object> scrubMap(Map<?, ?> map) {
         Map<String, Object> clean = new LinkedHashMap<>();
         // Khối thống kê ghi tên trường trong "key" và giá trị trong "value": xét theo tên đó.
@@ -75,22 +81,27 @@ public class ChatAiDataShaper {
         return clean;
     }
 
+    /** Tên khóa viết thường, bỏ dấu gạch dưới để so khớp. */
     private static String normalizeKey(String key) {
         return key.replace("_", "").toLowerCase(Locale.ROOT);
     }
 
+    /** Khóa chứa thông tin bí mật (mật khẩu, token...). */
     private static boolean isSecret(String key) {
         return SECRET_KEYS.stream().anyMatch(key::contains);
     }
 
+    /** Khóa là số điện thoại hoặc email. */
     private static boolean isContact(String key) {
         return key.contains("phone") || key.contains("email");
     }
 
+    /** Đọc chuỗi JSON. */
     public JsonNode readTree(String json) {
         return objectMapper.readTree(json);
     }
 
+    /** Chỉ lấy các trường cho trước của một đối tượng. */
     public ObjectNode pick(Object source, List<String> fields) {
         ObjectNode result = objectMapper.createObjectNode();
         if (source == null) return result;
@@ -102,6 +113,7 @@ public class ChatAiDataShaper {
         return result;
     }
 
+    /** Chỉ lấy các trường cho trước của từng đối tượng trong danh sách. */
     public ArrayNode pickAll(Collection<?> sources, List<String> fields) {
         ArrayNode result = objectMapper.createArrayNode();
         sources.forEach(source -> result.add(pick(source, fields)));

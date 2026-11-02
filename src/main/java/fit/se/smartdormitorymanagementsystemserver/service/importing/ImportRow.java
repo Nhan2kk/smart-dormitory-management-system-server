@@ -20,6 +20,7 @@ public final class ImportRow {
     private final Map<String, Object> values;
     private final int rowNumber;
 
+    /** Một dòng dữ liệu nhập kèm số dòng trên file Excel. */
     public ImportRow(Map<String, Object> values, int fallbackRowNumber) {
         this.values = values;
         this.rowNumber = parseRowNumber(values, fallbackRowNumber);
@@ -40,17 +41,20 @@ public final class ImportRow {
         }
     }
 
+    /** Giá trị chuỗi đã cắt khoảng trắng; không có thì null. */
     public String text(String key) {
         Object value = values.get(key);
         return value == null ? "" : String.valueOf(value).trim();
     }
 
+    /** Giá trị bắt buộc; thiếu thì báo lỗi kèm tên trường. */
     public String required(String key) {
         String value = text(key);
         if (value.isBlank()) throw invalid("Thiếu cột bắt buộc: " + key, "REQUIRED_FIELD", key);
         return value;
     }
 
+    /** Giá trị tùy chọn; rỗng thì null. */
     public String optional(String key) {
         String value = text(key);
         return value.isBlank() ? null : value;
@@ -71,6 +75,7 @@ public final class ImportRow {
         }
     }
 
+    /** Giá trị số thập phân; sai định dạng thì báo lỗi. */
     public BigDecimal decimal(String key) {
         String value = text(key);
         if (value.isBlank()) return null;
@@ -81,20 +86,24 @@ public final class ImportRow {
         }
     }
 
+    /** Báo lỗi nếu chuỗi dài quá giới hạn. */
     public static void maxLength(String value, int max, String label) {
         if (value != null && value.length() > max) {
             throw invalid(label + " tối đa " + max + " ký tự", "FIELD_TOO_LONG");
         }
     }
 
+    /** Lỗi dữ liệu dòng với mã lỗi. */
     public static ApiException invalid(String message, String code) {
         return new ApiException(HttpStatus.BAD_REQUEST, message, code, null);
     }
 
+    /** Lỗi dữ liệu dòng với mã lỗi và trường gây lỗi. */
     public static ApiException invalid(String message, String code, String field) {
         return new ApiException(HttpStatus.BAD_REQUEST, message, code, null, Map.of("field", field));
     }
 
+    /** Số dòng Excel trong dữ liệu; không có thì dùng số dòng dự phòng. */
     private static int parseRowNumber(Map<String, Object> values, int fallback) {
         Object value = values.get("rowNumber");
         try {

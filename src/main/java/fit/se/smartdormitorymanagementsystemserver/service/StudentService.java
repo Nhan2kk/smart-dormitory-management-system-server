@@ -1,18 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import java.util.Objects;
-import java.util.HashSet;
-import java.util.Comparator;
-import java.util.ArrayList;
-import jakarta.validation.Validator;
-import jakarta.validation.ConstraintViolation;
-import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
-import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportRow;
-import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportResult;
-import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportRequest;
-import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentExportRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportResult;
+import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportRow;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentStatisticsResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
@@ -21,9 +14,17 @@ import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.models.StudentEmergencyContact;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentEmergencyContactRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
@@ -34,6 +35,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý sinh viên: tra cứu, thống kê, tạo và nhập hàng loạt. */
 @Service
 public class StudentService {
     /** Giới hạn số dòng một file xuất để tránh dựng workbook quá lớn trong bộ nhớ. */
@@ -49,6 +51,7 @@ public class StudentService {
     private final AuditLogService auditLogService;
     private final CurrentUserService currentUserService;
 
+    /** Tạo dịch vụ sinh viên. */
     public StudentService(
             StudentRepository studentRepository,
             StudentEmergencyContactRepository emergencyContactRepository,
@@ -65,12 +68,14 @@ public class StudentService {
         this.currentUserService = currentUserService;
     }
 
+    /** Danh sách sinh viên theo từ khóa, trạng thái, phòng. */
     @Transactional(readOnly = true)
     public PageResponse<StudentResponse> getStudents(
             int page, int size, String keyword, String statusValue, String roomNumber) {
         return getStudents(page, size, keyword, statusValue, null, null, roomNumber, null);
     }
 
+    /** Danh sách sinh viên theo từ khóa, trạng thái, khoa, khóa, phòng, trạng thái lưu trú. */
     @Transactional(readOnly = true)
     public PageResponse<StudentResponse> getStudents(
             int page,
@@ -84,6 +89,7 @@ public class StudentService {
         return getStudents(page, size, keyword, statusValue, faculty, course, roomNumber, residencyStatus, null, null);
     }
 
+    /** Danh sách sinh viên theo mọi bộ lọc, có sắp xếp; kèm trạng thái lưu trú. */
     @Transactional(readOnly = true)
     public PageResponse<StudentResponse> getStudents(
             int page,
@@ -143,6 +149,7 @@ public class StudentService {
                 .toList();
     }
 
+    /** Số sinh viên theo trạng thái. */
     @Transactional(readOnly = true)
     public StudentStatisticsResponse getStudentStatistics() {
         List<Student> students = studentRepository.findAll();
@@ -153,13 +160,14 @@ public class StudentService {
         long femaleCount = students.stream()
                 .filter(student -> "female".equals(StudentResponse.from(student).gender()))
                 .count();
-        Map<String, Long> residencyCounts = new java.util.LinkedHashMap<>();
+        Map<String, Long> residencyCounts = new LinkedHashMap<>();
         for (String residencyStatus : StudentResidencyResolver.ALL) {
             residencyCounts.put(residencyStatus, studentRepository.count(residencyResolver.filter(residencyStatus)));
         }
         return new StudentStatisticsResponse(totalStudents, maleCount, femaleCount, residencyCounts);
     }
 
+    /** Chi tiết sinh viên; không thấy thì 404. */
     @Transactional(readOnly = true)
     public StudentResponse getStudentById(String id) {
         Student student = studentRepository
@@ -168,6 +176,7 @@ public class StudentService {
         return toDetailResponse(student);
     }
 
+    /** Hồ sơ sinh viên theo tên đăng nhập. */
     @Transactional(readOnly = true)
     public StudentResponse getCurrentStudent(String username) {
         Student student = studentRepository
@@ -178,6 +187,7 @@ public class StudentService {
         return toDetailResponse(student);
     }
 
+    /** Sinh viên kèm trạng thái lưu trú. */
     private StudentResponse toDetailResponse(Student student) {
         return StudentResponse.from(
                 student,
@@ -185,6 +195,7 @@ public class StudentService {
                 residencyResolver.resolve(student));
     }
 
+    /** Điều kiện tìm sinh viên theo các bộ lọc. */
     private Specification<Student> buildSpecification(
             String keyword,
             String faculty,
@@ -232,6 +243,7 @@ public class StudentService {
         return specification;
     }
 
+    /** Từ khóa đã cắt khoảng trắng; rỗng thì null. */
     private String normalizeKeyword(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return null;
@@ -239,6 +251,7 @@ public class StudentService {
         return keyword.trim();
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private StudentStatus parseStatus(String status) {
         if (status == null || status.isBlank() || status.equalsIgnoreCase("all")) {
             return null;
@@ -250,6 +263,7 @@ public class StudentService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 500) {
             throw new ApiException(
@@ -257,6 +271,7 @@ public class StudentService {
         }
     }
 
+    /** Sắp xếp theo trường cho phép; mặc định mới nhất trước. */
     private Sort resolveSort(String sortBy, String sortDirection) {
         if (sortBy == null || sortBy.isBlank()) {
             return Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"));
@@ -275,6 +290,7 @@ public class StudentService {
         return Sort.by(direction, entityField).and(Sort.by("id"));
     }
 
+    /** Tạo sinh viên và tài khoản (mã, tên đăng nhập, CCCD không trùng). */
     @Transactional
     public StudentResponse create(StudentCreateRequest request) {
         StudentCreateRequest student = accountFactory.normalize(request);
@@ -296,6 +312,7 @@ public class StudentService {
         return StudentResponse.from(saved);
     }
 
+    /** Nhập nhiều sinh viên: dòng hợp lệ được tạo, dòng lỗi trả kèm lý do. */
     @Transactional
     public StudentImportResult importStudents(StudentImportRequest request) {
         List<StudentImportRow> rows = request.rows().stream()
@@ -355,6 +372,7 @@ public class StudentService {
         return new StudentImportResult(rows.size(), created.size(), errors);
     }
 
+    /** Lỗi kiểm tra dữ liệu đầu tiên của dòng; hợp lệ thì null. */
     private String firstViolation(StudentCreateRequest student) {
         return validator.validate(student).stream()
                 .sorted(Comparator.comparing(violation -> violation.getPropertyPath().toString()))
@@ -366,6 +384,7 @@ public class StudentService {
     /** Mã sinh viên, tên đăng nhập và CCCD đã có trong DB, nạp một lần cho cả lô. */
     private record DuplicateIndex(Set<String> codes, Set<String> usernames, Set<String> cccds) {
 
+        /** Nạp các mã, tên đăng nhập, CCCD đã tồn tại cho cả lô. */
         static DuplicateIndex load(
                 List<StudentCreateRequest> students,
                 StudentRepository studentRepository,
@@ -385,6 +404,7 @@ public class StudentService {
                     cccds.isEmpty() ? Set.of() : new HashSet<>(studentRepository.findExistingCccds(cccds)));
         }
 
+        /** Lý do trùng của dòng; không trùng thì null. */
         String reason(StudentCreateRequest student) {
             String code = student.studentCode().toLowerCase(Locale.ROOT);
             if (codes.contains(code)) {

@@ -19,6 +19,7 @@ class RoomRowImporter extends RowImporter {
     private final RoomService roomService;
     private final EnumLabelResolver labels;
 
+    /** Bộ nhập dòng phòng. */
     RoomRowImporter(Validator validator, RoomRepository rooms, RoomService roomService, EnumLabelResolver labels) {
         super(validator);
         this.rooms = rooms;
@@ -26,11 +27,13 @@ class RoomRowImporter extends RowImporter {
         this.labels = labels;
     }
 
+    /** Loại dữ liệu: phòng. */
     @Override
     ImportKind kind() {
         return ImportKind.ROOMS;
     }
 
+    /** Nhập một dòng phòng: tạo mới hoặc cập nhật theo mã; trả true nếu là tạo mới. */
     @Override
     boolean importRow(ImportRow row, Context context) {
         String code = row.required("code");
@@ -70,6 +73,7 @@ class RoomRowImporter extends RowImporter {
         return existing.isPresent();
     }
 
+    /** Sức chứa phòng (số nguyên dương). */
     private static int capacity(ImportRow row) {
         row.required("capacity");
         BigDecimal value = row.decimal("capacity");
@@ -80,6 +84,7 @@ class RoomRowImporter extends RowImporter {
         return value.intValue();
     }
 
+    /** Phòng có giường tầng (Có/Không). */
     private static boolean bunkBeds(ImportRow row) {
         String value = row.text("hasBunkBeds");
         if (value.isEmpty()) return false;

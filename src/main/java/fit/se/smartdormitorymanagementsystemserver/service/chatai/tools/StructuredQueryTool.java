@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Column;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.models.ChatAiConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCaller;
@@ -34,6 +34,7 @@ public class StructuredQueryTool implements ChatAiTool {
     private final DatabaseQueryReader reader;
     private final ChatAiDataShaper shaper;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public StructuredQueryTool(
             ChatAiQueryableRegistry registry,
             StructuredQueryValidator validator,
@@ -47,11 +48,13 @@ public class StructuredQueryTool implements ChatAiTool {
         this.shaper = shaper;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "tra_cuu_du_lieu";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Tra cứu chỉ đọc theo thực thể/trường cho phép. Ưu tiên công cụ nghiệp vụ; dùng count/sum cho câu "
@@ -68,31 +71,37 @@ public class StructuredQueryTool implements ChatAiTool {
         return description() + " Danh mục của người hỏi: " + catalog;
     }
 
+    /** Nhóm công cụ: quản lý, sinh viên hay dữ liệu chung. */
     @Override
     public ChatAiToolScope scope() {
         return ChatAiToolScope.MANAGEMENT;
     }
 
+    /** Nguồn dữ liệu (bật/tắt ở trang cấu hình chat AI) của công cụ. */
     @Override
     public String dataSourceId() {
         return ChatAiDataSources.STRUCTURED_QUERY;
     }
 
+    /** Vai trò được dùng công cụ. */
     @Override
     public Set<UserRole> allowedRoles() {
         return Set.of(UserRole.ADMIN, UserRole.EMPLOYEE, UserRole.STUDENT);
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of();
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.query());
     }
 
+    /** Thực thi công cụ: tra cứu chỉ đọc theo thực thể/trường cho phép. */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         ChatAiCaller caller = reader.caller();
@@ -102,6 +111,7 @@ public class StructuredQueryTool implements ChatAiTool {
         return ChatAiToolOutput.of(shaper.tree(result), block(spec, entity, result));
     }
 
+    /** Khối dữ liệu bảng từ kết quả truy vấn có cấu trúc. */
     private ChatAiDataBlock block(
             StructuredQuerySpec spec, ChatAiQueryableRegistry.Entity entity, StructuredQueryExecutor.Result result) {
         String title = "chatDatabase.titles." + entity.name();
@@ -124,6 +134,7 @@ public class StructuredQueryTool implements ChatAiTool {
                 title, reader.scope(), List.of(new ChatAiDataBlock.Stat("value", result.value(), valueFormat)));
     }
 
+    /** Mô tả thực thể và các trường được phép lọc gửi model. */
     private static String describe(ChatAiQueryableRegistry.Entity entity) {
         String fields = entity.fields().stream()
                 .filter(field -> !field.sensitive())

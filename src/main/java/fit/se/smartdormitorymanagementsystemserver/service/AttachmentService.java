@@ -8,12 +8,22 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Attachment;
 import fit.se.smartdormitorymanagementsystemserver.repository.AttachmentRepository;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 /** Lưu file đính kèm (ảnh minh chứng, tài liệu) của các yêu cầu tự phục vụ sinh viên lên
@@ -24,7 +34,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class AttachmentService {
     private final EntityReferenceResolver references;
-    private static final java.util.concurrent.Semaphore UPLOAD_SLOTS = new java.util.concurrent.Semaphore(8, true);
+    private static final Semaphore UPLOAD_SLOTS = new Semaphore(8, true);
     private static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
 
     private final AttachmentRepository attachmentRepository;
@@ -32,6 +42,7 @@ public class AttachmentService {
     private final CloudinaryStorageService storage;
     private final String folder;
 
+    /** Tạo dịch vụ tệp đính kèm lưu trên Cloudinary. */
     public AttachmentService(EntityReferenceResolver references,
             AttachmentRepository attachmentRepository,
             CurrentUserService currentUserService,
@@ -44,9 +55,10 @@ public class AttachmentService {
         this.folder = folder;
     }
 
+    /** Tải một tệp lên (kiểm tra loại và kích thước như tải nhiều tệp). */
     @Transactional
     public AttachmentResponse upload(MultipartFile file) {
-        return uploadBatch(java.util.Collections.singletonList(file)).getFirst();
+        return uploadBatch(Collections.singletonList(file)).getFirst();
     }
 
     /** Validate before any upload; wait for every worker before deciding to commit or clean up. */
@@ -61,9 +73,9 @@ public class AttachmentService {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Tệp phải có nội dung và không vượt quá 10MB");
             }
             String mime = file.getContentType();
-            if (mime == null || !java.util.Set.of("image/jpeg", "image/png", "image/webp",
+            if (mime == null || !Set.of("image/jpeg", "image/png", "image/webp",
                     "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-                    .contains(mime.toLowerCase(java.util.Locale.ROOT))) {
+                    .contains(mime.toLowerCase(Locale.ROOT))) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ hỗ trợ JPEG, PNG, WEBP, PDF và DOCX");
             }
             total += file.getSize();
@@ -72,20 +84,21 @@ public class AttachmentService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tổng dung lượng tệp không vượt quá 48MB");
         }
         String owner = currentUserService.getCurrentUserId();
-        var uploaded = new java.util.concurrent.CopyOnWriteArrayList<CloudinaryStorageService.StoredFile>();
+        var uploaded = new CopyOnWriteArrayList<CloudinaryStorageService.StoredFile>();
         Runnable cleanup = () -> uploaded.forEach(f -> storage.deleteQuietly(f.publicId(), f.resourceType()));
         // Covers transaction commit failures too, beyond saveAllAndFlush failures.
-        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                new org.springframework.transaction.support.TransactionSynchronization() {
-                    @Override public void afterCompletion(int status) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
                         if (status != STATUS_COMMITTED) cleanup.run();
                     }
                 });
         }
         // Virtual workers are capped per batch; a global semaphore also caps Cloudinary traffic.
-        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            var futures = files.stream().map(file -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var futures = files.stream().map(file -> CompletableFuture.supplyAsync(() -> {
                 boolean acquired = false;
                 try {
                     UPLOAD_SLOTS.acquire();
@@ -113,17 +126,18 @@ public class AttachmentService {
                 }
             }, executor)).toList();
             try {
-                java.util.concurrent.CompletableFuture.allOf(futures.toArray(java.util.concurrent.CompletableFuture[]::new)).join();
-                var saved = attachmentRepository.saveAllAndFlush(futures.stream().map(java.util.concurrent.CompletableFuture::join).toList());
+                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+                var saved = attachmentRepository.saveAllAndFlush(futures.stream().map(CompletableFuture::join).toList());
                 return saved.stream().map(item -> AttachmentResponse.from(item, item.getCloudinaryUrl())).toList();
             } catch (RuntimeException error) {
                 cleanup.run();
-                if (error instanceof java.util.concurrent.CompletionException && error.getCause() instanceof RuntimeException cause) throw cause;
+                if (error instanceof CompletionException && error.getCause() instanceof RuntimeException cause) throw cause;
                 throw error;
             }
         }
     }
 
+    /** Thông tin rút gọn (kèm đường dẫn) của các tệp theo id, giữ thứ tự. */
     @Transactional(readOnly = true)
     public List<AttachmentSummaryResponse> resolveSummaries(List<String> attachmentIds) {
         if (attachmentIds == null || attachmentIds.isEmpty()) {
@@ -138,6 +152,7 @@ public class AttachmentService {
                 .toList();
     }
 
+    /** Báo lỗi 400 nếu có id tệp không tồn tại. */
     @Transactional(readOnly = true)
     public void validateExists(List<String> attachmentIds) {
         if (attachmentIds == null) {
@@ -150,6 +165,7 @@ public class AttachmentService {
         }
     }
 
+    /** Loại tệp: ảnh nếu content type là image/*, còn lại là tài liệu. */
     private AttachmentKind resolveKind(String contentType) {
         if (contentType != null && contentType.toLowerCase().startsWith("image/")) {
             return AttachmentKind.IMAGE;
@@ -157,6 +173,7 @@ public class AttachmentService {
         return AttachmentKind.DOCUMENT;
     }
 
+    /** Tên tệp an toàn: bỏ đường dẫn và ký tự đặc biệt, giới hạn độ dài. */
     private String sanitizeFileName(String name) {
         if (name == null || name.isBlank()) {
             return "file";

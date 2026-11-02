@@ -1,8 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Column;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Stat;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.PaymentLedgerSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.ReceivableResponse;
@@ -21,6 +21,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: công nợ toàn KTX (VND): tổng số khoản phải thu, đã thu, chưa thu, quá hạn, tổng tiền đã thu và còn phải thu, kèm tối đa 10 khoản quá hạn.
+ */
 @Component
 public class ReceivablesSummaryTool extends ManagementChatAiTool {
     private static final int LIMIT = 10;
@@ -32,27 +35,32 @@ public class ReceivablesSummaryTool extends ManagementChatAiTool {
 
     private final PaymentLedgerService paymentLedgerService;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public ReceivablesSummaryTool(ChatAiDataShaper shaper, PaymentLedgerService paymentLedgerService) {
         super(shaper);
         this.paymentLedgerService = paymentLedgerService;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "cong_no_tong_hop";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Công nợ toàn KTX (VND): tổng số khoản phải thu, đã thu, chưa thu, quá hạn, tổng tiền đã thu "
                 + "và còn phải thu, kèm tối đa 10 khoản quá hạn. Có thể lọc theo ngày tạo khoản phải thu.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.BILL_READ);
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(
@@ -60,11 +68,15 @@ public class ReceivablesSummaryTool extends ManagementChatAiTool {
                 ChatAiToolParameter.date("den_ngay", "Lọc khoản phải thu tạo đến ngày (YYYY-MM-DD)."));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.receivables");
     }
 
+    /**
+     * Thực thi công cụ: công nợ toàn KTX (VND): tổng số khoản phải thu, đã thu, chưa thu, quá hạn, tổng tiền đã thu và còn phải thu, kèm tối đa 10 khoản quá hạn.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         String from = text(arguments.date("tu_ngay"));
@@ -99,6 +111,7 @@ public class ReceivablesSummaryTool extends ManagementChatAiTool {
                         overdueItems, overdue.totalElements()));
     }
 
+    /** Ngày dạng chuỗi; null thì rỗng. */
     private static String text(LocalDate date) {
         return date == null ? null : date.toString();
     }

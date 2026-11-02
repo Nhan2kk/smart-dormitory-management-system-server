@@ -64,6 +64,7 @@ public class StudentResidencyResolver {
 
     private final EntityManager entityManager;
 
+    /** Tạo bộ xác định trạng thái lưu trú của sinh viên. */
     public StudentResidencyResolver(EntityManager entityManager) {
         this.entityManager = entityManager;
     }
@@ -121,6 +122,7 @@ public class StudentResidencyResolver {
         return result;
     }
 
+    /** Trạng thái lưu trú của một sinh viên. */
     public String resolve(Student student) {
         return resolve(List.of(student)).get(student.getId());
     }
@@ -160,6 +162,7 @@ public class StudentResidencyResolver {
         };
     }
 
+    /** Điều kiện đang ở: hoạt động, có phòng, chưa hết hạn ở. */
     private Predicate resident(Root<Student> root, CriteriaBuilder cb, LocalDate today) {
         return cb.and(
                 cb.equal(root.get("status"), StudentStatus.ACTIVE),
@@ -167,6 +170,7 @@ public class StudentResidencyResolver {
                 cb.or(cb.isNull(root.get("endDate")), cb.greaterThanOrEqualTo(root.<LocalDate>get("endDate"), today)));
     }
 
+    /** Điều kiện đang có yêu cầu trả phòng chưa rời giường. */
     private Predicate activeCheckout(Root<Student> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
         Subquery<String> sub = query.subquery(String.class);
         Root<RoomCheckoutRequest> request = sub.from(RoomCheckoutRequest.class);
@@ -179,6 +183,7 @@ public class StudentResidencyResolver {
         return cb.exists(sub);
     }
 
+    /** Điều kiện đang chờ xác nhận nhận phòng. */
     private Predicate pendingCheckIn(Root<Student> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
         Subquery<String> sub = query.subquery(String.class);
         Root<CheckInRecord> record = sub.from(CheckInRecord.class);
@@ -190,6 +195,7 @@ public class StudentResidencyResolver {
         return cb.exists(sub);
     }
 
+    /** Điều kiện đang có đơn đăng ký chưa xong. */
     private Predicate registering(Root<Student> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
         Subquery<String> sub = query.subquery(String.class);
         Root<Registration> registration = sub.from(Registration.class);

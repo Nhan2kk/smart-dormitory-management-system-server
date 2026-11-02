@@ -46,6 +46,7 @@ public class EnumLabelResolver {
                 .replaceAll("\\s+", " ");
     }
 
+    /** Giới tính từ nhãn người dùng nhập (Nam/Nữ/male/female...). */
     public String gender(String value) {
         String normalized = normalize(value);
         if (normalized.isEmpty()) return null;

@@ -17,6 +17,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.BulkOperations;
@@ -27,9 +29,8 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
+/** Thông báo cá nhân: gửi (trực tiếp, thông báo chung, hệ thống), hộp thư, đã đọc và xác nhận; đẩy realtime. */
 @Service
 public class NotifyService {
     private static final Logger log = LoggerFactory.getLogger(NotifyService.class);
@@ -42,6 +43,7 @@ public class NotifyService {
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
 
+    /** Tạo dịch vụ thông báo. */
     public NotifyService(
             NotifyRepository notifyRepository,
             MongoTemplate mongoTemplate,
@@ -57,6 +59,7 @@ public class NotifyService {
         this.auditLogService = auditLogService;
     }
 
+    /** Gửi thông báo trực tiếp tới người nhận đã chọn; ghi nhật ký. */
     public NotifyDispatchResponse createDirect(DirectNotifyRequest request) {
         User creator = currentUserService.requireCurrentUser();
         requireManager(creator);
@@ -84,6 +87,7 @@ public class NotifyService {
         return new NotifyDispatchResponse(sourceId, recipients.size());
     }
 
+    /** Gửi thông báo chung tới danh sách người nhận. */
     public void distributeAnnouncement(
             String announcementId,
             String title,
@@ -100,6 +104,7 @@ public class NotifyService {
                 targetPath, requiresAcknowledgement, createdById, createdByName, recipients);
     }
 
+    /** Gửi thông báo hệ thống (chống trùng theo mã sự kiện). */
     public NotifyDispatchResponse createSystemNotify(
             String eventId,
             String title,
@@ -118,6 +123,7 @@ public class NotifyService {
         return new NotifyDispatchResponse(eventId, recipients.size());
     }
 
+    /** Thông báo của người dùng hiện tại, mới nhất trước. */
     public PageResponse<NotifyResponse> getMyNotifies(int page, int size) {
         validatePage(page, size);
         User user = currentUserService.requireCurrentUser();
@@ -125,10 +131,12 @@ public class NotifyService {
         return PageResponse.from(notifyRepository.findByRecipientId(user.getId(), pageable).map(NotifyResponse::from));
     }
 
+    /** Số thông báo chưa đọc của người dùng hiện tại. */
     public long getMyUnreadCount() {
         return notifyRepository.countByRecipientIdAndReadAtIsNull(currentUserService.requireCurrentUser().getId());
     }
 
+    /** Đánh dấu một thông báo đã đọc. */
     public NotifyResponse markAsRead(String id) {
         User user = currentUserService.requireCurrentUser();
         Notify notify = findOwned(id, user.getId());
@@ -139,6 +147,7 @@ public class NotifyService {
         return NotifyResponse.from(notify);
     }
 
+    /** Đánh dấu mọi thông báo chưa đọc là đã đọc; trả số đã cập nhật. */
     public long markAllAsRead() {
         User user = currentUserService.requireCurrentUser();
         Query query = Query.query(Criteria.where("recipientId").is(user.getId()).and("readAt").is(null));
@@ -146,6 +155,7 @@ public class NotifyService {
                 .getModifiedCount();
     }
 
+    /** Xác nhận đã nắm nội dung thông báo (kèm đánh dấu đã đọc). */
     public NotifyResponse acknowledge(String id) {
         User user = currentUserService.requireCurrentUser();
         Notify notify = findOwned(id, user.getId());
@@ -162,6 +172,7 @@ public class NotifyService {
         return NotifyResponse.from(notifyRepository.save(notify));
     }
 
+    /** Ghi thông báo cho từng người nhận theo lô (upsert, chống trùng) rồi đẩy realtime. */
     private void distribute(
             NotifySourceType sourceType,
             String sourceId,
@@ -195,6 +206,7 @@ public class NotifyService {
         }
     }
 
+    /** Ghi một lô thông báo bằng bulk upsert theo khóa nguồn + người nhận. */
     private void upsertBatch(List<Notify> batch) {
         BulkOperations operations = mongoTemplate.bulkOps(BulkOperations.BulkMode.UNORDERED, Notify.class);
         for (Notify notify : batch) {
@@ -218,6 +230,7 @@ public class NotifyService {
         operations.execute();
     }
 
+    /** Thông báo cho một người nhận. */
     private Notify buildNotify(
             NotifySourceType sourceType,
             String sourceId,
@@ -250,29 +263,35 @@ public class NotifyService {
         return notify;
     }
 
+    /** Thông báo của người dùng; không thấy thì 404. */
     private Notify findOwned(String id, String userId) {
         return notifyRepository.findByIdAndRecipientId(id, userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy notify"));
     }
 
+    /** Chỉ quản trị viên hoặc nhân viên được gửi thông báo. */
     private void requireManager(User user) {
         if (user.getRole() != UserRole.ADMIN && user.getRole() != UserRole.EMPLOYEE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Chỉ admin hoặc nhân viên được tạo notify");
         }
     }
 
+    /** Kiểu hiển thị; mặc định INFO. */
     private NotifyKind defaultKind(NotifyKind kind) {
         return kind == null ? NotifyKind.INFO : kind;
     }
 
+    /** Mức ưu tiên; mặc định NORMAL. */
     private NotificationPriority defaultPriority(NotificationPriority priority) {
         return priority == null ? NotificationPriority.NORMAL : priority;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải từ 1 đến 100");

@@ -25,6 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quên mật khẩu: gửi mã xác nhận qua email và đặt mật khẩu mới. */
 @Service
 public class PasswordResetService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -39,6 +40,7 @@ public class PasswordResetService {
     private final int maxAttempts;
     private final String pepper;
 
+    /** Tạo dịch vụ đặt lại mật khẩu với thời hạn mã, thời gian chờ gửi lại và số lần thử. */
     public PasswordResetService(
             UserRepository userRepository,
             PasswordResetRequestRepository resetRequestRepository,
@@ -60,6 +62,9 @@ public class PasswordResetService {
         this.pepper = pepper;
     }
 
+    /**
+     * Gửi mã xác nhận tới email của tài khoản đang hoạt động (luôn trả cùng phản hồi để không lộ email nào tồn tại).
+     */
     @Transactional
     public PasswordResetStartResponse start(PasswordResetStartRequest input) {
         String normalized = normalizeEmail(input.email().trim());
@@ -94,6 +99,7 @@ public class PasswordResetService {
                 request.getId(), maskEmail(normalized), expiryMinutes * 60);
     }
 
+    /** Kiểm tra mã (giới hạn số lần thử, hạn dùng), đặt mật khẩu mới và thu hồi mọi phiên đăng nhập. */
     @Transactional(noRollbackFor = ApiException.class)
     public void confirm(PasswordResetConfirmRequest input) {
         PasswordResetRequest request = resetRequestRepository
@@ -122,6 +128,7 @@ public class PasswordResetService {
         refreshTokenRepository.revokeAllByUserId(user.getId());
     }
 
+    /** Mật khẩu mới phải khớp xác nhận và khác mật khẩu cũ. */
     private void validateNewPassword(String password, String confirmation, User user) {
         if (!password.equals(confirmation)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Xác nhận mật khẩu không khớp");
@@ -134,6 +141,7 @@ public class PasswordResetService {
         }
     }
 
+    /** Email viết thường; sai định dạng thì 400. */
     private String normalizeEmail(String email) {
         String normalized = email.toLowerCase(Locale.ROOT);
         if (!normalized.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
@@ -142,6 +150,7 @@ public class PasswordResetService {
         return normalized;
     }
 
+    /** Email đã che một phần để hiển thị. */
     private String maskEmail(String email) {
         int separator = email.indexOf('@');
         String local = email.substring(0, separator);
@@ -149,6 +158,7 @@ public class PasswordResetService {
         return visible + "***" + email.substring(separator);
     }
 
+    /** Băm SHA-256 mã xác nhận trước khi lưu/so sánh. */
     private String hash(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -158,6 +168,7 @@ public class PasswordResetService {
         }
     }
 
+    /** Lỗi mã xác nhận sai hoặc hết hạn. */
     private ApiException invalidCode() {
         return new ApiException(HttpStatus.BAD_REQUEST, "Mã xác thực không hợp lệ hoặc đã hết hạn");
     }

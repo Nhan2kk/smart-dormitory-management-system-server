@@ -23,6 +23,7 @@ public class BillSepayPaymentHandler {
     private final BillPaymentCompletion completion;
     private final RegistrationPaymentPublisher publisher;
 
+    /** Tạo bộ xử lý giao dịch SePay cho hóa đơn. */
     public BillSepayPaymentHandler(EntityReferenceResolver references, BillPaymentAttemptRepository attempts, BillRepository bills,
             BillPaymentCompletion completion, RegistrationPaymentPublisher publisher) {
         this.references = references;
@@ -32,6 +33,7 @@ public class BillSepayPaymentHandler {
         this.publisher = publisher;
     }
 
+    /** Lượt thanh toán hóa đơn theo mã thanh toán trong nội dung chuyển khoản. */
     public Optional<BillPaymentAttempt> findAttempt(String paymentCode) {
         return attempts.findByPaymentCode(paymentCode);
     }

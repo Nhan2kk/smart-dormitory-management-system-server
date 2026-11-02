@@ -18,6 +18,9 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: đơn đăng ký KTX gần nhất của chính sinh viên đang hỏi (phòng/giường đã chọn, số tiền, trạng thái, hạn thanh toán) và tình trạng đợt đăng ký đang mở dành cho sinh viên này.
+ */
 @Component
 public class StudentRegistrationTool extends StudentChatAiTool {
     private static final List<String> REGISTRATION_FIELDS = List.of(
@@ -30,6 +33,7 @@ public class StudentRegistrationTool extends StudentChatAiTool {
     private final RegistrationRepository registrationRepository;
     private final RegistrationCampaignService campaignService;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public StudentRegistrationTool(
             ChatAiDataShaper shaper,
             CurrentUserService currentUserService,
@@ -41,27 +45,34 @@ public class StudentRegistrationTool extends StudentChatAiTool {
         this.campaignService = campaignService;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "xem_dang_ky_ktx";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Đơn đăng ký KTX gần nhất của chính sinh viên đang hỏi (phòng/giường đã chọn, số tiền, "
                 + "trạng thái, hạn thanh toán) và tình trạng đợt đăng ký đang mở dành cho sinh viên này.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.REGISTRATION_READ);
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.myRegistration");
     }
 
+    /**
+     * Thực thi công cụ: đơn đăng ký KTX gần nhất của chính sinh viên đang hỏi (phòng/giường đã chọn, số tiền, trạng thái, hạn thanh toán) và tình trạng đợt đăng ký đang mở dành cho sinh viên này.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         ObjectNode data = shaper.object();

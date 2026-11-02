@@ -28,10 +28,12 @@ public class FinanceReportService {
 
   private final ReportChargeCollector collector;
 
+  /** Tạo dịch vụ báo cáo tài chính dùng bộ gom khoản thu. */
   public FinanceReportService(ReportChargeCollector collector) {
     this.collector = collector;
   }
 
+  /** Doanh thu đã thu theo tháng và loại khoản trong năm học. */
   @Transactional(readOnly = true)
   public RevenueResponse revenue(AcademicYearRequest request) {
     AcademicTerm term = AcademicTerm.parse(request == null ? null : request.academicYear());
@@ -45,6 +47,7 @@ public class FinanceReportService {
         revenueRows(term.previous(), paid));
   }
 
+  /** Công nợ chưa thu trong năm học kèm trạng thái quá hạn. */
   @Transactional(readOnly = true)
   public DebtResponse debts(AcademicYearRequest request) {
     AcademicTerm term = AcademicTerm.parse(request == null ? null : request.academicYear());
@@ -61,6 +64,7 @@ public class FinanceReportService {
         term.label(), academicYears(charges.stream().map(ReportCharge::issuedAt)), rows);
   }
 
+  /** Các dòng doanh thu theo tháng của năm học. */
   private static List<RevenueRow> revenueRows(AcademicTerm term, List<ReportCharge> paid) {
     return paid.stream()
         .filter(c -> term.contains(c.paidAt()))
@@ -81,6 +85,7 @@ public class FinanceReportService {
         .toList();
   }
 
+  /** Một dòng công nợ của khoản thu. */
   private static DebtRow debtRow(AcademicTerm term, ReportCharge charge, Instant now) {
     YearMonth month = YearMonth.from(charge.issuedAt().atZone(AcademicTerm.ZONE));
     String status = debtStatus(charge, now);
@@ -106,6 +111,7 @@ public class FinanceReportService {
         status);
   }
 
+  /** Trạng thái khoản: đã thu, quá hạn hoặc chưa đến hạn. */
   private static String debtStatus(ReportCharge charge, Instant now) {
     if (charge.paid()) return "paid";
     if (charge.status() == PaymentLedgerStatus.OVERDUE
@@ -117,11 +123,13 @@ public class FinanceReportService {
     return reminderFrom != null && !now.isBefore(reminderFrom) ? "reminder" : "new";
   }
 
+  /** Danh sách năm học có dữ liệu để chọn. */
   private static List<String> academicYears(Stream<Instant> dates) {
     return AcademicTerm.labelsSince(
         dates.filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null));
   }
 
+  /** Chuỗi; null thì rỗng. */
   private static String orEmpty(String value) {
     return value == null ? "" : value;
   }

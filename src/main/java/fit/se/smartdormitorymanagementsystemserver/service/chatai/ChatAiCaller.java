@@ -9,10 +9,12 @@ import java.util.Set;
  * hỏi hay từ AI service.
  */
 public record ChatAiCaller(String userId, UserRole role, Set<String> authorities) {
+    /** Người hỏi từ tài khoản và tập quyền hiệu lực. */
     public static ChatAiCaller of(User user, Set<String> authorities) {
         return new ChatAiCaller(user.getId(), user.getRole(), Set.copyOf(authorities));
     }
 
+    /** Có quyền cho trước không (ADMIN luôn có). */
     public boolean has(String authority) {
         return role == UserRole.ADMIN || authorities.contains(authority);
     }

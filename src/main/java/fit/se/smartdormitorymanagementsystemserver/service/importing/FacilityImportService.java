@@ -49,6 +49,7 @@ public class FacilityImportService {
     private final CurrentUserService currentUser;
     private final Map<ImportKind, RowImporter> importers = new EnumMap<>(ImportKind.class);
 
+    /** Tạo dịch vụ nhập Excel và đăng ký bộ nhập cho từng loại dữ liệu. */
     public FacilityImportService(
             BuildingRepository buildings,
             FloorRepository floors,
@@ -131,14 +132,17 @@ public class FacilityImportService {
         return new Result(request.rows().size(), created, updated, errors.size(), request.dryRun(), errors, credentials);
     }
 
+    /** Đăng ký bộ nhập theo loại dữ liệu. */
     private void register(RowImporter importer) {
         importers.put(importer.kind(), importer);
     }
 
+    /** Mã lỗi của dòng; không có thì INVALID_ROW. */
     private static String codeOf(ApiException error) {
         return error.getCode() == null ? "INVALID_ROW" : error.getCode();
     }
 
+    /** Tên trường gây lỗi (nếu có). */
     private static String fieldOf(ApiException error) {
         return error.getDetails() instanceof Map<?, ?> details ? Objects.toString(details.get("field"), "") : "";
     }

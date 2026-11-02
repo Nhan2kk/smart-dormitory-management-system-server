@@ -226,6 +226,7 @@ public class RoomUtilityScheduleService {
     return String.format("chốt chỉ số %02d:00 %s hằng tháng, %s", s.getCloseHour(), dayText(s.getCloseDay()), due);
   }
 
+  /** Ngày trong tháng dạng chữ (31 là ngày cuối tháng). */
   private static String dayText(int day) {
     return day >= 31 ? "ngày cuối tháng" : "ngày " + day;
   }
@@ -271,6 +272,7 @@ public class RoomUtilityScheduleService {
         calculator.paymentDaysOf(policy, month));
   }
 
+  /** Chính sách điện nước từ dữ liệu lịch gửi lên. */
   private RoomUtilityPolicy policyOf(ScheduleInput r) {
     return new RoomUtilityPolicy(
         r.closeDay(),
@@ -290,6 +292,7 @@ public class RoomUtilityScheduleService {
         r.disciplineWindowMonths());
   }
 
+  /** Lịch chốt trả về kèm mô tả mốc. */
   private Schedule dto(RoomUtilitySchedule s) {
     var p = RoomUtilityPolicy.of(s);
     return new Schedule(
@@ -313,6 +316,7 @@ public class RoomUtilityScheduleService {
         s.getCreatedAt());
   }
 
+  /** Lỗi 409 với thông điệp. */
   private static ApiException conflict(String text) {
     return new ApiException(HttpStatus.CONFLICT, text);
   }

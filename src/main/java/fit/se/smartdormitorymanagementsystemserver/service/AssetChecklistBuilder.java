@@ -21,6 +21,7 @@ public class AssetChecklistBuilder {
     private final CheckInAssetEvaluationRepository checkInEvaluationRepository;
     private final AttachmentService attachmentService;
 
+    /** Tạo bộ dựng danh sách kiểm tra tài sản khi trả/chuyển phòng. */
     public AssetChecklistBuilder(
             AssetRepository assetRepository,
             CheckInRecordRepository checkInRecordRepository,
@@ -46,6 +47,7 @@ public class AssetChecklistBuilder {
                 .toList();
     }
 
+    /** Tình trạng tài sản lúc nhận phòng (kèm ảnh) để so sánh. */
     private AssetChecklistItemResponse.CheckInBaseline toBaseline(CheckInAssetEvaluation evaluation) {
         if (evaluation == null) {
             return null;

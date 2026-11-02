@@ -28,6 +28,7 @@ public class RoomResidentDirectory {
     private final ResidencyRecordRepository residencyRecordRepository;
     private final UserRepository userRepository;
 
+    /** Tạo danh bạ người đang ở theo phòng. */
     public RoomResidentDirectory(
             BedRepository bedRepository,
             ResidencyRecordRepository residencyRecordRepository,
@@ -71,6 +72,7 @@ public class RoomResidentDirectory {
         return result;
     }
 
+    /** Tài khoản đang hoạt động của sinh viên đang ở phòng có mã cho trước. */
     public List<User> activeResidents(String roomCode) {
         if (roomCode == null) {
             return List.of();

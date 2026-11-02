@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/** Công cụ chat AI: chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/ON_LEAVE/INACTIVE và tòa phụ trách. */
 @Component
 public class EmployeeLookupTool extends ManagementChatAiTool {
     private static final int LIMIT = 20;
@@ -33,16 +34,19 @@ public class EmployeeLookupTool extends ManagementChatAiTool {
 
     private final EmployeeRepository employees;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public EmployeeLookupTool(ChatAiDataShaper shaper, EmployeeRepository employees) {
         super(shaper);
         this.employees = employees;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "tra_cuu_nhan_vien";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/ON_LEAVE/INACTIVE và tòa phụ trách. "
@@ -50,21 +54,25 @@ public class EmployeeLookupTool extends ManagementChatAiTool {
                 + "Không trả thông tin liên hệ hoặc mật khẩu.";
     }
 
+    /** Vai trò được dùng công cụ. */
     @Override
     public Set<UserRole> allowedRoles() {
         return Set.of(UserRole.ADMIN);
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of();
     }
 
+    /** Nguồn dữ liệu (bật/tắt ở trang cấu hình chat AI) của công cụ. */
     @Override
     public String dataSourceId() {
         return ChatAiDataSources.STAFF_DATA;
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(
@@ -74,11 +82,15 @@ public class EmployeeLookupTool extends ManagementChatAiTool {
                 ChatAiToolParameter.text("toa", "Tên tòa phụ trách", 100, false));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatDatabase.questions." + name());
     }
 
+    /**
+     * Thực thi công cụ: chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/ON_LEAVE/INACTIVE và tòa phụ trách.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         Specification<Employee> filter = filter(arguments);
@@ -102,6 +114,7 @@ public class EmployeeLookupTool extends ManagementChatAiTool {
                 "chatDatabase.titles.employees", SCOPE, COLUMNS, items, page.getTotalElements()));
     }
 
+    /** Điều kiện tìm nhân viên từ tham số công cụ (tên, chức vụ, trạng thái). */
     private static Specification<Employee> filter(ChatAiToolArguments arguments) {
         Specification<Employee> filter = (root, query, cb) -> cb.isNull(root.get("deletedAt"));
         String keyword = arguments.text("tu_khoa");
@@ -127,6 +140,7 @@ public class EmployeeLookupTool extends ManagementChatAiTool {
         return filter;
     }
 
+    /** Một dòng kết quả nhân viên (không gồm dữ liệu nhạy cảm). */
     private static Map<String, Object> row(Employee employee) {
         String buildings = employee.getBuildings().stream()
                 .map(Building::getName)

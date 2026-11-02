@@ -12,6 +12,7 @@ public class RoomCheckoutScheduler {
 
     private final RoomCheckoutRequestService roomCheckoutRequestService;
 
+    /** Tạo bộ lập lịch xử lý trả phòng. */
     public RoomCheckoutScheduler(RoomCheckoutRequestService roomCheckoutRequestService) {
         this.roomCheckoutRequestService = roomCheckoutRequestService;
     }

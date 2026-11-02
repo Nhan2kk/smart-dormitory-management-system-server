@@ -44,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 public class StructuredQueryExecutor {
+    /** Kết quả truy vấn: tổng, giá trị tổng hợp, các dòng hoặc nhóm, có bị cắt bớt không. */
     public record Result(
             String entity,
             long total,
@@ -59,11 +60,13 @@ public class StructuredQueryExecutor {
     private final EntityManager entityManager;
     private final StructuredQueryValidator validator;
 
+    /** Tạo bộ chạy truy vấn có cấu trúc bằng Criteria API. */
     public StructuredQueryExecutor(EntityManager entityManager, StructuredQueryValidator validator) {
         this.entityManager = entityManager;
         this.validator = validator;
     }
 
+    /** Kiểm tra truy vấn theo quyền người hỏi rồi chạy: liệt kê, đếm, tổng hợp hoặc nhóm. */
     @Transactional(readOnly = true)
     public Result execute(StructuredQuerySpec spec, ChatAiCaller caller) {
         ChatAiQueryableRegistry.Entity entity = validator.validate(spec, caller);
@@ -77,6 +80,7 @@ public class StructuredQueryExecutor {
         return grouped(spec, entity, caller, total, value);
     }
 
+    /** Đếm bản ghi thỏa điều kiện. */
     private long count(StructuredQuerySpec spec, ChatAiQueryableRegistry.Entity entity, ChatAiCaller caller) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Long> query = cb.createQuery(Long.class);
@@ -85,6 +89,7 @@ public class StructuredQueryExecutor {
         return withTimeout(query).getSingleResult();
     }
 
+    /** Liệt kê bản ghi (các trường được phép) theo sắp xếp và giới hạn. */
     private Result list(
             StructuredQuerySpec spec, ChatAiQueryableRegistry.Entity entity, ChatAiCaller caller, long total) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
@@ -109,6 +114,7 @@ public class StructuredQueryExecutor {
         return new Result(spec.entity(), total, "list", null, rows, List.of(), total > rows.size());
     }
 
+    /** Giá trị tổng hợp (count/sum/avg/min/max) trên toàn bộ bản ghi thỏa điều kiện. */
     private Object aggregate(StructuredQuerySpec spec, ChatAiQueryableRegistry.Entity entity, ChatAiCaller caller) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Object> query = cb.createQuery(Object.class);
@@ -119,6 +125,7 @@ public class StructuredQueryExecutor {
         return result == null && "sum".equals(spec.aggregation()) ? BigDecimal.ZERO : result;
     }
 
+    /** Tổng hợp theo nhóm của một trường. */
     private Result grouped(
             StructuredQuerySpec spec,
             ChatAiQueryableRegistry.Entity entity,
@@ -150,6 +157,7 @@ public class StructuredQueryExecutor {
                 spec.entity(), total, spec.aggregation(), wire(value), List.of(), groups, tuples.size() > spec.limit());
     }
 
+    /** Biểu thức tổng hợp tương ứng phép yêu cầu. */
     @SuppressWarnings("unchecked")
     private Expression<?> aggregation(
             StructuredQuerySpec spec, ChatAiQueryableRegistry.Entity entity, Root<?> root, PathResolver paths) {
@@ -167,6 +175,7 @@ public class StructuredQueryExecutor {
 
     // ---------------------------------------------------------------- Điều kiện
 
+    /** Điều kiện lọc của truy vấn cộng phạm vi bắt buộc theo người hỏi (sinh viên chỉ thấy dữ liệu của mình). */
     private Predicate[] predicates(
             StructuredQuerySpec spec,
             ChatAiQueryableRegistry.Entity entity,
@@ -218,6 +227,7 @@ public class StructuredQueryExecutor {
         return current;
     }
 
+    /** Điều kiện cho một bộ lọc theo toán tử và kiểu trường. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Predicate filter(Filter filter, Path<?> path) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
@@ -278,6 +288,7 @@ public class StructuredQueryExecutor {
         throw new ChatAiToolException("Kiểu trường không được phép");
     }
 
+    /** Đầu hoặc cuối ngày (giờ Việt Nam) của một ngày dạng chuỗi. */
     private static OffsetDateTime dayBoundary(String date, boolean upperBound) {
         LocalDate day = LocalDate.parse(date);
         return upperBound
@@ -294,12 +305,14 @@ public class StructuredQueryExecutor {
         return "%" + escaped + "%";
     }
 
+    /** Giá trị dạng gửi model (enum thành tên, thời gian thành chuỗi). */
     private static Object wire(Object value) {
         if (value instanceof Enum<?> enumValue) return enumValue.name();
         if (value instanceof TemporalAccessor) return value.toString();
         return value;
     }
 
+    /** Truy vấn có giới hạn thời gian chạy. */
     private <T> TypedQuery<T> withTimeout(CriteriaQuery<T> query) {
         return entityManager.createQuery(query).setHint("jakarta.persistence.query.timeout", QUERY_TIMEOUT_MS);
     }
@@ -309,10 +322,12 @@ public class StructuredQueryExecutor {
         private final Root<?> root;
         private final Map<String, From<?, ?>> joins = new HashMap<>();
 
+        /** Bộ giải đường dẫn thuộc tính, tái dùng join đã tạo. */
         PathResolver(Root<?> root) {
             this.root = root;
         }
 
+        /** Thuộc tính theo đường dẫn dạng a.b.c (join khi cần). */
         Path<?> get(String path) {
             String[] parts = path.split("\\.");
             From<?, ?> parent = root;

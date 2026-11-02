@@ -31,6 +31,7 @@ public record FacilityTemplateSpec(
             "Khi cập nhật, ô trống sẽ xóa dữ liệu tùy chọn; riêng trạng thái, tình trạng và vai trò trống được giữ nguyên.",
             "Luôn bấm \"Kiểm tra dữ liệu\" trước khi nhập để xem trước các dòng lỗi.");
 
+    /** Mẫu nhập theo loại dữ liệu (tài sản, phòng, nhân viên). */
     public static FacilityTemplateSpec of(ImportKind kind) {
         return switch (kind) {
             case ASSETS -> assets();
@@ -39,6 +40,7 @@ public record FacilityTemplateSpec(
         };
     }
 
+    /** Mẫu nhập tài sản. */
     private static FacilityTemplateSpec assets() {
         return new FacilityTemplateSpec(
                 "Danh sách tài sản",
@@ -68,6 +70,7 @@ public record FacilityTemplateSpec(
                 List.of(CatalogScope.BUILDING, CatalogScope.FLOOR, CatalogScope.ROOM));
     }
 
+    /** Mẫu nhập phòng. */
     private static FacilityTemplateSpec rooms() {
         return new FacilityTemplateSpec(
                 "Danh sách phòng",
@@ -96,6 +99,7 @@ public record FacilityTemplateSpec(
                 List.of(CatalogScope.BUILDING, CatalogScope.FLOOR));
     }
 
+    /** Mẫu nhập nhân viên. */
     private static FacilityTemplateSpec employees() {
         return new FacilityTemplateSpec(
                 "Danh sách nhân viên",

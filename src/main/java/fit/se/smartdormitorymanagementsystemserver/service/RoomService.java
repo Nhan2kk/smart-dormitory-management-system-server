@@ -1,14 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import java.util.stream.Collectors;
-import java.util.function.Function;
-import fit.se.smartdormitorymanagementsystemserver.models.Student;
-import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.BedResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.BedUpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
@@ -17,28 +14,33 @@ import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotIncidentRepository;
-import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy.Deletability;
+import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy;
 import java.util.ArrayList;
-import java.util.Set;
-import org.springframework.beans.factory.annotation.Autowired;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý phòng và giường: tra cứu, tạo, sửa (đổi sức chứa), xóa, trạng thái giường và người đang ở. */
 @Service
 public class RoomService {
     private final EntityReferenceResolver references;
@@ -62,6 +64,7 @@ public class RoomService {
     /** Kết quả xóa hàng loạt: phòng đã xóa và phòng bị chặn kèm lý do. */
     public record BatchDeletion(List<String> deleted, List<Deletability> blocked) {}
 
+    /** Tạo dịch vụ phòng. */
     public RoomService(EntityReferenceResolver references,
             RoomRepository roomRepository,
             BuildingRepository buildingRepository,
@@ -79,12 +82,14 @@ public class RoomService {
         this.iotIncidentRepository = iotIncidentRepository;
     }
 
+    /** Danh sách phòng theo bộ lọc, sắp xếp mặc định. */
     @Transactional(readOnly = true)
     public PageResponse<RoomResponse> getRooms(
             int page, int size, String keyword, String buildingId, String floorId, String statusValue) {
         return getRooms(page, size, keyword, buildingId, floorId, statusValue, null, null);
     }
 
+    /** Danh sách phòng theo tầng, tòa, trạng thái, từ khóa, có sắp xếp. */
     @Transactional(readOnly = true)
     public PageResponse<RoomResponse> getRooms(
             int page, int size, String keyword, String buildingId, String floorId, String statusValue,
@@ -103,11 +108,13 @@ public class RoomService {
         return PageResponse.from(roomRepository.findAll(specification, pageable).map(this::toResponse));
     }
 
+    /** Chi tiết phòng kèm giường. */
     @Transactional(readOnly = true)
     public RoomResponse getRoomById(String id) {
         return toResponse(findOrThrow(id));
     }
 
+    /** Tạo phòng và sinh giường theo sức chứa. */
     @Transactional
     public RoomResponse createRoom(RoomRequest request) {
         if (roomRepository.existsByCodeIgnoreCase(request.code().trim())) {
@@ -120,6 +127,7 @@ public class RoomService {
         return toResponse(roomRepository.save(saved));
     }
 
+    /** Cập nhật phòng; đổi sức chứa thì thêm/bớt giường trống. */
     @Transactional
     public RoomResponse updateRoom(String id, RoomRequest request) {
         Room room = findOrThrow(id);
@@ -131,6 +139,7 @@ public class RoomService {
         return toResponse(roomRepository.save(room));
     }
 
+    /** Phòng có xóa được không và các dữ liệu đang chặn. */
     @Transactional(readOnly = true)
     public Deletability deletability(String id) {
         findOrThrow(id);
@@ -155,6 +164,7 @@ public class RoomService {
                 "ROOM", id, room.getCode(), null, null, null, Map.of());
     }
 
+    /** Xóa nhiều phòng (khóa theo thứ tự id); trả các phòng đã xóa và bị chặn. */
     @Transactional
     public BatchDeletion deleteBatch(List<String> ids) {
         List<String> deleted = new ArrayList<>();
@@ -176,6 +186,7 @@ public class RoomService {
         return new BatchDeletion(deleted, blocked);
     }
 
+    /** Đổi trạng thái giường trống/bảo trì (không đụng giường có người). */
     @Transactional
     public RoomResponse updateBedStatus(String roomId, String bedId, BedUpdateRequest request) {
         Room room = findOrThrow(roomId);
@@ -187,7 +198,7 @@ public class RoomService {
         BedStatus status = parseBedStatus(request.status());
         String nextStudentId = status == BedStatus.OCCUPIED ? request.studentId() : null;
         if (bed.getStatus() == BedStatus.OCCUPIED && bed.studentId() != null
-                && !java.util.Objects.equals(bed.studentId(), nextStudentId)) {
+                && !Objects.equals(bed.studentId(), nextStudentId)) {
             roomUtilities.assertDeparture(roomId,bed.studentId(),true);
             roomUtilities.afterDeparture(roomId,bed.studentId());
         }
@@ -209,6 +220,7 @@ public class RoomService {
         return toResponse(room);
     }
 
+    /** Gán dữ liệu gửi lên vào phòng (tầng phải tồn tại, mã không trùng). */
     private void applyRequest(Room room, RoomRequest request, boolean isCreate) {
         Building building = buildingRepository
                 .findById(request.buildingId())
@@ -236,6 +248,7 @@ public class RoomService {
         }
     }
 
+    /** Sinh giường cho phòng mới. */
     private void generateBeds(Room room, int capacity) {
         for (int i = 1; i <= capacity; i++) {
             Bed bed = new Bed();
@@ -246,6 +259,7 @@ public class RoomService {
         }
     }
 
+    /** Thêm giường hoặc bỏ giường trống chưa có lịch sử khi đổi sức chứa. */
     private void resizeBeds(Room room, int newCapacity) {
         List<Bed> beds = bedRepository.findByRoom_IdOrderByCodeAsc(room.getId());
         int currentCount = beds.size();
@@ -294,12 +308,14 @@ public class RoomService {
         return free && bed.studentId() == null && !deletionPolicy.hasBedReferences(bed.getId());
     }
 
+    /** Lỗi 409 khi không giảm được sức chứa. */
     private static ApiException capacityInUse() {
         return new ApiException(HttpStatus.CONFLICT,
                 "Không thể giảm sức chứa vì giường còn người ở, giữ chỗ hoặc lịch sử nghiệp vụ",
                 "ROOM_CAPACITY_IN_USE", null);
     }
 
+    /** Phòng kèm số người ở và danh sách giường. */
     private RoomResponse toResponse(Room room) {
         List<Bed> beds = bedRepository.findByRoom_IdOrderByCodeAsc(room.getId());
         int occupants = (int) beds.stream().filter(bed -> bed.getStatus() == BedStatus.OCCUPIED).count();
@@ -309,6 +325,7 @@ public class RoomService {
         return RoomResponse.from(room, occupants, bedResponses);
     }
 
+    /** Tên sinh viên theo id; không có thì null. */
     private String resolveStudentName(String studentId) {
         if (studentId == null) {
             return null;
@@ -316,12 +333,14 @@ public class RoomService {
         return studentRepository.findById(studentId).map(student -> student.getFullName()).orElse(null);
     }
 
+    /** Phòng theo id; không thấy thì 404. */
     private Room findOrThrow(String id) {
         return roomRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy phòng"));
     }
 
+    /** Điều kiện tìm phòng theo tầng, tòa, trạng thái, từ khóa. */
     private Specification<Room> buildSpecification(
             String keyword, String buildingId, String floorId, RoomStatus status) {
         Specification<Room> specification = (root, query, cb) -> cb.conjunction();
@@ -345,6 +364,7 @@ public class RoomService {
         return specification;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -352,6 +372,7 @@ public class RoomService {
         return value.trim();
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private RoomStatus parseStatus(String status) {
         if (status == null || status.isBlank() || status.equalsIgnoreCase("all")) {
             return null;
@@ -363,6 +384,7 @@ public class RoomService {
         }
     }
 
+    /** Trạng thái giường từ chuỗi; sai thì 400. */
     private BedStatus parseBedStatus(String status) {
         try {
             return BedStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
@@ -371,6 +393,7 @@ public class RoomService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(
@@ -378,6 +401,7 @@ public class RoomService {
         }
     }
 
+    /** Sinh viên đang ở phòng theo thứ tự giường. */
     @Transactional(readOnly = true)
     public List<RoomResidentResponse> residents(String roomId) {
         if (!roomRepository.existsById(roomId)) {
@@ -395,6 +419,7 @@ public class RoomService {
                 .toList();
     }
 
+    /** Thông tin người ở kèm giường. */
     private RoomResidentResponse toResponse(Bed bed, Student student) {
         return new RoomResidentResponse(
                 student.getId(),
@@ -410,6 +435,7 @@ public class RoomService {
                 student.getEndDate());
     }
 
+    /** Giới tính chuẩn hóa: male, female hoặc other. */
     private static String normalizeGender(String gender) {
         if (gender == null) {
             return "other";

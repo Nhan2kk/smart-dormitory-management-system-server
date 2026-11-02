@@ -1,8 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Column;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Stat;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.dashboard.AdminDashboardRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.dashboard.AdminDashboardResponse;
 import fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes;
@@ -22,6 +22,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: số liệu tổng quan toàn KTX: doanh thu trong khoảng ngày (so với kỳ trước liền kề), tỉ lệ lấp đầy, số sinh viên đang ở, giường trống, công nợ quá hạn, lấp đầy theo tòa, số yêu cầu đang chờ xử lý và số sự cố IoT đang mở.
+ */
 @Component
 public class DormOverviewTool extends ManagementChatAiTool {
     private static final List<Column> BUILDING_COLUMNS = List.of(
@@ -30,16 +33,19 @@ public class DormOverviewTool extends ManagementChatAiTool {
 
     private final AdminDashboardService dashboardService;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public DormOverviewTool(ChatAiDataShaper shaper, AdminDashboardService dashboardService) {
         super(shaper);
         this.dashboardService = dashboardService;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "tong_quan_ky_tuc_xa";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Số liệu tổng quan toàn KTX: doanh thu trong khoảng ngày (so với kỳ trước liền kề), "
@@ -48,11 +54,13 @@ public class DormOverviewTool extends ManagementChatAiTool {
                 + "là tại thời điểm hỏi; doanh thu tính theo khoảng ngày.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.DASHBOARD_READ);
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(
@@ -60,11 +68,15 @@ public class DormOverviewTool extends ManagementChatAiTool {
                 ChatAiToolParameter.date("den_ngay", "Ngày kết thúc (YYYY-MM-DD); mặc định hôm nay."));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.revenue", "chatAssistant.dataQuestions.occupancy");
     }
 
+    /**
+     * Thực thi công cụ: số liệu tổng quan toàn KTX: doanh thu trong khoảng ngày (so với kỳ trước liền kề), tỉ lệ lấp đầy, số sinh viên đang ở, giường trống, công nợ quá hạn, lấp đầy theo tòa, số yêu cầu đang chờ xử lý và số sự cố IoT đang mở.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         LocalDate from = arguments.date("tu_ngay");
@@ -129,6 +141,7 @@ public class DormOverviewTool extends ManagementChatAiTool {
                         buildings, buildings.size()));
     }
 
+    /** Tiền còn phải thu = chờ thu + quá hạn. */
     private static BigDecimal outstanding(AdminDashboardResponse.Payments payments) {
         if (payments == null) return BigDecimal.ZERO;
         BigDecimal pending = payments.pending() == null ? BigDecimal.ZERO : payments.pending();
@@ -136,6 +149,7 @@ public class DormOverviewTool extends ManagementChatAiTool {
         return pending.add(overdue);
     }
 
+    /** Tỷ lệ phần trăm (làm tròn); tổng bằng 0 thì null. */
     private static Double rate(long part, long total) {
         if (total <= 0) return null;
         return Math.round(part * 1000.0 / total) / 10.0;

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.HtmlUtils;
 
+/** Gửi email mã xác nhận đặt lại mật khẩu. */
 @Service
 public class PasswordResetCodeSender {
     private static final Logger LOGGER = LoggerFactory.getLogger(PasswordResetCodeSender.class);
@@ -23,6 +24,7 @@ public class PasswordResetCodeSender {
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final String mailFrom;
 
+    /** Tạo bộ gửi email dùng JavaMailSender và địa chỉ gửi cấu hình. */
     public PasswordResetCodeSender(
             ObjectProvider<JavaMailSender> mailSenderProvider,
             @Value("${app.password-reset.email.from:}") String mailFrom) {
@@ -30,6 +32,7 @@ public class PasswordResetCodeSender {
         this.mailFrom = mailFrom;
     }
 
+    /** Gửi mã xác nhận (bản text và HTML); chưa cấu hình mail hoặc gửi lỗi thì 503. */
     public void send(User user, String email, String otp, long expiryMinutes) {
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender == null || !StringUtils.hasText(mailFrom)) {
@@ -55,6 +58,7 @@ public class PasswordResetCodeSender {
         }
     }
 
+    /** Nội dung email dạng văn bản. */
     private String createPlainText(String fullName, String otp, long expiryMinutes) {
         return "Xin chào " + fullName + ",\n\n"
                 + "Bạn vừa yêu cầu đặt lại mật khẩu cho tài khoản SDMS.\n"
@@ -64,6 +68,7 @@ public class PasswordResetCodeSender {
                 + "Hệ thống Quản lý Ký túc xá SDMS";
     }
 
+    /** Nội dung email dạng HTML (đã escape dữ liệu). */
     private String createHtml(String fullName, String otp, long expiryMinutes) {
         String safeName = HtmlUtils.htmlEscape(fullName, StandardCharsets.UTF_8.name());
         String safeOtp = HtmlUtils.htmlEscape(otp, StandardCharsets.UTF_8.name());
@@ -113,6 +118,7 @@ public class PasswordResetCodeSender {
                 """.formatted(safeName, safeOtp, expiryMinutes);
     }
 
+    /** Lỗi 503 khi không gửi được email. */
     private ApiException deliveryUnavailable(String message) {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, message + ". Vui lòng thử lại sau.");
     }

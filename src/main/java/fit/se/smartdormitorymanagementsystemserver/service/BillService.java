@@ -25,6 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý hóa đơn phát sinh từ sửa chữa, trả phòng và chuyển phòng. */
 @Service
 public class BillService {
     private final BillRepository billRepository;
@@ -32,6 +33,7 @@ public class BillService {
     private final AuditLogService auditLogService;
     private final BusinessNotifier notifier;
 
+    /** Tạo dịch vụ hóa đơn. */
     public BillService(
             BillRepository billRepository,
             CurrentUserService currentUserService,
@@ -43,6 +45,7 @@ public class BillService {
         this.notifier = notifier;
     }
 
+    /** Tạo hóa đơn chi phí sửa chữa do sinh viên chịu; báo cho sinh viên. */
     @Transactional
     public Bill createFromSupportMaintenance(SupportMaintenanceRequest request, String createdBy) {
         Bill bill = new Bill();
@@ -59,6 +62,7 @@ public class BillService {
         return billRepository.save(bill);
     }
 
+    /** Tạo hóa đơn khoản thu phát sinh khi trả phòng; báo cho sinh viên. */
     @Transactional
     public Bill createFromCheckoutSettlement(
             RoomCheckoutRequest request, String title, String relatedAsset, BigDecimal amount, String createdBy) {
@@ -77,6 +81,7 @@ public class BillService {
         return billRepository.save(bill);
     }
 
+    /** Tạo hóa đơn chênh lệch tiền phòng khi chuyển sang phòng đắt hơn; báo cho sinh viên. */
     @Transactional
     public Bill createFromRoomTransferSettlement(
             RoomTransferRequest request,
@@ -101,11 +106,13 @@ public class BillService {
         return billRepository.save(bill);
     }
 
+    /** Các hóa đơn của một nghiệp vụ nguồn. */
     @Transactional(readOnly = true)
     public List<Bill> findAllBySource(BillSourceType sourceType, String sourceId) {
         return billRepository.findBySourceTypeAndSourceId(sourceType, sourceId);
     }
 
+    /** Hóa đơn của sinh viên đang đăng nhập theo trạng thái, mới nhất trước. */
     @Transactional(readOnly = true)
     public PageResponse<BillResponse> getMine(int page, int size, String status) {
         validatePage(page, size);
@@ -119,6 +126,7 @@ public class BillService {
         return PageResponse.from(billRepository.findAll(specification, pageable).map(BillResponse::from));
     }
 
+    /** Chi tiết hóa đơn; sinh viên chỉ xem được hóa đơn của mình. */
     @Transactional(readOnly = true)
     public BillResponse getById(String id) {
         Bill bill = findOrThrow(id);
@@ -129,6 +137,7 @@ public class BillService {
         return BillResponse.from(bill);
     }
 
+    /** Hóa đơn theo id; không có thì null. */
     @Transactional(readOnly = true)
     public BillResponse findByIdOrNull(String id) {
         if (id == null || id.isBlank()) {
@@ -154,6 +163,7 @@ public class BillService {
                 .orElse(null);
     }
 
+    /** Tìm hóa đơn cho nhân viên theo sinh viên, trạng thái, loại, từ khóa. */
     @Transactional(readOnly = true)
     public PageResponse<BillResponse> search(
             int page, int size, String studentId, String status, String billType, String keyword) {
@@ -165,6 +175,7 @@ public class BillService {
         return PageResponse.from(billRepository.findAll(specification, pageable).map(BillResponse::from));
     }
 
+    /** Mọi hóa đơn của một sinh viên. */
     @Transactional(readOnly = true)
     public List<Bill> findAllForStudent(String studentId) {
         return billRepository.findByStudent_Id(studentId);
@@ -207,6 +218,7 @@ public class BillService {
         return credit.subtract(remainingCredit);
     }
 
+    /** Tổng tiền các hóa đơn có trạng thái thuộc tập cho trước. */
     public BigDecimal sumByStatuses(List<Bill> bills, Set<BillStatus> statuses) {
         return bills.stream()
                 .filter(bill -> statuses.contains(bill.getStatus()))
@@ -214,6 +226,7 @@ public class BillService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    /** Điều kiện tìm hóa đơn theo các bộ lọc. */
     private Specification<Bill> buildSpecification(
             String studentId, BillStatus status, BillType billType, String keyword) {
         Specification<Bill> specification = (root, query, cb) -> cb.conjunction();
@@ -236,12 +249,14 @@ public class BillService {
         return specification;
     }
 
+    /** Hóa đơn theo id; không thấy thì 404. */
     private Bill findOrThrow(String id) {
         return billRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hoá đơn"));
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -249,6 +264,7 @@ public class BillService {
         return value.trim();
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private BillStatus parseStatusOrNull(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -260,6 +276,7 @@ public class BillService {
         }
     }
 
+    /** Loại hóa đơn lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private BillType parseBillTypeOrNull(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -272,6 +289,7 @@ public class BillService {
         };
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(

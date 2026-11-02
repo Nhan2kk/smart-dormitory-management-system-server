@@ -33,6 +33,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: yêu cầu của sinh viên đang chờ tiếp nhận (trạng thái PENDING): chuyen_phong (chuyển phòng), tra_phong (trả phòng), bao_tri (hỗ trợ/bảo trì).
+ */
 @Component
 public class PendingRequestsTool extends ManagementChatAiTool {
     private static final int LIMIT = 10;
@@ -51,6 +54,7 @@ public class PendingRequestsTool extends ManagementChatAiTool {
     private final SupportMaintenanceRequestRepository maintenanceRepository;
     private final ChatAiCallerResolver callerResolver;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public PendingRequestsTool(
             ChatAiDataShaper shaper,
             RoomTransferRequestRepository transferRepository,
@@ -64,11 +68,13 @@ public class PendingRequestsTool extends ManagementChatAiTool {
         this.callerResolver = callerResolver;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "yeu_cau_dang_cho";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Yêu cầu của sinh viên đang chờ tiếp nhận (trạng thái PENDING): chuyen_phong (chuyển phòng), "
@@ -76,22 +82,28 @@ public class PendingRequestsTool extends ManagementChatAiTool {
                 + "cũ nhất mỗi loại. Chỉ gồm các loại tài khoản được cấp quyền xem.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.copyOf(KIND_AUTHORITIES.values());
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.oneOf(
                 "loai", "Loại yêu cầu, mặc định tat_ca.", List.of("chuyen_phong", "tra_phong", "bao_tri", "tat_ca")));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.pendingRequests");
     }
 
+    /**
+     * Thực thi công cụ: yêu cầu của sinh viên đang chờ tiếp nhận (trạng thái PENDING): chuyen_phong (chuyển phòng), tra_phong (trả phòng), bao_tri (hỗ trợ/bảo trì).
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         ChatAiCaller caller = callerResolver.current();
@@ -144,6 +156,7 @@ public class PendingRequestsTool extends ManagementChatAiTool {
                 data, shaper.table("chatAssistant.data.titles.pendingRequests", SCOPE, COLUMNS, items, total));
     }
 
+    /** Một yêu cầu đang chờ xử lý: loại, sinh viên, chi tiết, thời điểm. */
     private ObjectNode item(String kind, String studentName, String studentCode, String detail, OffsetDateTime at) {
         ObjectNode item = shaper.object();
         item.put("kind", kind);
@@ -154,24 +167,29 @@ public class PendingRequestsTool extends ManagementChatAiTool {
         return item;
     }
 
+    /** Điều kiện trạng thái bằng giá trị cho trước. */
     private static <T> Specification<T> hasStatus(Enum<?> status) {
         return (root, query, cb) -> cb.equal(root.get("status"), status);
     }
 
+    /** Tên công cụ gửi cho model. */
     private static String name(Building building) {
         return building == null ? null : building.getName();
     }
 
+    /** Mã phòng; không có thì rỗng. */
     private static String code(Room room) {
         return room == null ? null : room.getCode();
     }
 
+    /** Nối hai phần mô tả, bỏ phần rỗng. */
     private static String join(String left, String right) {
         if (left == null || left.isBlank()) return right == null ? "" : right;
         if (right == null || right.isBlank()) return left;
         return left + " · " + right;
     }
 
+    /** Cắt mô tả dài để gửi model. */
     private static String truncate(String value) {
         if (value == null) return null;
         String compact = value.replaceAll("\\s+", " ").trim();

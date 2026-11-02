@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Thanh toán lệ phí đăng ký ở KTX qua QR SePay. */
 @Service
 public class RegistrationPaymentService {
     private final SepayProperties properties;
@@ -28,14 +29,20 @@ public class RegistrationPaymentService {
     private final PaymentCodeGenerator codes;
     private final VietQrUrlBuilder qrUrls;
 
+    /** Tạo dịch vụ thanh toán lệ phí đăng ký. */
     public RegistrationPaymentService(SepayProperties properties, RegistrationRepository registrations,
             RegistrationPaymentAttemptRepository attempts, CurrentUserService currentUser,
             RegistrationService registrationService, PaymentCodeGenerator codes, VietQrUrlBuilder qrUrls) {
-        this.properties = properties; this.registrations = registrations; this.attempts = attempts;
-        this.currentUser = currentUser; this.registrationService = registrationService;
-        this.codes = codes; this.qrUrls = qrUrls;
+        this.properties = properties;
+        this.registrations = registrations;
+        this.attempts = attempts;
+        this.currentUser = currentUser;
+        this.registrationService = registrationService;
+        this.codes = codes;
+        this.qrUrls = qrUrls;
     }
 
+    /** Tạo (hoặc dùng lại) lượt QR cho đơn đăng ký đang chờ thanh toán của sinh viên. */
     @Transactional
     public PaymentQrResponse initPayment(String id) {
         requireEnabled();
@@ -66,6 +73,7 @@ public class RegistrationPaymentService {
                 attempt.getStatus().name(), registration.getStatus().name());
     }
 
+    /** Trạng thái thanh toán của đơn đăng ký (tự chuyển hết hạn nếu quá hạn thanh toán). */
     @Transactional
     public PaymentStatusResponse getStatus(String id) {
         Registration registration = ownedLocked(id);
@@ -85,6 +93,7 @@ public class RegistrationPaymentService {
                 attempt == null ? null : attempt.getPaidAt(), now);
     }
 
+    /** Đánh dấu hết hạn mọi lượt QR đang chờ của đơn. */
     public void expireAttemptsOf(Registration registration) {
         for (var attempt : attempts.findByRegistration_IdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
             attempt.setStatus(PaymentAttemptStatus.EXPIRED);
@@ -92,6 +101,7 @@ public class RegistrationPaymentService {
         }
     }
 
+    /** Đơn đăng ký của sinh viên đang đăng nhập, khóa ghi. */
     private Registration ownedLocked(String id) {
         var student = currentUser.getCurrentStudent();
         Registration registration = registrations.findLockedById(id)
@@ -101,6 +111,7 @@ public class RegistrationPaymentService {
         return registration;
     }
 
+    /** Báo lỗi 503 nếu chưa bật SePay. */
     private void requireEnabled() {
         if (!properties.isEnabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SePay is not configured");
     }

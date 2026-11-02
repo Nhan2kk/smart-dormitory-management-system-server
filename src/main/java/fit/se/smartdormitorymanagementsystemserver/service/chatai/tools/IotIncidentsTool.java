@@ -22,6 +22,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: sự cố điện nước do IoT/AI phát hiện chưa xử lý xong (OPEN: mới, ACKNOWLEDGED: đã tiếp nhận): số lượng theo trạng thái và tối đa 20 sự cố mới nhất (phòng, loại, mức độ, thời điểm).
+ */
 @Component
 public class IotIncidentsTool extends ManagementChatAiTool {
     private static final int LIMIT = 20;
@@ -31,27 +34,32 @@ public class IotIncidentsTool extends ManagementChatAiTool {
 
     private final IotIncidentService incidentService;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public IotIncidentsTool(ChatAiDataShaper shaper, IotIncidentService incidentService) {
         super(shaper);
         this.incidentService = incidentService;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "su_co_iot_dang_mo";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Sự cố điện nước do IoT/AI phát hiện chưa xử lý xong (OPEN: mới, ACKNOWLEDGED: đã tiếp nhận): "
                 + "số lượng theo trạng thái và tối đa 20 sự cố mới nhất (phòng, loại, mức độ, thời điểm).";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.IOT_READ, PermissionCodes.AI_READ);
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.oneOf(
@@ -59,11 +67,15 @@ public class IotIncidentsTool extends ManagementChatAiTool {
                 Arrays.stream(IotIncidentSeverity.values()).map(Enum::name).toList()));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.iotIncidents");
     }
 
+    /**
+     * Thực thi công cụ: sự cố điện nước do IoT/AI phát hiện chưa xử lý xong (OPEN: mới, ACKNOWLEDGED: đã tiếp nhận): số lượng theo trạng thái và tối đa 20 sự cố mới nhất (phòng, loại, mức độ, thời điểm).
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         IotIncidentSeverity severity =

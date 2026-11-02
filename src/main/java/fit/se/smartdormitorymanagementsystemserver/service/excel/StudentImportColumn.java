@@ -26,6 +26,7 @@ public enum StudentImportColumn {
     private final String rule;
     private final String example;
 
+    /** Cột nhập sinh viên với tiêu đề, độ rộng, bắt buộc, quy tắc và ví dụ. */
     StudentImportColumn(String header, int width, boolean required, String rule, String example) {
         this.header = header;
         this.width = width;
@@ -34,22 +35,27 @@ public enum StudentImportColumn {
         this.example = example;
     }
 
+    /** Tiêu đề cột. */
     public String header() {
         return header;
     }
 
+    /** Độ rộng cột (ký tự). */
     public int width() {
         return width;
     }
 
+    /** Cột bắt buộc nhập. */
     public boolean required() {
         return required;
     }
 
+    /** Quy tắc nhập của cột. */
     public String rule() {
         return rule;
     }
 
+    /** Giá trị ví dụ. */
     public String example() {
         return example;
     }

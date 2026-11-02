@@ -25,6 +25,7 @@ public class RoomOccupancyTimeline {
   private final Map<String, Long> currentOccupants;
   private final Instant now;
 
+  /** Lịch sử ở phòng của từng sinh viên kèm số người ở hiện tại. */
   private RoomOccupancyTimeline(
       Map<String, List<Placement>> placementsByStudent,
       Map<String, Long> currentOccupants,
@@ -34,6 +35,7 @@ public class RoomOccupancyTimeline {
     this.now = now;
   }
 
+  /** Dựng lịch sử ở phòng từ hồ sơ cư trú và giường hiện tại. */
   public static RoomOccupancyTimeline of(
       Collection<ResidencyRecord> records, Collection<Bed> beds, Instant now) {
     Map<String, List<Placement>> placements =
@@ -62,10 +64,12 @@ public class RoomOccupancyTimeline {
     return result;
   }
 
+  /** Thời điểm dựng lịch sử. */
   public Instant now() {
     return now;
   }
 
+  /** Phòng sinh viên ở tại thời điểm cho trước theo lịch sử. */
   private static String roomAt(List<Placement> history, Instant at) {
     String roomId = null;
     for (Placement placement : history) {
@@ -75,6 +79,7 @@ public class RoomOccupancyTimeline {
     return roomId;
   }
 
+  /** Một lần xếp phòng từ hồ sơ cư trú. */
   private static Placement placementOf(ResidencyRecord record) {
     String roomId =
         record.getRecordType() == ResidencyRecordType.CHECKOUT || record.getRoom() == null

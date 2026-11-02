@@ -14,6 +14,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Thực thi lời gọi công cụ mà AI service đề nghị. Không tin tên công cụ hay tham số do model
@@ -33,6 +34,7 @@ public class ChatAiToolExecutor {
     private final TransactionOperations readOnlyTransaction;
     private final ChatAiDataShaper shaper;
 
+    /** Tạo bộ thực thi chạy công cụ trong giao dịch chỉ đọc. */
     @Autowired
     public ChatAiToolExecutor(ChatAiToolRegistry registry, PlatformTransactionManager transactionManager, ChatAiDataShaper shaper) {
         this.registry = registry;
@@ -40,28 +42,38 @@ public class ChatAiToolExecutor {
         this.shaper = shaper;
     }
 
+    /** Tạo bộ thực thi với giao dịch chỉ đọc cho trước. */
     ChatAiToolExecutor(ChatAiToolRegistry registry, TransactionOperations readOnlyTransaction) {
         this.registry = registry;
         this.readOnlyTransaction = readOnlyTransaction;
-        this.shaper = new ChatAiDataShaper(new tools.jackson.databind.ObjectMapper());
+        this.shaper = new ChatAiDataShaper(new ObjectMapper());
     }
+    /** Tạo bộ thực thi không kèm bộ dựng dữ liệu. */
     public ChatAiToolExecutor(ChatAiToolRegistry registry, PlatformTransactionManager transactionManager) {
         this(registry, readOnly(transactionManager));
     }
 
+    /** Một lần model yêu cầu gọi công cụ. */
     public record Call(String id, String name, Map<String, Object> arguments) {}
 
+    /** Kết quả gọi công cụ: thành công kèm dữ liệu/khối hiển thị, hoặc lỗi. */
     public record Execution(
             String id, String name, boolean ok, JsonNode data, String error, List<ChatAiDataBlock> blocks) {
+        /** Kết quả lỗi của một lần gọi. */
         static Execution failed(Call call, String error) {
             return new Execution(call.id(), call.name(), false, null, error, List.of());
         }
     }
 
+    /** Thực thi một lần gọi (trả lời tiếng Việt). */
     public Execution execute(Call call, Collection<ChatAiTool> declaredTools, ChatAiCaller caller) {
         return execute(call, declaredTools, caller, "vi");
     }
 
+    /**
+     * Kiểm tra công cụ đã khai báo và người hỏi được phép, kiểm tra tham số rồi chạy công cụ
+     * trong giao dịch chỉ đọc; mọi lỗi trả về dạng kết quả lỗi cho model.
+     */
     public Execution execute(Call call, Collection<ChatAiTool> declaredTools, ChatAiCaller caller, String language) {
         ChatAiTool tool = declaredTools.stream()
                 .filter(candidate -> candidate.name().equals(call.name()))
@@ -90,6 +102,7 @@ public class ChatAiToolExecutor {
         }
     }
 
+    /** Giao dịch chỉ đọc dùng để chạy công cụ. */
     private static TransactionOperations readOnly(PlatformTransactionManager transactionManager) {
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setReadOnly(true);

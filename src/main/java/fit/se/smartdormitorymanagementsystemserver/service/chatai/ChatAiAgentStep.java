@@ -21,10 +21,12 @@ public record ChatAiAgentStep(
         boolean outOfScopeAnswer,
         boolean dataAnswer) {
 
+    /** Model yêu cầu gọi công cụ ở bước này. */
     public boolean needsTools() {
         return "tool_calls".equals(status) && toolCalls != null && !toolCalls.isEmpty();
     }
 
+    /** Câu hỏi được model phân loại là hỏi dữ liệu. */
     public boolean isDataIntent() {
         return "DATA".equals(intent);
     }

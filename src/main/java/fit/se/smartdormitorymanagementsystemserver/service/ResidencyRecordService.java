@@ -37,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Sổ cư trú: ghi nhận vào ở, chuyển phòng, trả phòng và tra cứu. */
 @Service
 public class ResidencyRecordService {
     private final EntityReferenceResolver references;
@@ -49,6 +50,7 @@ public class ResidencyRecordService {
     private final StudentRepository studentRepository;
     private final RegistrationRepository registrationRepository;
 
+    /** Tạo dịch vụ sổ cư trú. */
     public ResidencyRecordService(EntityReferenceResolver references,
             ResidencyRecordRepository residencyRecordRepository,
             StudentRepository studentRepository,
@@ -91,6 +93,7 @@ public class ResidencyRecordService {
         });
     }
 
+    /** Bản ghi cư trú hiện tại của sinh viên (mới nhất, chưa trả phòng). */
     @Transactional(readOnly = true)
     public Optional<ResidencyRecord> findCurrent(String studentId) {
         return residencyRecordRepository
@@ -98,6 +101,7 @@ public class ResidencyRecordService {
                 .filter(record -> record.getRecordType() != ResidencyRecordType.CHECKOUT);
     }
 
+    /** Cư trú hiện tại của sinh viên; không có thì 404. */
     @Transactional(readOnly = true)
     public ResidencyRecordResponse getCurrentOrThrow(String studentId) {
         return findCurrent(studentId)
@@ -105,6 +109,7 @@ public class ResidencyRecordService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Sinh viên chưa có nơi ở hiện tại"));
     }
 
+    /** Ghi nhận sinh viên vào ở. */
     @Transactional
     public ResidencyRecord recordNewStay(
             String studentId, String registrationId, Building building, Floor floor, Room room, Bed bed) {
@@ -128,6 +133,7 @@ public class ResidencyRecordService {
         return residencyRecordRepository.save(record);
     }
 
+    /** Ghi nhận chuyển phòng (chỗ cũ và chỗ mới). */
     @Transactional
     public ResidencyRecord recordRoomTransfer(
             String studentId,
@@ -161,6 +167,7 @@ public class ResidencyRecordService {
         return residencyRecordRepository.save(record);
     }
 
+    /** Ghi nhận trả phòng kèm lý do. */
     @Transactional
     public ResidencyRecord recordCheckout(
             String studentId,
@@ -184,11 +191,13 @@ public class ResidencyRecordService {
         return residencyRecordRepository.save(record);
     }
 
+    /** Gán mã sinh viên và mã bản ghi mới. */
     private void applyStudentAndCode(ResidencyRecord record, String studentId) {
         studentRepository.findById(studentId).ifPresent(student -> record.setStudentCode(student.getStudentCode()));
         record.setCode(generateNextCode());
     }
 
+    /** Mã bản ghi tiếp theo trong ngày (RSDyyyyMMdd + số thứ tự). */
     private String generateNextCode() {
         String prefix = "RSD" + OffsetDateTime.now(ZoneOffset.UTC).format(CODE_DATE_FORMAT);
         int nextSequence = residencyRecordRepository
@@ -198,6 +207,7 @@ public class ResidencyRecordService {
         return prefix + String.format(Locale.ROOT, "%03d", nextSequence);
     }
 
+    /** Danh sách cư trú theo sinh viên, từ khóa, loại; mọi niên khóa. */
     @Transactional(readOnly = true)
     public PageResponse<ResidencyRecordResponse> getRecords(
             int page, int size, String studentId, String keyword, String recordTypeValue) {
@@ -289,6 +299,7 @@ public class ResidencyRecordService {
         return names;
     }
 
+    /** Loại bản ghi lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private ResidencyRecordType parseRecordType(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;

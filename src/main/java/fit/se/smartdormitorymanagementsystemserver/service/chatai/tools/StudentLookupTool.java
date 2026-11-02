@@ -16,6 +16,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: tra cứu sinh viên theo mã số sinh viên hoặc họ tên (tối đa 5 kết quả): lớp, khoa, phòng/giường, trạng thái lưu trú, trạng thái tài khoản và tình trạng tài chính KTX.
+ */
 @Component
 public class StudentLookupTool extends ManagementChatAiTool {
     private static final int LIMIT = 5;
@@ -30,16 +33,19 @@ public class StudentLookupTool extends ManagementChatAiTool {
 
     private final StudentService studentService;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public StudentLookupTool(ChatAiDataShaper shaper, StudentService studentService) {
         super(shaper);
         this.studentService = studentService;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "tra_cuu_sinh_vien";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Tra cứu sinh viên theo mã số sinh viên hoặc họ tên (tối đa 5 kết quả): lớp, khoa, phòng/giường, "
@@ -47,16 +53,21 @@ public class StudentLookupTool extends ManagementChatAiTool {
                 + "đã được che bớt.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.STUDENT_READ);
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.text("tu_khoa", "Mã số sinh viên hoặc họ tên cần tìm.", 50, true));
     }
 
+    /**
+     * Thực thi công cụ: tra cứu sinh viên theo mã số sinh viên hoặc họ tên (tối đa 5 kết quả): lớp, khoa, phòng/giường, trạng thái lưu trú, trạng thái tài khoản và tình trạng tài chính KTX.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         String keyword = arguments.text("tu_khoa");

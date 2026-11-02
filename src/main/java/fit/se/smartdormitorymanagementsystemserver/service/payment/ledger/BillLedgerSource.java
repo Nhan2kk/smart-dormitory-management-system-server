@@ -25,6 +25,7 @@ public class BillLedgerSource implements PaymentLedgerSource {
     private final BillPaymentAttemptRepository attempts;
     private final PaymentStudentDirectory directory;
 
+    /** Nguồn sổ thu từ hóa đơn (bồi thường, quyết toán). */
     public BillLedgerSource(BillRepository bills, BillPaymentAttemptRepository attempts,
             PaymentStudentDirectory directory) {
         this.bills = bills;
@@ -32,16 +33,19 @@ public class BillLedgerSource implements PaymentLedgerSource {
         this.directory = directory;
     }
 
+    /** Mọi hóa đơn chưa hủy dạng dòng sổ thu. */
     @Override
     public List<PaymentLedgerEntry> load() {
         return toEntries(bills.findAll());
     }
 
+    /** Hóa đơn chưa hủy của một sinh viên dạng dòng sổ thu. */
     @Override
     public List<PaymentLedgerEntry> loadForStudent(String studentId) {
         return toEntries(bills.findByStudent_Id(studentId));
     }
 
+    /** Chuyển hóa đơn thành dòng sổ thu (nạp sinh viên, phòng, lượt QR theo lô). */
     private List<PaymentLedgerEntry> toEntries(List<Bill> all) {
         List<Bill> rows = all.stream().filter(bill -> bill.getStatus() != BillStatus.CANCELLED).toList();
         if (rows.isEmpty()) return List.of();
@@ -58,6 +62,7 @@ public class BillLedgerSource implements PaymentLedgerSource {
                 .toList();
     }
 
+    /** Một dòng sổ thu từ hóa đơn: số tiền, hạn, trạng thái (quá hạn nếu chưa trả mà đã qua hạn). */
     private PaymentLedgerEntry toEntry(Bill bill, Student student, Registration placement, BillPaymentAttempt attempt,
             OffsetDateTime now) {
         boolean paid = bill.getStatus() == BillStatus.PAID;

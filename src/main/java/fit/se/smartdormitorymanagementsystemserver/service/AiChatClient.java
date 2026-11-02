@@ -21,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/** Client gọi AI service cho chat: hỏi đáp RAG, bước agent và đánh giá câu trả lời. */
 @Service
 public class AiChatClient {
     private final HttpClient httpClient =
@@ -32,6 +33,7 @@ public class AiChatClient {
     private final String baseUrl;
     private final String serviceToken;
 
+    /** Tạo client chat AI với địa chỉ AI service và service token. */
     public AiChatClient(
             ObjectMapper objectMapper,
             @Value("${app.ai.base-url}") String baseUrl,
@@ -41,6 +43,7 @@ public class AiChatClient {
         this.serviceToken = serviceToken;
     }
 
+    /** Hỏi AI theo tài liệu nội quy (RAG) với giọng điệu, ngôn ngữ và phạm vi cho trước. */
     public ChatAiMessageResponse askQuestion(
             String question,
             String conversationId,
@@ -82,6 +85,7 @@ public class AiChatClient {
         }
     }
 
+    /** Gửi đánh giá của người dùng cho một lượt hỏi đáp. */
     public void submitFeedback(String interactionId, int rating, String comment) {
         ObjectNode payload = objectMapper.createObjectNode();
         payload.put("rating", rating);
@@ -158,6 +162,7 @@ public class AiChatClient {
         return mapAgentStep(post("/chat/agent/continue", payload));
     }
 
+    /** Gọi API AI (timeout 2 phút); lỗi chuyển thành thông điệp dễ hiểu. */
     private JsonNode post(String path, ObjectNode payload) {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(Duration.ofMinutes(2))
@@ -180,6 +185,7 @@ public class AiChatClient {
         }
     }
 
+    /** Bước agent từ phản hồi AI: trả lời hay yêu cầu gọi công cụ. */
     @SuppressWarnings("unchecked")
     private ChatAiAgentStep mapAgentStep(JsonNode json) {
         List<ChatAiToolExecutor.Call> calls = json.path("tool_calls").valueStream()
@@ -204,10 +210,12 @@ public class AiChatClient {
                 json.path("data_answer").asBoolean());
     }
 
+    /** Chuỗi của nút JSON; thiếu hoặc null thì null. */
     private static String textOrNull(JsonNode node) {
         return node.isMissingNode() || node.isNull() ? null : node.asText();
     }
 
+    /** Câu trả lời chat từ phản hồi AI. */
     private ChatAiMessageResponse mapChatResponse(JsonNode json) {
         return new ChatAiMessageResponse(
                 json.path("interaction_id").asText(),
@@ -218,6 +226,7 @@ public class AiChatClient {
                 json.path("out_of_scope_answer").asBoolean());
     }
 
+    /** Trích dẫn nguồn từ phản hồi AI. */
     private static List<ChatAiMessageResponse.CitationResponse> mapCitations(JsonNode citations) {
         return citations.valueStream()
                 .map(citation -> new ChatAiMessageResponse.CitationResponse(
@@ -236,10 +245,12 @@ public class AiChatClient {
                 .toList();
     }
 
+    /** Thêm service token nếu có cấu hình. */
     private void addServiceToken(HttpRequest.Builder request) {
         if (!serviceToken.isBlank()) request.header("X-Service-Token", serviceToken);
     }
 
+    /** Thông điệp lỗi trong phản hồi AI (gồm lỗi kiểm tra dữ liệu). */
     private String extractAiServiceErrorMessage(String responseBody) {
         try {
             JsonNode json = objectMapper.readTree(responseBody);
@@ -260,6 +271,7 @@ public class AiChatClient {
         return "Dịch vụ Chat AI chưa thể xử lý yêu cầu";
     }
 
+    /** Mô tả một lỗi kiểm tra dữ liệu của AI service. */
     private String formatAiValidationError(JsonNode validationError) {
         String fieldPath = validationError.path("loc").valueStream()
                 .map(JsonNode::asText)

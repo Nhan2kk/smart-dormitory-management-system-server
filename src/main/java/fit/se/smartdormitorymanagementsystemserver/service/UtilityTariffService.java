@@ -1,8 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import java.util.ArrayList;
-import java.time.YearMonth;
-import java.math.RoundingMode;
 import fit.se.smartdormitorymanagementsystemserver.dto.utilitytariff.TariffDtos;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffTier;
@@ -12,17 +9,22 @@ import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtili
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityNotifier;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Biểu giá điện nước: tra cứu, tạo phiên bản giá mới, xem trước và tính tiền theo bậc. */
 @Service
 public class UtilityTariffService {
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -33,13 +35,19 @@ public class UtilityTariffService {
     private final EntityManager entityManager;
     private final RoomUtilityNotifier notifier;
     private final RoomUtilityDirectory directory;
+    /** Tạo dịch vụ biểu giá. */
     public UtilityTariffService(UtilityTariffVersionRepository repository,
                                CurrentUserService users, AuditLogService audit, EntityManager entityManager,
                                RoomUtilityNotifier notifier, RoomUtilityDirectory directory) {
-        this.repository = repository; this.users = users; this.audit = audit;
-        this.entityManager = entityManager; this.notifier = notifier; this.directory = directory;
+        this.repository = repository;
+        this.users = users;
+        this.audit = audit;
+        this.entityManager = entityManager;
+        this.notifier = notifier;
+        this.directory = directory;
     }
 
+    /** Danh sách giá (bỏ bản nháp) theo loại, trạng thái, thời điểm; phân trang. */
     @Transactional(readOnly = true)
     public List<TariffDtos.Tariff> search(TariffDtos.Search request) {
         List<UtilityTariffVersion> all = request != null && request.commodity() != null
@@ -55,6 +63,7 @@ public class UtilityTariffService {
                 .map(this::response).toList();
     }
 
+    /** Tạo phiên bản giá mới từ ngày 01 của tháng, đóng giá cũ, ghi nhật ký và thông báo sinh viên. */
     @Transactional
     public TariffDtos.Tariff create(TariffDtos.Create request) {
         if (request == null || request.effectiveFrom() == null) bad("Thiếu ngày hiệu lực");
@@ -62,7 +71,9 @@ public class UtilityTariffService {
         String mode = validateMode(request.pricingMode());
         validateTiers(request.tiers(), mode);
         UtilityTariffVersion tariff = new UtilityTariffVersion();
-        tariff.setCommodity(commodity); tariff.setPricingMode(mode); tariff.setEffectiveFrom(request.effectiveFrom());
+        tariff.setCommodity(commodity);
+        tariff.setPricingMode(mode);
+        tariff.setEffectiveFrom(request.effectiveFrom());
         tariff.setCreator(users.getCurrentUser());
         tariff.setCreatedBy(users.getCurrentUser().getUsername());
         setTiers(tariff, request.tiers());
@@ -129,9 +140,10 @@ public class UtilityTariffService {
                         ? (t.getLowerInclusive().signum() == 0 ? "" : "từ " + t.getLowerInclusive().stripTrailingZeros().toPlainString() + " " + unit + ": ")
                         : t.getLowerInclusive().stripTrailingZeros().toPlainString() + "–" + t.getUpperExclusive().stripTrailingZeros().toPlainString() + " " + unit + ": ")
                         + RoomUtilityNotifier.money(t.getUnitPrice()) + "/" + unit)
-                .collect(java.util.stream.Collectors.joining("; "));
+                .collect(Collectors.joining("; "));
     }
 
+    /** Tính thử tiền theo giá đã lưu hoặc bảng bậc gửi lên. */
     @Transactional(readOnly = true)
     public TariffDtos.Calculation preview(TariffDtos.Preview request) {
         if (request == null || request.consumption() == null || request.consumption().signum() < 0)
@@ -147,17 +159,21 @@ public class UtilityTariffService {
         return calculate(find(request.tariffId()), request.consumption());
     }
 
+    /** Khóa tư vấn theo loại giá để tuần tự hóa việc tạo giá. */
     private void lockCommodity(String commodity) {
         // Serialize publication even when no previous tariff row exists to lock.
         entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(hashtext(:commodity))")
                 .setParameter("commodity", commodity).getSingleResult();
     }
+
+    /** Các giá đã phát hành của loại, mới nhất trước. */
     private List<UtilityTariffVersion> publishedTariffs(String commodity) {
         return repository.findByCommodityOrderByEffectiveFromDesc(commodity).stream()
                 .filter(t -> !"DRAFT".equals(t.getStatus()))
                 .toList();
     }
 
+    /** Thay bảng bậc giá theo dữ liệu gửi lên. */
     private void setTiers(UtilityTariffVersion tariff, List<TariffDtos.Tier> input) {
         while (tariff.getTiers().size() > input.size())
             tariff.getTiers().remove(tariff.getTiers().size() - 1);
@@ -166,12 +182,18 @@ public class UtilityTariffService {
             UtilityTariffTier tier;
             if (i < tariff.getTiers().size()) tier = tariff.getTiers().get(i);
             else {
-                tier = new UtilityTariffTier(); tier.setTariff(tariff); tariff.getTiers().add(tier);
+                tier = new UtilityTariffTier();
+                tier.setTariff(tariff);
+                tariff.getTiers().add(tier);
             }
             tier.setOrdinal(i);
-            tier.setLowerInclusive(row.lowerInclusive()); tier.setUpperExclusive(row.upperExclusive()); tier.setUnitPrice(row.unitPrice());
+            tier.setLowerInclusive(row.lowerInclusive());
+            tier.setUpperExclusive(row.upperExclusive());
+            tier.setUnitPrice(row.unitPrice());
         }
     }
+
+    /** Bậc giá phải liên tục từ 0, giá không âm, bậc cuối không giới hạn; giá một mức chỉ có một bậc. */
     private void validateTiers(List<TariffDtos.Tier> tiers, String mode) {
         if (tiers == null || tiers.isEmpty()) bad("Cần ít nhất một bậc giá");
         if ("FLAT_PER_UNIT".equals(mode) && tiers.size() != 1) bad("Giá một mức chỉ có một bậc");
@@ -187,35 +209,52 @@ public class UtilityTariffService {
             }
         }
     }
+
+    /** Loại giá phải là ELECTRICITY hoặc WATER. */
     private String validateCommodity(String value) {
         if (!"ELECTRICITY".equals(value) && !"WATER".equals(value)) bad("Loại giá không hợp lệ");
         return value;
     }
+
+    /** Kiểu giá phải là PROGRESSIVE hoặc FLAT_PER_UNIT. */
     private String validateMode(String value) {
         if (!"PROGRESSIVE".equals(value) && !"FLAT_PER_UNIT".equals(value)) bad("Kiểu giá không hợp lệ");
         return value;
     }
+
+    /** Giá theo id; thiếu thì 400, không thấy thì 404. */
     private UtilityTariffVersion find(String id) {
         if (id == null) bad("Thiếu mã giá");
         return repository.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy cấu hình giá"));
     }
-    private void bad(String message) { throw new ApiException(HttpStatus.BAD_REQUEST, message); }
+
+    /** Báo lỗi 400 với nội dung cho trước. */
+    private void bad(String message) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    /** Giá trả về kèm trạng thái hiệu lực và bảng bậc. */
     private TariffDtos.Tariff response(UtilityTariffVersion t) {
         return new TariffDtos.Tariff(t.getId(), t.getCommodity(), t.getPricingMode(), t.getEffectiveFrom(), t.getEffectiveTo(),
                 effectiveStatus(t), t.getVersion(), t.getTiers().stream().map(x -> new TariffDtos.Tier(x.getLowerInclusive(), x.getUpperExclusive(), x.getUnitPrice())).toList(),
                 t.getCreatedBy(), t.getCreatedAt());
     }
+
+    /** Trạng thái hiệu lực hôm nay: DRAFT, SUPERSEDED, SCHEDULED hoặc ACTIVE. */
     private String effectiveStatus(UtilityTariffVersion tariff) {
         if ("DRAFT".equals(tariff.getStatus())) return "DRAFT";
         LocalDate today = LocalDate.now(VN);
         if (tariff.getEffectiveTo() != null && !tariff.getEffectiveTo().isAfter(today)) return "SUPERSEDED";
         return tariff.getEffectiveFrom().isAfter(today) ? "SCHEDULED" : "ACTIVE";
     }
+
+    /** Ghi nhật ký thao tác trên giá. */
     private void log(String action, UtilityTariffVersion tariff) {
         audit.recordSuccessAfterCommit("UTILITY_TARIFF", action, "Cấu hình giá điện nước", "UTILITY_TARIFF",
                 tariff.getId(), tariff.getCommodity(), null, response(tariff), users.getCurrentUser(), Map.of());
     }
 
+    /** Giá có hiệu lực của loại vào ngày cho trước; không có thì null. */
     @Transactional(readOnly = true)
     public UtilityTariffVersion tariffAt(String commodity, LocalDate date) {
         return repository.findByCommodityOrderByEffectiveFromDesc(commodity).stream()
@@ -244,6 +283,7 @@ public class UtilityTariffService {
         return tariffAt(commodity, periodStart);
     }
 
+    /** Tính tiền theo bậc cho sản lượng; thiếu giá hoặc dữ liệu thì trả trạng thái tương ứng. */
     public TariffDtos.Calculation calculate(UtilityTariffVersion tariff, BigDecimal consumption) {
         if (tariff == null) return new TariffDtos.Calculation(consumption, null, "MISSING", null, List.of());
         if (consumption == null || consumption.signum() < 0)

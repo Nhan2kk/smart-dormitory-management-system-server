@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
@@ -48,6 +49,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** Quản lý sự cố IoT: tiếp nhận từ IoT Service, gộp, thông báo, tiếp nhận, giải quyết và đo độ chính xác AI. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -69,6 +71,9 @@ public class IotIncidentService {
     private final IotRealtimePublisher realtimePublisher;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
+    /**
+     * Tiếp nhận sự cố (chống trùng theo eventId; gộp vào sự cố đang mở cùng phòng/loại), thông báo BQL và sinh viên.
+     */
     @Transactional
     public IotIncidentResponse ingestIncident(IotIncidentIngestRequest request) {
         log.info("Processing IoT incident ingest event: eventId={}, deviceId={}, roomCode={}",
@@ -172,6 +177,7 @@ public class IotIncidentService {
         return response;
     }
 
+    /** Gộp sự cố mới vào sự cố đang mở: nâng mức rủi ro/mức độ, cộng lý do; lên mức nguy hiểm thì thông báo lại. */
     private IotIncidentResponse mergeIntoIncident(IotIncident incident, IotIncidentIngestRequest request) {
         boolean wasDanger = incident.getSeverity() == IotIncidentSeverity.DANGER;
         if (request.getRiskScore() != null
@@ -187,7 +193,7 @@ public class IotIncidentService {
             try {
                 List<String> currentIds = incident.getReadingIdsJson() != null
                         ? objectMapper.readValue(incident.getReadingIdsJson(),
-                                new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {})
+                                new TypeReference<List<String>>() {})
                         : new ArrayList<>();
                 for (String readingId : request.getReadingIds()) {
                     if (!currentIds.contains(readingId)) {
@@ -214,7 +220,7 @@ public class IotIncidentService {
             try {
                 List<String> currentReasons = incident.getReasonsJson() != null
                         ? objectMapper.readValue(incident.getReasonsJson(),
-                                new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {})
+                                new TypeReference<List<String>>() {})
                         : new ArrayList<>();
                 for (String reason : request.getReasons()) {
                     if (!currentReasons.contains(reason)) {
@@ -237,6 +243,7 @@ public class IotIncidentService {
         return response;
     }
 
+    /** Tự đóng các sự cố đang mở của phòng khi thiết bị báo chỉ số đã an toàn. */
     @Transactional
     public void autoResolveByRoom(String roomCode, String incidentType, String reason) {
         List<IotIncident> openIncidents = iotIncidentRepository.findByRoomCodeAndStatusIn(
@@ -258,8 +265,10 @@ public class IotIncidentService {
         }
     }
 
+    /** Gửi thông báo sự cố sau khi giao dịch commit (giao dịch riêng). */
     private void scheduleAlertNotifications(String incidentId, List<String> reasons) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            /** Gửi thông báo sự cố trong giao dịch mới. */
             @Override
             public void afterCommit() {
                 TransactionTemplate transaction = new TransactionTemplate(transactionManager);
@@ -283,8 +292,10 @@ public class IotIncidentService {
         });
     }
 
+    /** Đẩy sự cố realtime sau khi giao dịch commit. */
     private void broadcastAfterCommit(IotIncidentResponse response) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            /** Đẩy sự cố qua WebSocket; lỗi chỉ ghi log. */
             @Override
             public void afterCommit() {
                 try {
@@ -296,6 +307,7 @@ public class IotIncidentService {
         });
     }
 
+    /** Gửi thông báo sự cố tới nhân viên có quyền IoT và sinh viên đang ở phòng. */
     private void dispatchAlertNotifications(IotIncident incident, List<String> reasons) {
         Map<String, User> recipientMap = new LinkedHashMap<>();
 
@@ -357,6 +369,7 @@ public class IotIncidentService {
                 "/student/iot-incidents/" + incident.getId(), true, studentRecipients);
     }
 
+    /** Sự cố thuộc phòng sinh viên đang ở; không thì 404. */
     @Transactional(readOnly = true)
     public IotIncidentResponse getStudentIncidentById(String id) {
         String studentId = currentUserService.getCurrentStudent().getId();
@@ -369,6 +382,7 @@ public class IotIncidentService {
         return IotIncidentResponse.from(incident);
     }
 
+    /** Tìm sự cố theo phòng, trạng thái, mức độ. */
     @Transactional(readOnly = true)
     public PageResponse<IotIncidentResponse> searchIncidents(
             String roomCode, IotIncidentStatus status, IotIncidentSeverity severity, Pageable pageable) {
@@ -388,6 +402,7 @@ public class IotIncidentService {
         return PageResponse.from(page.map(IotIncidentResponse::from));
     }
 
+    /** Chi tiết sự cố; không thấy thì 404. */
     @Transactional(readOnly = true)
     public IotIncidentResponse getIncidentById(String id) {
         IotIncident incident = iotIncidentRepository.findById(id)
@@ -395,6 +410,7 @@ public class IotIncidentService {
         return IotIncidentResponse.from(incident);
     }
 
+    /** Tiếp nhận sự cố đang mở, ghi người tiếp nhận. */
     @Transactional
     public IotIncidentResponse acknowledgeIncident(String id, User currentUser) {
         IotIncident incident = iotIncidentRepository.findById(id)
@@ -464,6 +480,7 @@ public class IotIncidentService {
                 .toList();
     }
 
+    /** Số sự cố thật/báo nhầm/không rõ và độ chính xác. */
     private static Map<String, Object> verdictSummary(List<IotIncident> items) {
         long trueIncidents = items.stream().filter(i -> i.getVerdict() == IotIncidentVerdict.TRUE_INCIDENT).count();
         long falseAlarms = items.stream().filter(i -> i.getVerdict() == IotIncidentVerdict.FALSE_ALARM).count();
@@ -479,6 +496,7 @@ public class IotIncidentService {
         return summary;
     }
 
+    /** Đóng sự cố kèm kết luận đúng/sai cảnh báo và ghi chú, ghi người giải quyết. */
     @Transactional
     public IotIncidentResponse resolveIncident(String id, ResolveIncidentRequest request, User currentUser) {
         IotIncident incident = iotIncidentRepository.findById(id)

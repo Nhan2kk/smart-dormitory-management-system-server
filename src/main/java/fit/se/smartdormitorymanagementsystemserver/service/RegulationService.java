@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationCategoryRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationCategoryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationDocumentResponse;
@@ -17,18 +18,23 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+/** Quản lý văn bản quy định: tải lên, lập chỉ mục cho AI, cập nhật, xóa và danh mục. */
 @Service
 public class RegulationService {
     private static final long MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -40,6 +46,7 @@ public class RegulationService {
     private final AiDocumentClient aiClient;
     private final UserRepository userRepository;
 
+    /** Tạo dịch vụ quy định. */
     public RegulationService(
             RegulationDocumentRepository documentRepository,
             RegulationCategoryRepository categoryRepository,
@@ -53,6 +60,7 @@ public class RegulationService {
         this.userRepository = userRepository;
     }
 
+    /** Danh sách quy định theo từ khóa, danh mục, trạng thái. */
     @Transactional(readOnly = true)
     public PageResponse<RegulationDocumentResponse> list(
             int page, int size, String keyword, String categoryId, RegulationStatus status) {
@@ -77,36 +85,39 @@ public class RegulationService {
         return PageResponse.from(result.map(RegulationDocumentResponse::from));
     }
 
+    /** Chi tiết quy định. */
     @Transactional(readOnly = true)
     public RegulationDocumentResponse get(String id) {
         return RegulationDocumentResponse.from(findDocument(id));
     }
 
-    public java.util.List<fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult> uploadBatch(
-            java.util.List<MultipartFile> files, String title, String categoryId, boolean published) {
+    /** Tải lên nhiều tệp (tối đa 10, tổng 48MB); trả kết quả từng tệp. */
+    public List<RegulationBatchUploadResult> uploadBatch(
+            List<MultipartFile> files, String title, String categoryId, boolean published) {
         if (files == null || files.isEmpty() || files.size() > 10 || files.stream().mapToLong(MultipartFile::getSize).sum() > 48L * 1024 * 1024) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tối đa 10 tệp và tổng dung lượng 48MB");
         }
         files.forEach(this::validateFile);
         findCategory(categoryId);
         if (title == null || title.isBlank() || title.length() > 255) throw new ApiException(HttpStatus.BAD_REQUEST, "Tiêu đề không hợp lệ");
-        var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
-        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, files.size()));
-             var executor = new org.springframework.security.concurrent.DelegatingSecurityContextExecutorService(workers, context)) {
-            var futures = files.stream().map(file -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+        var context = SecurityContextHolder.getContext();
+        try (var workers = Executors.newFixedThreadPool(Math.min(4, files.size()));
+             var executor = new DelegatingSecurityContextExecutorService(workers, context)) {
+            var futures = files.stream().map(file -> CompletableFuture.supplyAsync(() -> {
                 try {
                     String name = files.size() == 1 ? title : file.getOriginalFilename();
-                    return new fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult(
+                    return new RegulationBatchUploadResult(
                         file.getOriginalFilename(), upload(file, name == null ? title : name, categoryId, published), null);
                 } catch (RuntimeException error) {
-                    return new fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult(
+                    return new RegulationBatchUploadResult(
                         file.getOriginalFilename(), null, error.getMessage());
                 }
             }, executor)).toList();
-            return futures.stream().map(java.util.concurrent.CompletableFuture::join).toList();
+            return futures.stream().map(CompletableFuture::join).toList();
         }
     }
 
+    /** Tải tệp lên Cloudinary, lưu quy định và gửi AI lập chỉ mục. */
     public RegulationDocumentResponse upload(
             MultipartFile file, String title, String categoryId, boolean published) {
         validateFile(file);
@@ -163,6 +174,7 @@ public class RegulationService {
         }
     }
 
+    /** Cập nhật tiêu đề, danh mục, trạng thái quy định. */
     @Transactional
     public RegulationDocumentResponse update(String id, RegulationUpdateRequest request) {
         if (request.status() == RegulationStatus.PROCESSING || request.status() == RegulationStatus.FAILED) {
@@ -176,6 +188,7 @@ public class RegulationService {
         return RegulationDocumentResponse.from(documentRepository.save(document));
     }
 
+    /** Xóa quy định, chỉ mục AI và tệp lưu trữ. */
     @Transactional
     public void delete(String id) {
         RegulationDocument document = findDocument(id);
@@ -185,13 +198,15 @@ public class RegulationService {
         storage.deleteQuietly(document.getCloudinaryPublicId());
     }
 
+    /** Danh mục quy định kèm số văn bản. */
     @Transactional(readOnly = true)
-    public java.util.List<RegulationCategoryResponse> categories() {
+    public List<RegulationCategoryResponse> categories() {
         return categoryRepository.findAllByOrderByDisplayOrderAscNameAsc().stream()
                 .map(item -> RegulationCategoryResponse.from(item, documentRepository.countByCategoryId(item.getId())))
                 .toList();
     }
 
+    /** Tạo danh mục (tên không trùng). */
     @Transactional
     public RegulationCategoryResponse createCategory(RegulationCategoryRequest request) {
         String name = request.name().trim();
@@ -204,6 +219,7 @@ public class RegulationService {
         return RegulationCategoryResponse.from(categoryRepository.save(category), 0);
     }
 
+    /** Xóa danh mục chưa có văn bản. */
     @Transactional
     public void deleteCategory(String id) {
         RegulationCategory category = findCategory(id);
@@ -213,16 +229,19 @@ public class RegulationService {
         categoryRepository.delete(category);
     }
 
+    /** Quy định theo id; không thấy thì 404. */
     private RegulationDocument findDocument(String id) {
         return documentRepository.findOneById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy quy định"));
     }
 
+    /** Danh mục theo id; không thấy thì 400. */
     private RegulationCategory findCategory(String id) {
         return categoryRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy danh mục"));
     }
 
+    /** Tệp phải có đuôi cho phép (pdf, docx, txt, md) và không quá 10MB. */
     private void validateFile(MultipartFile file) {
         String filename = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
         String extension = filename.contains(".")
@@ -233,6 +252,7 @@ public class RegulationService {
         }
     }
 
+    /** Băm SHA-256 nội dung tệp. */
     private String sha256(byte[] content) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
@@ -241,6 +261,7 @@ public class RegulationService {
         }
     }
 
+    /** Thông báo lỗi lập chỉ mục đã rút gọn. */
     private String limitError(String message) {
         String value = message == null || message.isBlank()
                 ? "Dịch vụ AI không thể lập chỉ mục tài liệu"
@@ -248,6 +269,7 @@ public class RegulationService {
         return value.length() <= 1000 ? value : value.substring(0, 1000);
     }
 
+    /** Tên đăng nhập hiện tại. */
     private String currentUsername() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication == null ? null : authentication.getName();

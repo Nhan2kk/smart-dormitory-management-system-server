@@ -1,8 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
-import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementDeliveryStatsResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AttachmentRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudienceRequest;
@@ -23,8 +23,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -37,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+/** Quản lý thông báo chung: soạn, hẹn giờ, phát hành, hủy và thống kê gửi. */
 @Service
 public class AnnouncementService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AnnouncementService.class);
@@ -50,6 +51,7 @@ public class AnnouncementService {
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
 
+    /** Tạo dịch vụ thông báo chung. */
     public AnnouncementService(
             AnnouncementRepository announcementRepository,
             NotificationAudienceResolver audienceResolver,
@@ -65,6 +67,7 @@ public class AnnouncementService {
         this.auditLogService = auditLogService;
     }
 
+    /** Tạo thông báo nháp hoặc hẹn giờ; ghi nhật ký. */
     public AnnouncementResponse create(AnnouncementRequest request) {
         User creator = requireManager();
         validateTimes(request.scheduledAt(), request.expiresAt());
@@ -83,6 +86,7 @@ public class AnnouncementService {
         return AnnouncementResponse.from(saved);
     }
 
+    /** Sửa thông báo chưa phát hành; ghi nhật ký. */
     public AnnouncementResponse update(String id, AnnouncementRequest request) {
         User actor = requireManager();
         validateTimes(request.scheduledAt(), request.expiresAt());
@@ -101,6 +105,7 @@ public class AnnouncementService {
         return AnnouncementResponse.from(saved);
     }
 
+    /** Phát hành ngay: gửi tới mọi người nhận thuộc đối tượng; ghi nhật ký. */
     public AnnouncementResponse publish(String id) {
         User actor = requireManager();
         Announcement announcement = findOrThrow(id);
@@ -128,6 +133,7 @@ public class AnnouncementService {
         return AnnouncementResponse.from(saved);
     }
 
+    /** Hủy thông báo chưa phát hành; ghi nhật ký. */
     public AnnouncementResponse cancel(String id) {
         User actor = requireManager();
         Announcement announcement = findOrThrow(id);
@@ -143,11 +149,13 @@ public class AnnouncementService {
         return AnnouncementResponse.from(saved);
     }
 
+    /** Chi tiết thông báo. */
     public AnnouncementResponse getById(String id) {
         requireManager();
         return AnnouncementResponse.from(findOrThrow(id));
     }
 
+    /** Danh sách thông báo theo trạng thái, mới nhất trước. */
     public PageResponse<AnnouncementResponse> getAll(int page, int size, String statusValue) {
         requireManager();
         validatePage(page, size);
@@ -165,6 +173,7 @@ public class AnnouncementService {
                 announcementRepository.findByStatus(status, pageable).map(AnnouncementResponse::from));
     }
 
+    /** Số người nhận, đã đọc, chưa đọc. */
     public AnnouncementDeliveryStatsResponse getDeliveryStats(String id) {
         requireManager();
         findOrThrow(id);
@@ -176,6 +185,7 @@ public class AnnouncementService {
         return new AnnouncementDeliveryStatsResponse(recipients, read, recipients - read, acknowledged);
     }
 
+    /** Người nhận đã gửi kèm trạng thái đọc. */
     public PageResponse<NotifyDeliveryResponse> getDeliveries(String id, int page, int size) {
         requireManager();
         findOrThrow(id);
@@ -186,6 +196,7 @@ public class AnnouncementService {
                 .map(NotifyDeliveryResponse::from));
     }
 
+    /** Định kỳ: phát hành thông báo tới giờ hẹn và chuyển thông báo hết hạn. */
     @Scheduled(fixedDelayString = "${app.notification.scheduler-delay-ms:30000}")
     public void processSchedules() {
         Instant now = Instant.now();
@@ -248,6 +259,7 @@ public class AnnouncementService {
         }
     }
 
+    /** Đánh dấu thông báo hẹn giờ phát hành lỗi và ghi nhật ký hệ thống. */
     private void markScheduledFailed(Announcement announcement) {
         Map<String, Object> beforeData = announcementState(announcement);
         announcement.setStatus(AnnouncementStatus.FAILED);
@@ -264,6 +276,7 @@ public class AnnouncementService {
         }
     }
 
+    /** Nhận quyền phát hành (chống chạy trùng) rồi gửi tới người nhận. */
     private void claimAndDistribute(Announcement announcement) {
         AudienceRequest audience = new AudienceRequest(
                 announcement.getAudience().getType(), announcement.getAudience().getTargetIds());
@@ -276,6 +289,7 @@ public class AnnouncementService {
         distributeClaimed(announcement, recipients);
     }
 
+    /** Gửi thông báo tới danh sách người nhận và đánh dấu đã phát hành. */
     private void distributeClaimed(Announcement announcement, List<User> recipients) {
         notifyService.distributeAnnouncement(
                 announcement.getId(), announcement.getTitle(), announcement.getContent(),
@@ -296,6 +310,7 @@ public class AnnouncementService {
         announcementRepository.save(announcement);
     }
 
+    /** Ghi nhật ký thao tác thông báo của người dùng. */
     private void auditAnnouncement(
             String action,
             String description,
@@ -318,6 +333,7 @@ public class AnnouncementService {
                         "requiresAcknowledgement", announcement.isRequiresAcknowledgement()));
     }
 
+    /** Ghi nhật ký thao tác thông báo do hệ thống thực hiện. */
     private void auditSystemAnnouncement(
             String action,
             String description,
@@ -338,6 +354,7 @@ public class AnnouncementService {
                         "requiresAcknowledgement", announcement.isRequiresAcknowledgement()));
     }
 
+    /** Trạng thái thông báo để ghi vào nhật ký (trước/sau). */
     private Map<String, Object> announcementState(Announcement announcement) {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("status", announcement.getStatus().name());
@@ -353,6 +370,7 @@ public class AnnouncementService {
         return state;
     }
 
+    /** Gán dữ liệu gửi lên vào thông báo (cắt khoảng trắng, chuẩn hóa đối tượng nhận). */
     private void applyRequest(Announcement announcement, AnnouncementRequest request) {
         announcement.setTitle(request.title().trim());
         announcement.setContent(request.content().trim());
@@ -372,6 +390,7 @@ public class AnnouncementService {
         announcement.setUpdatedAt(Instant.now());
     }
 
+    /** Tệp đính kèm của thông báo. */
     private List<NotificationAttachment> toAttachments(List<AttachmentRequest> values) {
         if (values == null) {
             return List.of();
@@ -388,6 +407,7 @@ public class AnnouncementService {
         return result;
     }
 
+    /** Danh sách id đã cắt khoảng trắng, bỏ rỗng và trùng. */
     private List<String> normalizeIds(List<String> values) {
         if (values == null) {
             return List.of();
@@ -396,6 +416,7 @@ public class AnnouncementService {
                 .map(String::trim).distinct().toList();
     }
 
+    /** Thời gian hết hiệu lực phải sau thời gian phát hành. */
     private void validateTimes(Instant scheduledAt, Instant expiresAt) {
         if (expiresAt != null && scheduledAt != null && !expiresAt.isAfter(scheduledAt)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Thời gian hết hiệu lực phải sau thời gian phát hành");
@@ -405,6 +426,7 @@ public class AnnouncementService {
         }
     }
 
+    /** Người dùng hiện tại phải là quản trị viên hoặc nhân viên. */
     private User requireManager() {
         User user = currentUserService.requireCurrentUser();
         if (user.getRole() != UserRole.ADMIN && user.getRole() != UserRole.EMPLOYEE) {
@@ -413,15 +435,18 @@ public class AnnouncementService {
         return user;
     }
 
+    /** Thông báo theo id; không thấy thì 404. */
     private Announcement findOrThrow(String id) {
         return announcementRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy thông báo"));
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải từ 1 đến 100");

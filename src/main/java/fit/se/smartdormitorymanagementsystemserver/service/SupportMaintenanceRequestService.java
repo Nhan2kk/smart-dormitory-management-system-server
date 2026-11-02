@@ -39,6 +39,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Yêu cầu hỗ trợ sửa chữa: tạo, tiếp nhận, từ chối, báo đã sửa, sinh viên xác nhận và tự xác nhận. */
 @Service
 public class SupportMaintenanceRequestService {
     private final SupportMaintenanceRequestRepository requestRepository;
@@ -56,6 +57,7 @@ public class SupportMaintenanceRequestService {
         return autoConfirmDays;
     }
 
+    /** Tạo dịch vụ yêu cầu sửa chữa. */
     public SupportMaintenanceRequestService(
             SupportMaintenanceRequestRepository requestRepository,
             CurrentUserService currentUserService,
@@ -77,6 +79,7 @@ public class SupportMaintenanceRequestService {
         this.autoConfirmDays = autoConfirmDays;
     }
 
+    /** Sinh viên tạo yêu cầu sửa chữa; thông báo BQL. */
     @Transactional
     public SupportMaintenanceRequestResponse create(SupportMaintenanceRequestCreateRequest requestDto) {
         Student student = currentUserService.getCurrentStudent();
@@ -109,6 +112,7 @@ public class SupportMaintenanceRequestService {
         return toResponse(saved);
     }
 
+    /** Tạo yêu cầu sửa chữa cho tài sản có vấn đề khi nhận phòng. */
     public SupportMaintenanceRequest createFromCheckIn(
             Student student, ResidencyRecord residency, Asset asset, String note) {
         SupportMaintenanceRequest request = new SupportMaintenanceRequest();
@@ -129,6 +133,7 @@ public class SupportMaintenanceRequestService {
         return saved;
     }
 
+    /** Yêu cầu sửa chữa của sinh viên. */
     @Transactional
     public PageResponse<SupportMaintenanceRequestResponse> getMine(int page, int size) {
         validatePage(page, size);
@@ -137,6 +142,7 @@ public class SupportMaintenanceRequestService {
         return PageResponse.from(requestRepository.findByStudent_Id(studentId, pageable).map(this::toResponseWithAutoConfirm));
     }
 
+    /** Chi tiết yêu cầu; sinh viên chỉ xem yêu cầu của mình. */
     @Transactional
     public SupportMaintenanceRequestResponse getById(String id) {
         SupportMaintenanceRequest request = findOrThrow(id);
@@ -147,6 +153,7 @@ public class SupportMaintenanceRequestService {
         return toResponseWithAutoConfirm(request);
     }
 
+    /** Tìm yêu cầu cho BQL theo từ khóa, trạng thái, loại, mức ưu tiên. */
     @Transactional
     public PageResponse<SupportMaintenanceRequestResponse> search(
             int page,
@@ -168,6 +175,7 @@ public class SupportMaintenanceRequestService {
                 requestRepository.findAll(specification, pageable).map(this::toResponseWithAutoConfirm));
     }
 
+    /** Tiếp nhận yêu cầu đang chờ; thông báo sinh viên. */
     @Transactional
     public SupportMaintenanceRequestResponse receive(String id, SupportMaintenanceProcessRequest processRequest) {
         currentUserService.requireStaff();
@@ -187,6 +195,7 @@ public class SupportMaintenanceRequestService {
         return toResponse(requestRepository.save(request));
     }
 
+    /** Từ chối yêu cầu; thông báo sinh viên. */
     @Transactional
     public SupportMaintenanceRequestResponse reject(String id, SupportMaintenanceProcessRequest processRequest) {
         currentUserService.requireStaff();
@@ -200,6 +209,7 @@ public class SupportMaintenanceRequestService {
         return toResponse(requestRepository.save(request));
     }
 
+    /** Báo đã sửa xong kèm chi phí và bên chịu; lập hóa đơn nếu sinh viên chịu phí. */
     @Transactional
     public SupportMaintenanceRequestResponse markRepaired(String id, SupportMaintenanceRepairRequest repairRequest) {
         currentUserService.requireStaff();
@@ -249,6 +259,7 @@ public class SupportMaintenanceRequestService {
         return toResponse(requestRepository.save(request));
     }
 
+    /** Sinh viên xác nhận đã sửa xong hoặc báo chưa đạt. */
     @Transactional
     public SupportMaintenanceRequestResponse confirmByStudent(String id, SupportMaintenanceConfirmRequest confirmRequest) {
         Student student = currentUserService.getCurrentStudent();
@@ -331,10 +342,12 @@ public class SupportMaintenanceRequestService {
         }
     }
 
+    /** Yêu cầu trả về sau khi tự xác nhận nếu quá hạn. */
     private SupportMaintenanceRequestResponse toResponseWithAutoConfirm(SupportMaintenanceRequest request) {
         return toResponse(autoConfirmIfDue(request));
     }
 
+    /** Quá hạn sinh viên xác nhận thì tự xác nhận hoàn thành. */
     private SupportMaintenanceRequest autoConfirmIfDue(SupportMaintenanceRequest request) {
         if (request.getStatus() == SupportMaintenanceStatus.REPAIRED
                 && request.getRepairedAt() != null
@@ -351,18 +364,21 @@ public class SupportMaintenanceRequestService {
         return request;
     }
 
+    /** Gửi thông báo về yêu cầu sửa chữa cho sinh viên. */
     private void notifyStudent(SupportMaintenanceRequest request, String transition, String title,
             String content, NotifyKind kind) {
         notifier.student("MAINTENANCE", request.getId(), transition, request.studentId(), title, content,
                 kind, NotificationPriority.IMPORTANT, "/student/requests?kind=supportMaintenance&id=" + request.getId());
     }
 
+    /** Gửi thông báo về yêu cầu sửa chữa cho nhân viên. */
     private void notifyStaff(SupportMaintenanceRequest request, String transition, String title, String content) {
         notifier.staff("MAINTENANCE", request.getId(), transition, title, content,
                 NotifyKind.INFO, NotificationPriority.NORMAL,
                 "/requests/support-maintenance?id=" + request.getId());
     }
 
+    /** Bên chịu chi phí từ chuỗi; sai thì 400. */
     private CostResponsibility parseCostResponsibility(String value) {
         try {
             return CostResponsibility.fromWireValue(value);
@@ -371,16 +387,19 @@ public class SupportMaintenanceRequestService {
         }
     }
 
+    /** Ghi người xử lý theo dữ liệu xử lý gửi lên. */
     private void applyProcessing(SupportMaintenanceRequest request, SupportMaintenanceProcessRequest processRequest) {
         applyProcessing(request, processRequest != null ? processRequest.note() : null);
     }
 
+    /** Ghi người xử lý, ghi chú và thời điểm xử lý. */
     private void applyProcessing(SupportMaintenanceRequest request, String note) {
         request.setProcessedNote(note);
         request.setProcessedBy(currentUserService.getCurrentUser().getUsername());
         request.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
     }
 
+    /** Chụp thông tin sinh viên và chỗ ở vào yêu cầu. */
     private void applyStudentSnapshot(SupportMaintenanceRequest request, Student student) {
         request.setStudent(student);
         request.setStudentCode(student.getStudentCode());
@@ -391,6 +410,7 @@ public class SupportMaintenanceRequestService {
         request.setEmail(student.getEmail());
     }
 
+    /** Đoán loại sự cố từ loại tài sản. */
     private SupportMaintenanceIssueType guessIssueType(String assetType) {
         if (assetType == null) {
             return SupportMaintenanceIssueType.APPLIANCE;
@@ -411,6 +431,7 @@ public class SupportMaintenanceRequestService {
         return SupportMaintenanceIssueType.APPLIANCE;
     }
 
+    /** Yêu cầu trả về kèm ảnh và hóa đơn chi phí. */
     private SupportMaintenanceRequestResponse toResponse(SupportMaintenanceRequest request) {
         List<StudentFeedbackHistoryItemResponse> feedbackHistory = feedbackRepository
                 .findByRequest_IdOrderByOccurredAtAsc(request.getId())
@@ -426,12 +447,14 @@ public class SupportMaintenanceRequestService {
                 feedbackHistory);
     }
 
+    /** Yêu cầu theo id; không thấy thì 404. */
     private SupportMaintenanceRequest findOrThrow(String id) {
         return requestRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu"));
     }
 
+    /** Điều kiện tìm yêu cầu theo các bộ lọc. */
     private Specification<SupportMaintenanceRequest> buildSpecification(
             String keyword,
             SupportMaintenanceStatus status,
@@ -462,6 +485,7 @@ public class SupportMaintenanceRequestService {
         return specification;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -469,6 +493,7 @@ public class SupportMaintenanceRequestService {
         return value.trim();
     }
 
+    /** Loại sự cố từ chuỗi; sai thì 400. */
     private SupportMaintenanceIssueType parseIssueType(String value) {
         try {
             return SupportMaintenanceIssueType.fromWireValue(value);
@@ -477,6 +502,7 @@ public class SupportMaintenanceRequestService {
         }
     }
 
+    /** Loại sự cố lọc; rỗng thì null. */
     private SupportMaintenanceIssueType parseIssueTypeOrNull(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -484,6 +510,7 @@ public class SupportMaintenanceRequestService {
         return parseIssueType(value);
     }
 
+    /** Vị trí sự cố từ chuỗi; sai thì 400. */
     private IssueLocation parseIssueLocation(String value) {
         try {
             return IssueLocation.fromWireValue(value);
@@ -492,6 +519,7 @@ public class SupportMaintenanceRequestService {
         }
     }
 
+    /** Mức ưu tiên từ chuỗi; sai thì 400. */
     private SupportMaintenancePriority parsePriority(String value) {
         try {
             return SupportMaintenancePriority.valueOf(value.trim().toUpperCase(Locale.ROOT));
@@ -500,6 +528,7 @@ public class SupportMaintenanceRequestService {
         }
     }
 
+    /** Mức ưu tiên lọc; rỗng thì null. */
     private SupportMaintenancePriority parsePriorityOrNull(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -507,6 +536,7 @@ public class SupportMaintenanceRequestService {
         return parsePriority(value);
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private SupportMaintenanceStatus parseStatus(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -518,6 +548,7 @@ public class SupportMaintenanceRequestService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 500) {
             throw new ApiException(

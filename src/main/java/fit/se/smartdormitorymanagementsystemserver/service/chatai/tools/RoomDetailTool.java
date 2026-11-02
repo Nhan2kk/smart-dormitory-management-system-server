@@ -17,46 +17,55 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
+/** Công cụ chat AI: chi tiết phòng theo mã: loại, giá, sức chứa, giường/người ở. */
 @Component
 public class RoomDetailTool extends ManagementChatAiTool {
     private final DatabaseQueryReader reader;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public RoomDetailTool(ChatAiDataShaper shaper, DatabaseQueryReader reader) {
         super(shaper);
         this.reader = reader;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "chi_tiet_phong";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Chi tiết phòng theo mã: loại, giá, sức chứa, giường/người ở. Tài sản và thiết bị IoT chỉ kèm "
                 + "khi người hỏi có quyền xem vùng đó. Không trả thông tin liên hệ.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.FACILITY_READ);
     }
 
+    /** Nguồn dữ liệu (bật/tắt ở trang cấu hình chat AI) của công cụ. */
     @Override
     public String dataSourceId() {
         return ChatAiDataSources.FACILITY_DATA;
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.text("ma_phong", "Mã phòng chính xác", 30, true));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatDatabase.questions." + name());
     }
 
+    /** Thực thi công cụ: chi tiết phòng theo mã: loại, giá, sức chứa, giường/người ở. */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         String code = arguments.text("ma_phong");

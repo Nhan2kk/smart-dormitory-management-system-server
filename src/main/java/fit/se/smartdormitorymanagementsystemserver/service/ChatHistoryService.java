@@ -38,6 +38,7 @@ public class ChatHistoryService {
     private final ChatAiToolRegistry toolRegistry;
     private final ChatAiCallerResolver callerResolver;
 
+    /** Tạo dịch vụ lịch sử chat. */
     public ChatHistoryService(
             ChatHistoryRepository repository,
             CurrentUserService currentUserService,
@@ -51,6 +52,7 @@ public class ChatHistoryService {
         this.callerResolver = callerResolver;
     }
 
+    /** Các hội thoại của người dùng hiện tại, mới nhất trước. */
     public List<ChatAiConversationResponse> conversations() {
         String userId = currentUserService.requireCurrentUser().getId();
         return repository.conversations(userId).stream()
@@ -63,6 +65,7 @@ public class ChatHistoryService {
                 .toList();
     }
 
+    /** Tin nhắn của một hội thoại; câu trả lời dùng dữ liệu người dùng nay không còn quyền xem bị ẩn. */
     public List<ChatAiHistoryMessageResponse> messages(String conversationId) {
         String userId = currentUserService.requireCurrentUser().getId();
         List<Document> interactions = repository.messages(userId, conversationId);
@@ -90,6 +93,7 @@ public class ChatHistoryService {
                 .toList();
     }
 
+    /** Xóa hội thoại của người dùng; không có thì 404. */
     public void delete(String conversationId) {
         String userId = currentUserService.requireCurrentUser().getId();
         if (repository.delete(userId, conversationId) == 0) {
@@ -97,6 +101,7 @@ public class ChatHistoryService {
         }
     }
 
+    /** Một tin nhắn lịch sử kèm trích dẫn; ẩn nội dung nếu quyền hiện tại không còn đủ. */
     private ChatAiHistoryMessageResponse toMessage(
             Document interaction,
             Map<String, Document> chunks,
@@ -151,6 +156,7 @@ public class ChatHistoryService {
                 chunk.getString("section"));
     }
 
+    /** Quyền hiện tại còn bao gồm các quyền đã dùng khi trả lời không. */
     private static boolean historyPermissionsAllowed(Document interaction, Map<String, Set<String>> current) {
         Object raw = interaction.get("tool_authorities");
         Map<?, ?> saved = raw instanceof Map<?, ?> map ? map : Map.of();
@@ -166,6 +172,7 @@ public class ChatHistoryService {
         return true;
     }
 
+    /** Các công cụ đã dùng trong lượt trả lời. */
     private static List<String> toolsUsed(Document interaction) {
         Object value = interaction.get("tools_used");
         return value instanceof List<?> list
@@ -173,6 +180,7 @@ public class ChatHistoryService {
                 : List.of();
     }
 
+    /** Các đoạn tài liệu đã dùng làm ngữ cảnh. */
     @SuppressWarnings("unchecked")
     private static List<Document> context(Document interaction) {
         Object value = interaction.get("retrieved_context");
@@ -181,6 +189,7 @@ public class ChatHistoryService {
                 : List.of();
     }
 
+    /** Thời điểm từ giá trị Date của MongoDB. */
     private static Instant instant(Object value) {
         return value instanceof Date date ? date.toInstant() : null;
     }

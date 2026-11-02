@@ -14,6 +14,7 @@ public final class StayPeriodCalculator {
 
     private static final BigDecimal HALF_MONTH = new BigDecimal("0.5");
 
+    /** Lớp tiện ích, không tạo đối tượng. */
     private StayPeriodCalculator() {}
 
     /** Số tháng trong khoảng [start, endExclusive), không chặn trên. */

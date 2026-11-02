@@ -29,6 +29,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý tài sản trong phòng và lịch sử bảo trì. */
 @Service
 public class AssetService {
     private final AssetRepository assetRepository;
@@ -37,6 +38,7 @@ public class AssetService {
     private final FloorRepository floorRepository;
     private final RoomRepository roomRepository;
 
+    /** Tạo dịch vụ tài sản. */
     public AssetService(
             AssetRepository assetRepository,
             AssetMaintenanceRecordRepository maintenanceRecordRepository,
@@ -50,6 +52,7 @@ public class AssetService {
         this.roomRepository = roomRepository;
     }
 
+    /** Tìm tài sản theo từ khóa, vị trí, loại, tình trạng; phân trang. */
     @Transactional(readOnly = true)
     public PageResponse<AssetResponse> getAssets(
             int page,
@@ -65,6 +68,7 @@ public class AssetService {
                 conditionValue, statusValue, null, null);
     }
 
+    /** Tìm tài sản theo từ khóa, vị trí, loại, tình trạng, trạng thái sử dụng; phân trang. */
     @Transactional(readOnly = true)
     public PageResponse<AssetResponse> getAssets(
             int page,
@@ -96,11 +100,13 @@ public class AssetService {
         return PageResponse.from(assetRepository.findAll(specification, pageable).map(AssetResponse::from));
     }
 
+    /** Chi tiết tài sản. */
     @Transactional(readOnly = true)
     public AssetResponse getAssetById(String id) {
         return AssetResponse.from(findOrThrow(id));
     }
 
+    /** Thêm tài sản; mã tài sản không được trùng. */
     @Transactional
     public AssetResponse createAsset(AssetRequest request) {
         if (assetRepository.existsByCodeIgnoreCase(request.code().trim())) {
@@ -113,6 +119,7 @@ public class AssetService {
         return AssetResponse.from(assetRepository.save(asset));
     }
 
+    /** Cập nhật tài sản; mã mới không được trùng tài sản khác. */
     @Transactional
     public AssetResponse updateAsset(String id, AssetRequest request) {
         Asset asset = findOrThrow(id);
@@ -124,6 +131,7 @@ public class AssetService {
         return AssetResponse.from(assetRepository.save(asset));
     }
 
+    /** Xóa tài sản kèm lịch sử bảo trì. */
     @Transactional
     public void deleteAsset(String id) {
         Asset asset = findOrThrow(id);
@@ -133,6 +141,7 @@ public class AssetService {
         assetRepository.delete(asset);
     }
 
+    /** Lịch sử bảo trì của tài sản, mới nhất trước. */
     @Transactional(readOnly = true)
     public List<AssetMaintenanceRecordResponse> getMaintenanceHistory(String assetId) {
         findOrThrow(assetId);
@@ -172,6 +181,7 @@ public class AssetService {
         assetRepository.save(asset);
     }
 
+    /** Ghi một lần bảo trì tài sản và người ghi. */
     @Transactional
     public AssetMaintenanceRecordResponse addMaintenanceRecord(
             String assetId, AssetMaintenanceRecordRequest request) {
@@ -189,6 +199,7 @@ public class AssetService {
         return AssetMaintenanceRecordResponse.from(saved);
     }
 
+    /** Gán dữ liệu gửi lên vào tài sản và kiểm tra tòa/tầng/phòng khớp nhau. */
     private void applyRequest(Asset asset, AssetRequest request) {
         asset.setCode(request.code().trim());
         asset.setName(request.name().trim());
@@ -215,6 +226,7 @@ public class AssetService {
         asset.setStatus(status != null ? status : AssetStatus.ACTIVE);
     }
 
+    /** Tòa theo id; rỗng thì null, không thấy thì 404. */
     private Building resolveBuilding(String buildingId) {
         if (buildingId == null || buildingId.isBlank()) {
             return null;
@@ -224,6 +236,7 @@ public class AssetService {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tòa"));
     }
 
+    /** Tầng theo id; rỗng thì null, không thấy thì 404. */
     private Floor resolveFloor(String floorId) {
         if (floorId == null || floorId.isBlank()) {
             return null;
@@ -233,6 +246,7 @@ public class AssetService {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tầng"));
     }
 
+    /** Phòng theo id; rỗng thì null, không thấy thì 404. */
     private Room resolveRoom(String roomId) {
         if (roomId == null || roomId.isBlank()) {
             return null;
@@ -242,17 +256,20 @@ public class AssetService {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy phòng"));
     }
 
+    /** Tài sản theo id; không thấy thì 404. */
     private Asset findOrThrow(String id) {
         return assetRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tài sản"));
     }
 
+    /** Tên đăng nhập của người đang thao tác. */
     private String currentUsername() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null ? authentication.getName() : null;
     }
 
+    /** Điều kiện tìm tài sản theo các bộ lọc. */
     private Specification<Asset> buildSpecification(
             String keyword,
             String buildingId,
@@ -295,6 +312,7 @@ public class AssetService {
         return specification;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -302,6 +320,7 @@ public class AssetService {
         return value.trim();
     }
 
+    /** Tình trạng lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private AssetCondition parseCondition(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -313,6 +332,7 @@ public class AssetService {
         }
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private AssetStatus parseStatus(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -324,6 +344,7 @@ public class AssetService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(

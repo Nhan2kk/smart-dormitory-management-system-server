@@ -29,6 +29,7 @@ public class ChatHistoryRepository {
 
     private final MongoTemplate mongoTemplate;
 
+    /** Tạo kho đọc lịch sử chat do AI service lưu trong MongoDB. */
     public ChatHistoryRepository(MongoTemplate mongoTemplate) {
         this.mongoTemplate = mongoTemplate;
     }

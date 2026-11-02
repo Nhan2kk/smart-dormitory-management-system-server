@@ -28,6 +28,7 @@ public class UtilityTelemetryClient {
     private final String deviceKey;
     private final ObjectMapper objectMapper;
 
+    /** Tạo client gọi API dữ liệu đo của IoT Service. */
     public UtilityTelemetryClient(
             @Value("${app.iot.base-url}") String iotBaseUrl,
             @Value("${app.iot.device-key}") String deviceKey,
@@ -37,6 +38,7 @@ public class UtilityTelemetryClient {
         this.objectMapper = objectMapper;
     }
 
+    /** Gửi POST tới API dữ liệu đo của IoT; trả nội dung JSON hoặc null khi lỗi. */
     public String post(String endpoint, Map<String, Object> payload) {
         String url = iotBaseUrl + TELEMETRY_PATH + endpoint;
         try {

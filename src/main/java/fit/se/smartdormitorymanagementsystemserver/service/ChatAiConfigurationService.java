@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Cấu hình trợ lý chat AI: bật/tắt, nguồn dữ liệu, giọng điệu, ngôn ngữ, câu hỏi gợi ý. */
 @Service
 public class ChatAiConfigurationService {
     private static final String CONFIGURATION_ID = "DEFAULT";
@@ -39,21 +40,25 @@ public class ChatAiConfigurationService {
     private final ChatAiConfigurationRepository configurationRepository;
     private final CurrentUserService currentUser;
 
+    /** Tạo dịch vụ cấu hình chat AI. */
     public ChatAiConfigurationService(ChatAiConfigurationRepository configurationRepository, CurrentUserService currentUser) {
         this.configurationRepository = configurationRepository;
         this.currentUser = currentUser;
     }
 
+    /** Cấu hình hiện tại (tạo mặc định nếu chưa có). */
     @Transactional
     public ChatAiConfigurationResponse getCurrentConfiguration() {
         return ChatAiConfigurationResponse.from(findOrCreateDefaultConfiguration());
     }
 
+    /** Cấu hình dùng khi trả lời chat. */
     @Transactional
     public ChatAiConfiguration getRuntimeConfiguration() {
         return findOrCreateDefaultConfiguration();
     }
 
+    /** Lưu cấu hình đã kiểm tra, ghi người cập nhật. */
     @Transactional
     public ChatAiConfigurationResponse saveConfiguration(ChatAiConfigurationRequest request) {
         validateConfigurationRequest(request);
@@ -65,6 +70,7 @@ public class ChatAiConfigurationService {
         return ChatAiConfigurationResponse.from(configurationRepository.save(configuration));
     }
 
+    /** Khôi phục cấu hình mặc định, ghi người cập nhật. */
     @Transactional
     public ChatAiConfigurationResponse restoreDefaultConfiguration() {
         ChatAiConfiguration defaultConfiguration = createDefaultConfiguration();
@@ -72,6 +78,7 @@ public class ChatAiConfigurationService {
         return ChatAiConfigurationResponse.from(configurationRepository.save(defaultConfiguration));
     }
 
+    /** Cấu hình hiện có (bổ sung nguồn dữ liệu mới) hoặc tạo mặc định. */
     private ChatAiConfiguration findOrCreateDefaultConfiguration() {
         return configurationRepository.findById(CONFIGURATION_ID)
                 .map(configuration -> appendMissingDataSources(configuration)
@@ -93,6 +100,7 @@ public class ChatAiConfigurationService {
         return changed;
     }
 
+    /** Nguồn dữ liệu bật sẵn. */
     private static ChatAiDataSourceSetting dataSource(String id) {
         ChatAiDataSourceSetting source = new ChatAiDataSourceSetting();
         source.setId(id);
@@ -100,6 +108,7 @@ public class ChatAiConfigurationService {
         return source;
     }
 
+    /** Nguồn dữ liệu phải được hỗ trợ và không trùng; câu hỏi gợi ý không trùng. */
     private void validateConfigurationRequest(ChatAiConfigurationRequest request) {
         Set<String> sourceIds = new HashSet<>();
         for (ChatAiConfigurationRequest.DataSourceRequest source : request.dataSources()) {
@@ -119,6 +128,7 @@ public class ChatAiConfigurationService {
         }
     }
 
+    /** Gán dữ liệu gửi lên vào cấu hình. */
     private void applyRequest(ChatAiConfiguration configuration, ChatAiConfigurationRequest request) {
         configuration.setEnabled(request.enabled());
         configuration.setRegulationsOnly(request.regulationsOnly());
@@ -147,12 +157,14 @@ public class ChatAiConfigurationService {
         }).toList()));
     }
 
+    /** Cấu hình rỗng với id mặc định. */
     private static ChatAiConfiguration createEmptyConfiguration() {
         ChatAiConfiguration configuration = new ChatAiConfiguration();
         configuration.setId(CONFIGURATION_ID);
         return configuration;
     }
 
+    /** Cấu hình mặc định: bật, mọi nguồn dữ liệu, câu hỏi gợi ý sẵn. */
     private static ChatAiConfiguration createDefaultConfiguration() {
         ChatAiConfiguration configuration = createEmptyConfiguration();
         configuration.setEnabled(true);
@@ -176,6 +188,7 @@ public class ChatAiConfigurationService {
         return configuration;
     }
 
+    /** Câu hỏi gợi ý theo khóa i18n. */
     private static ChatAiQuickQuestion quickQuestion(String id, String textKey) {
         ChatAiQuickQuestion question = new ChatAiQuickQuestion();
         question.setId(id);

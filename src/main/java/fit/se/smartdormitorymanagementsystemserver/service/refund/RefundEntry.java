@@ -85,6 +85,7 @@ public record RefundEntry(
         refundedAt);
   }
 
+  /** Mã phòng; null thì null. */
   private static String code(Room room) {
     return room == null ? null : room.getCode();
   }

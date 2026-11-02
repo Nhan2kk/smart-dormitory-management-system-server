@@ -32,6 +32,7 @@ public class PaymentLedgerQuery {
     private final OffsetDateTime from;
     private final OffsetDateTime to;
 
+    /** Kiểm tra và chuẩn hóa bộ lọc sổ thu (trạng thái, loại, khoảng ngày, từ khóa, phân trang). */
     public PaymentLedgerQuery(PaymentLedgerSearchRequest request) {
         PaymentLedgerSearchRequest value = request == null
                 ? new PaymentLedgerSearchRequest(null, null, null, null, null, null, null, null, null) : request;
@@ -61,20 +62,24 @@ public class PaymentLedgerQuery {
                 .filter(entry -> inRange(dateOf.apply(entry)));
     }
 
+    /** Trang cần lấy. */
     public int page() {
         return page;
     }
 
+    /** Số dòng mỗi trang. */
     public int size() {
         return size;
     }
 
+    /** Thời điểm nằm trong khoảng ngày lọc. */
     private boolean inRange(OffsetDateTime value) {
         if (from == null && to == null) return true;
         if (value == null) return false;
         return (from == null || !value.isBefore(from)) && (to == null || value.isBefore(to));
     }
 
+    /** Chuỗi gộp các trường dùng để tìm từ khóa. */
     private String searchText(PaymentLedgerEntry entry) {
         return Stream.of(entry.code(), entry.studentCode(), entry.studentName(), entry.room(),
                         entry.transactionCode(), entry.referenceCode())
@@ -83,6 +88,7 @@ public class PaymentLedgerQuery {
                 .reduce("", (left, right) -> left + " " + right);
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc. */
     private static PaymentLedgerStatus parseStatus(String value) {
         if (blank(value) || "all".equalsIgnoreCase(value)) return null;
         try {
@@ -92,6 +98,7 @@ public class PaymentLedgerQuery {
         }
     }
 
+    /** Giá trị lọc phải thuộc danh sách cho phép; rỗng hoặc all thì không lọc. */
     private static String parseOption(String value, Set<String> allowed, String field) {
         if (blank(value) || "all".equalsIgnoreCase(value)) return null;
         if (!allowed.contains(value.trim())) throw new ApiException(HttpStatus.BAD_REQUEST, field + " không hợp lệ");
@@ -109,6 +116,7 @@ public class PaymentLedgerQuery {
         }
     }
 
+    /** Chuỗi rỗng hoặc null. */
     private static boolean blank(String value) {
         return value == null || value.isBlank();
     }

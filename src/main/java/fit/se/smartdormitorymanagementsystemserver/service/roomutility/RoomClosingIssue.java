@@ -23,6 +23,7 @@ public enum RoomClosingIssue {
 
   private final String template;
 
+  /** Lý do chưa chốt được với mẫu thông điệp. */
   RoomClosingIssue(String template) {
     this.template = template;
   }
@@ -32,6 +33,7 @@ public enum RoomClosingIssue {
     return "ROOM_UTILITY_" + name();
   }
 
+  /** Thông điệp đã điền tham số. */
   public String message(Object... args) {
     return args.length == 0 ? template : String.format(template, args);
   }

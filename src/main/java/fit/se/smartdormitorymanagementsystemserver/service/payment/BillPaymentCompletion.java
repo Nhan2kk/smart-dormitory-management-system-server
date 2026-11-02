@@ -29,6 +29,7 @@ public class BillPaymentCompletion {
     private final RoomTransferRequestService roomTransfers;
     private final RoomCheckoutRequestService roomCheckouts;
 
+    /** Tạo bộ hoàn tất thanh toán hóa đơn: cập nhật hóa đơn, thông báo, ghi nhật ký và đóng yêu cầu liên quan. */
     public BillPaymentCompletion(BillRepository bills, BusinessNotifier notifier, AuditLogService audit,
             RoomTransferRequestService roomTransfers, RoomCheckoutRequestService roomCheckouts) {
         this.bills = bills;

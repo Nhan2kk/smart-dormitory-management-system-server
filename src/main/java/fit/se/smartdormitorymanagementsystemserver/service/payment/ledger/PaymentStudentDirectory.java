@@ -20,11 +20,13 @@ public class PaymentStudentDirectory {
     private final StudentRepository students;
     private final RegistrationRepository registrations;
 
+    /** Tra sinh viên và phòng đang ở cho các dòng sổ thu. */
     public PaymentStudentDirectory(StudentRepository students, RegistrationRepository registrations) {
         this.students = students;
         this.registrations = registrations;
     }
 
+    /** Sinh viên theo id (truy vấn một lần). */
     public Map<String, Student> students(Collection<String> ids) {
         if (ids.isEmpty()) return Map.of();
         return students.findAllById(ids).stream()

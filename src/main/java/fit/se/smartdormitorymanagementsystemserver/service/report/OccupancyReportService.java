@@ -39,6 +39,7 @@ public class OccupancyReportService {
   private final BedRepository beds;
   private final ResidencyRecordRepository records;
 
+  /** Tạo dịch vụ báo cáo phòng và tỷ lệ lấp đầy. */
   public OccupancyReportService(
       RoomRepository rooms, BedRepository beds, ResidencyRecordRepository records) {
     this.rooms = rooms;
@@ -53,15 +54,18 @@ public class OccupancyReportService {
       RoomOccupancyTimeline timeline,
       List<String> academicYears) {
 
+    /** Mốc tính số người ở của tháng: cuối tháng, hoặc hiện tại nếu tháng chưa hết. */
     Instant evaluationTime(YearMonth month) {
       Instant end = AcademicTerm.endOf(month);
       return end.isBefore(timeline.now()) ? end : timeline.now();
     }
 
+    /** Tháng đã bắt đầu chưa. */
     boolean started(YearMonth month) {
       return AcademicTerm.startOf(month).isBefore(timeline.now());
     }
 
+    /** Các phòng đã tồn tại tại thời điểm cho trước. */
     List<Room> roomsExistingAt(Instant at) {
       return rooms.stream()
           .filter(r -> r.getCreatedAt() == null || !r.getCreatedAt().toInstant().isAfter(at))
@@ -69,6 +73,7 @@ public class OccupancyReportService {
     }
   }
 
+  /** Báo cáo phòng: số người ở, sức chứa và trạng thái từng phòng. */
   @Transactional(readOnly = true)
   public RoomsResponse rooms(AcademicYearRequest request) {
     AcademicTerm term = AcademicTerm.parse(request == null ? null : request.academicYear());
@@ -111,6 +116,7 @@ public class OccupancyReportService {
     return new RoomsResponse(term.label(), snapshot.academicYears(), rows);
   }
 
+  /** Tỷ lệ lấp đầy theo tháng trong năm học. */
   @Transactional(readOnly = true)
   public OccupancyResponse occupancy(AcademicYearRequest request) {
     AcademicTerm term = AcademicTerm.parse(request == null ? null : request.academicYear());
@@ -123,6 +129,7 @@ public class OccupancyReportService {
         occupancyRows(term.previous(), snapshot));
   }
 
+  /** Các dòng lấp đầy theo tháng. */
   private List<OccupancyRow> occupancyRows(AcademicTerm term, Snapshot snapshot) {
     List<OccupancyRow> rows = new ArrayList<>();
     for (YearMonth month : term.months()) {
@@ -162,6 +169,7 @@ public class OccupancyReportService {
     return rows;
   }
 
+  /** Ảnh chụp phòng, giường và lịch sử cư trú tại thời điểm hiện tại. */
   private Snapshot snapshot() {
     Instant now = Instant.now();
     List<Room> allRooms = rooms.findAll();
@@ -193,15 +201,18 @@ public class OccupancyReportService {
         AcademicTerm.labelsSince(earliest));
   }
 
+  /** Trạng thái phòng: bảo trì, đầy, còn chỗ, trống. */
   private static String statusOf(Room room, long occupants) {
     if (room.getStatus() == RoomStatus.MAINTENANCE) return "maintenance";
     return occupants > 0 ? "occupied" : "vacant";
   }
 
+  /** Tên tòa của phòng. */
   static String buildingOf(Room room) {
     return room.getBuilding() == null ? "" : room.getBuilding().getName();
   }
 
+  /** Tên tầng của phòng. */
   static String floorOf(Room room) {
     Floor floor = room.getFloor();
     if (floor == null) return "";
@@ -210,6 +221,7 @@ public class OccupancyReportService {
         : floor.getSymbol();
   }
 
+  /** Loại phòng; không có thì rỗng. */
   private static String roomTypeOf(Room room) {
     return room.getType() == null ? "" : room.getType().trim();
   }

@@ -15,8 +15,10 @@ public record StructuredQuerySpec(
 
     public static final int DEFAULT_LIMIT = 20;
 
+    /** Một điều kiện lọc: trường, toán tử, giá trị. */
     public record Filter(String field, String op, Object value) {}
 
+    /** Truy vấn liệt kê với bộ lọc và giới hạn mặc định. */
     public static StructuredQuerySpec list(String entity, List<Filter> filters) {
         return new StructuredQuerySpec(entity, filters, "list", null, null, null, "asc", DEFAULT_LIMIT);
     }

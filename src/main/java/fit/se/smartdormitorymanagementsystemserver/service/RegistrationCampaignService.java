@@ -1,13 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import java.time.format.DateTimeFormatter;
-import fit.se.smartdormitorymanagementsystemserver.models.Student;
-import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
-import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignStateResponse;
-import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignResponse;
-import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignAudienceResponse;
-import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentCampaignOptionResponse;
-import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentCampaignOptionResponse.BuildingRemaining;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.NextCampaignSuggestionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignAudienceRequest;
@@ -21,8 +13,14 @@ import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.Regi
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse.FloorUsage;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse.QuotaUsage;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentCampaignOptionResponse.BuildingRemaining;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentCampaignOptionResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignAudienceResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.StudentRegistrationCampaignStateResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationCampaignScopeType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
@@ -31,6 +29,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignAudience;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignBuildingQuota;
+import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
@@ -39,20 +38,27 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampai
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.Period;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -60,6 +66,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý đợt đăng ký KTX: tạo, sửa, đóng sớm, hủy, tra cứu chỉ tiêu và các đợt sinh viên được tham gia. */
 @Service
 public class RegistrationCampaignService {
     /** Mã nhóm đối tượng áp dụng cho mọi khóa (dữ liệu cũ / đợt không giới hạn khóa). */
@@ -71,7 +78,7 @@ public class RegistrationCampaignService {
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     /** RB03: kết thúc đăng ký trước 00:00 ngày kết thúc kỳ ít nhất 24 giờ (giờ Việt Nam). */
     static final int MIN_HOURS_BEFORE_TERM_END = 24;
-    private static final java.time.Duration START_TOLERANCE = java.time.Duration.ofMinutes(5);
+    private static final Duration START_TOLERANCE = Duration.ofMinutes(5);
 
     private final RegistrationCampaignRepository campaignRepository;
     private final RegistrationCampaignAudienceRepository audienceRepository;
@@ -84,6 +91,7 @@ public class RegistrationCampaignService {
     private final AuditLogService auditLogService;
     private final StudentCohortResolver cohortResolver;
 
+    /** Tạo dịch vụ đợt đăng ký. */
     public RegistrationCampaignService(
             RegistrationCampaignRepository campaignRepository,
             RegistrationCampaignAudienceRepository audienceRepository,
@@ -107,6 +115,7 @@ public class RegistrationCampaignService {
         this.cohortResolver = cohortResolver;
     }
 
+    /** Tạo đợt đăng ký (sinh mã, lưu nhóm đối tượng và chỉ tiêu theo tòa). */
     @Transactional
     public RegistrationCampaignResponse create(RegistrationCampaignSaveRequest request) {
         ValidatedCampaign validated = validate(request, null);
@@ -126,6 +135,7 @@ public class RegistrationCampaignService {
         return response;
     }
 
+    /** Cập nhật đợt đăng ký (kiểm tra phiên bản; hạn chế sửa khi đã có đơn). */
     @Transactional
     public RegistrationCampaignResponse update(String id, RegistrationCampaignSaveRequest request) {
         RegistrationCampaign campaign = findForUpdate(id);
@@ -158,6 +168,7 @@ public class RegistrationCampaignService {
         return response;
     }
 
+    /** Đóng sớm đợt đang mở. */
     @Transactional
     public RegistrationCampaignResponse closeEarly(String id) {
         RegistrationCampaign campaign = findForUpdate(id);
@@ -176,6 +187,7 @@ public class RegistrationCampaignService {
         return response;
     }
 
+    /** Hủy đợt chưa có đơn đăng ký. */
     @Transactional
     public RegistrationCampaignResponse cancel(String id) {
         RegistrationCampaign campaign = findForUpdate(id);
@@ -197,6 +209,7 @@ public class RegistrationCampaignService {
         return response;
     }
 
+    /** Chi tiết đợt kèm chỉ tiêu đã dùng. */
     @Transactional(readOnly = true)
     public RegistrationCampaignResponse details(String id) {
         return toResponse(findOrThrow(id));
@@ -228,7 +241,7 @@ public class RegistrationCampaignService {
                         .filter(building -> building.getStatus() == BuildingStatus.ACTIVE)
                         .toList();
         Map<String, Integer> quotas = buildingQuotaRepository.findByCampaign_Id(id).stream()
-                .collect(java.util.stream.Collectors.toMap(
+                .collect(Collectors.toMap(
                         quota -> quota.getBuilding().getId(), RegistrationCampaignBuildingQuota::getQuota));
         Map<String, Map<String, Long>> freeByFloor = freeBedsByFloor(buildings.stream().map(Building::getId).toList());
 
@@ -240,7 +253,7 @@ public class RegistrationCampaignService {
                                     floor.getId(), floor.getName(),
                                     floor.getGender() != null ? floor.getGender().toWireValue() : null,
                                     floorsFree.getOrDefault(floor.getId(), 0L)))
-                            .sorted(java.util.Comparator.comparing(FloorUsage::floorName))
+                            .sorted(Comparator.comparing(FloorUsage::floorName))
                             .toList();
                     long freeBeds = floorsFree.values().stream().mapToLong(Long::longValue).sum();
                     return new BuildingUsage(
@@ -256,6 +269,7 @@ public class RegistrationCampaignService {
                 cohorts, buildingUsages);
     }
 
+    /** Tìm đợt đăng ký theo từ khóa và trạng thái. */
     @Transactional(readOnly = true)
     public PageResponse<RegistrationCampaignResponse> search(RegistrationCampaignSearchRequest request) {
         int page = request != null && request.page() != null ? request.page() : 0;
@@ -317,24 +331,30 @@ public class RegistrationCampaignService {
         return new Usage(new QuotaUsage(null, total[0], total[1], null), byCohort, byBuilding);
     }
 
+    /** Số chỗ đã dùng/đang chờ của đợt: tổng, theo khóa, theo tòa. */
     record Usage(QuotaUsage total, Map<String, long[]> byCohort, Map<String, long[]> byBuilding) {
+        /** Số chỗ đã dùng của khóa. */
         long cohortUsed(String cohort) {
             return byCohort.getOrDefault(cohort, new long[2])[0];
         }
 
+        /** Số chỗ đang chờ thanh toán của khóa. */
         long cohortPending(String cohort) {
             return byCohort.getOrDefault(cohort, new long[2])[1];
         }
 
+        /** Số chỗ đã dùng của tòa. */
         long buildingUsed(String buildingId) {
             return byBuilding.getOrDefault(buildingId, new long[2])[0];
         }
 
+        /** Số chỗ đang chờ thanh toán của tòa. */
         long buildingPending(String buildingId) {
             return byBuilding.getOrDefault(buildingId, new long[2])[1];
         }
     }
 
+    /** Chỉ tiêu kèm số đã dùng, đang chờ và còn lại (không giới hạn thì null). */
     static QuotaUsage quotaUsage(Integer quota, long used, long pending) {
         return new QuotaUsage(quota, used, pending, quota == null ? null : Math.max(0, quota - used));
     }
@@ -360,6 +380,7 @@ public class RegistrationCampaignService {
 
     // ---- Validate & lưu cấu hình ----
 
+    /** Điều kiện lọc đợt theo trạng thái tính tại thời điểm hiện tại. */
     private Specification<RegistrationCampaign> statusSpecification(String status, OffsetDateTime now) {
         return switch (status) {
             case "CANCELLED" -> (root, query, cb) -> cb.isNotNull(root.get("cancelledAt"));
@@ -378,6 +399,7 @@ public class RegistrationCampaignService {
         };
     }
 
+    /** Kiểm tra dữ liệu đợt (thời gian, nhóm đối tượng, chỉ tiêu, không chồng đợt khác); sai thì 400/409. */
     private ValidatedCampaign validate(RegistrationCampaignSaveRequest request, String selfId) {
         if (request == null || request.name() == null || request.name().isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tên đợt không được để trống");
@@ -429,7 +451,7 @@ public class RegistrationCampaignService {
     /** RB04: kỳ không trùng với kỳ của đợt khác (chưa hủy) có phạm vi tòa giao nhau. */
     private void validateNoOverlappingTerm(
             RegistrationCampaignSaveRequest request, Collection<Building> selected, String selfId) {
-        Set<String> scope = selected.stream().map(Building::getId).collect(java.util.stream.Collectors.toSet());
+        Set<String> scope = selected.stream().map(Building::getId).collect(Collectors.toSet());
         for (RegistrationCampaign other
                 : campaignRepository.findStayTermOverlapping(request.stayStartDate(), request.stayEndDate())) {
             if (other.getId().equals(selfId)) {
@@ -468,18 +490,18 @@ public class RegistrationCampaignService {
     }
 
     /** Đợt kế tiếp của {@code campaign}: kỳ bắt đầu từ ngày kết thúc kỳ hiện tại trở đi, phạm vi tòa trùng, chưa hủy. */
-    public java.util.Optional<RegistrationCampaign> findNextCampaign(RegistrationCampaign campaign) {
+    public Optional<RegistrationCampaign> findNextCampaign(RegistrationCampaign campaign) {
         if (!campaign.hasStayTerm()) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         Set<String> scope = campaign.getScopeType() == RegistrationCampaignScopeType.SELECTED_BUILDINGS
                 ? campaign.getSelectedBuildings().stream().map(Building::getId)
-                        .collect(java.util.stream.Collectors.toSet())
+                        .collect(Collectors.toSet())
                 : Set.of();
         return campaignRepository.findStayTermStartingFrom(campaign.getStayEndDate()).stream()
                 .filter(other -> !other.getId().equals(campaign.getId()))
                 .filter(other -> scopesIntersect(scope, other))
-                .min(java.util.Comparator.comparing(RegistrationCampaign::getStayStartDate));
+                .min(Comparator.comparing(RegistrationCampaign::getStayStartDate));
     }
 
     /**
@@ -493,14 +515,14 @@ public class RegistrationCampaignService {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt không có kỳ lưu trú để gợi ý đợt kỳ sau");
         }
         LocalDate newStart = campaign.getStayEndDate().plusDays(1);
-        java.time.Period length = java.time.Period.between(
+        Period length = Period.between(
                 campaign.getStayStartDate(), campaign.getStayEndDate().plusDays(1));
         LocalDate newEnd = newStart.plus(length).minusDays(1);
 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime registrationStart = newStart.minusDays(30).atStartOfDay(VIETNAM_ZONE).toOffsetDateTime();
         if (registrationStart.isBefore(now)) {
-            registrationStart = now.atZoneSameInstant(VIETNAM_ZONE).truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+            registrationStart = now.atZoneSameInstant(VIETNAM_ZONE).truncatedTo(ChronoUnit.HOURS)
                     .plusHours(1).toOffsetDateTime();
         }
         OffsetDateTime registrationEnd = newStart.minusDays(2).atTime(23, 59).atZone(VIETNAM_ZONE).toOffsetDateTime();
@@ -514,7 +536,7 @@ public class RegistrationCampaignService {
         long capacity = capacityByBuilding(buildingIds).values().stream().mapToLong(Long::longValue).sum();
         int totalQuota = (int) Math.max(1, capacity);
 
-        java.time.Duration shift = java.time.Duration.between(campaign.getRegistrationStart(), registrationStart);
+        Duration shift = Duration.between(campaign.getRegistrationStart(), registrationStart);
         OffsetDateTime windowStart = registrationStart;
         OffsetDateTime windowEnd = registrationEnd;
         List<RegistrationCampaignAudienceRequest> audiences = audienceRepository
@@ -538,7 +560,7 @@ public class RegistrationCampaignService {
                                         quota.getBuilding().getId(), quota.getQuota()))
                                 .toList()
                         : List.of();
-        java.time.format.DateTimeFormatter format = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         RegistrationCampaignSaveRequest suggestion = new RegistrationCampaignSaveRequest(
                 "Đợt đăng ký kỳ " + newStart.format(format) + "–" + newEnd.format(format),
                 registrationStart, registrationEnd, campaign.getCheckInInstructions(), totalQuota,
@@ -549,14 +571,17 @@ public class RegistrationCampaignService {
                 registrationRepository.countByCampaign_IdAndStatusIn(id, OCCUPYING_STATUSES));
     }
 
+    /** Thời điểm muộn hơn. */
     private static OffsetDateTime max(OffsetDateTime left, OffsetDateTime right) {
         return left.isAfter(right) ? left : right;
     }
 
+    /** Thời điểm sớm hơn. */
     private static OffsetDateTime min(OffsetDateTime left, OffsetDateTime right) {
         return left.isBefore(right) ? left : right;
     }
 
+    /** Id các tòa đang hoạt động. */
     private List<String> activeBuildingIds() {
         return buildingRepository.findAll().stream()
                 .filter(building -> building.getStatus() == BuildingStatus.ACTIVE)
@@ -681,6 +706,7 @@ public class RegistrationCampaignService {
         return result;
     }
 
+    /** Gán dữ liệu đã kiểm tra vào đợt. */
     private void apply(
             RegistrationCampaign campaign, RegistrationCampaignSaveRequest request, ValidatedCampaign validated) {
         campaign.setName(request.name().trim());
@@ -697,6 +723,7 @@ public class RegistrationCampaignService {
         campaign.setStayMonths(validated.stayMonths());
     }
 
+    /** Thay danh sách nhóm đối tượng của đợt. */
     private void saveAudiences(
             RegistrationCampaign campaign, List<RegistrationCampaignAudienceRequest> requests) {
         List<RegistrationCampaignAudience> audiences = new ArrayList<>();
@@ -714,6 +741,7 @@ public class RegistrationCampaignService {
         audienceRepository.saveAllAndFlush(audiences);
     }
 
+    /** Thay chỉ tiêu theo tòa của đợt. */
     private void saveBuildingQuotas(RegistrationCampaign campaign, ValidatedCampaign validated) {
         List<RegistrationCampaignBuildingQuota> quotas = new ArrayList<>();
         validated.buildingQuotas().forEach((building, quota) -> {
@@ -726,6 +754,7 @@ public class RegistrationCampaignService {
         buildingQuotaRepository.saveAllAndFlush(quotas);
     }
 
+    /** Đợt trả về cho BQL kèm nhóm đối tượng, chỉ tiêu và mức sử dụng. */
     private RegistrationCampaignResponse toResponse(RegistrationCampaign campaign) {
         List<RegistrationCampaignAudienceRequest> audiences = audienceRepository
                 .findByCampaign_IdOrderByRegistrationStartAsc(campaign.getId()).stream()
@@ -753,28 +782,33 @@ public class RegistrationCampaignService {
                 stayStatus(campaign, LocalDate.now(VIETNAM_ZONE)), warningsOf(campaign.getStayStartDate()));
     }
 
+    /** Trạng thái đợt tại thời điểm cho trước: CANCELLED, CLOSED, UPCOMING hoặc OPEN. */
     static String status(RegistrationCampaign campaign, OffsetDateTime now) {
         if (campaign.getCancelledAt() != null) return "CANCELLED";
         if (campaign.getClosedEarlyAt() != null || !now.isBefore(campaign.getRegistrationEnd())) return "CLOSED";
         return now.isBefore(campaign.getRegistrationStart()) ? "UPCOMING" : "OPEN";
     }
 
+    /** Đợt theo id; không thấy thì 404. */
     private RegistrationCampaign findOrThrow(String id) {
         return campaignRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đợt đăng ký"));
     }
 
+    /** Đợt theo id, khóa ghi; không thấy thì 404. */
     private RegistrationCampaign findForUpdate(String id) {
         return campaignRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đợt đăng ký"));
     }
 
+    /** Báo lỗi 409 nếu phiên bản gửi lên khác phiên bản hiện tại. */
     private void requireVersion(RegistrationCampaign campaign, RegistrationCampaignSaveRequest request) {
         if (request == null || request.version() == null || request.version() != campaign.getVersion()) {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đã thay đổi, vui lòng tải lại trước khi lưu");
         }
     }
 
+    /** Mã đợt mới không trùng theo năm. */
     private String generateCode() {
         String year = String.valueOf(LocalDate.now(VIETNAM_ZONE).getYear()).substring(2);
         String code;
@@ -785,11 +819,13 @@ public class RegistrationCampaignService {
         return code;
     }
 
+    /** Dữ liệu đợt đã kiểm tra: chỉ tiêu theo tòa, nhóm đối tượng, số tháng ở. */
     private record ValidatedCampaign(
             Map<Building, Integer> buildingQuotas,
             List<RegistrationCampaignAudienceRequest> audiences,
             BigDecimal stayMonths) {}
 
+    /** Các đợt sinh viên hiện tại được tham gia theo khóa và trạng thái từng đợt. */
     @Transactional(readOnly = true)
     public StudentRegistrationCampaignStateResponse current() {
         Student student = currentUserService.getCurrentStudent();
@@ -834,6 +870,7 @@ public class RegistrationCampaignService {
                 gender != null ? gender.toWireValue() : null);
     }
 
+    /** Một đợt hiển thị cho sinh viên kèm khung thời gian của khóa. */
     private StudentCampaignOptionResponse option(
             RegistrationCampaign campaign, String state, String cohort, OffsetDateTime now) {
         List<RegistrationCampaignAudience> audiences =
@@ -887,25 +924,30 @@ public class RegistrationCampaignService {
         return all;
     }
 
+    /** Nhãn nhóm đối tượng: "Đợt đăng ký" hoặc "Khóa …". */
     private static String label(RegistrationCampaignAudience audience) {
         return RegistrationCampaignService.ALL_AUDIENCE.equals(audience.getAudienceCode())
                 ? "Đợt đăng ký" : "Khóa " + audience.getAudienceCode();
     }
 
+    /** Ngày theo giờ Việt Nam. */
     private String formatDate(OffsetDateTime value) {
         return value.atZoneSameInstant(VIETNAM_ZONE).format(DATE_FORMAT);
     }
 
+    /** Ngày giờ theo giờ Việt Nam. */
     private String formatDateTime(OffsetDateTime value) {
         return value.atZoneSameInstant(VIETNAM_ZONE).format(DATE_TIME_FORMAT);
     }
 
+    /** Nhóm đối tượng trả về cho sinh viên. */
     private static StudentRegistrationCampaignAudienceResponse toAudience(RegistrationCampaignAudience audience) {
         return new StudentRegistrationCampaignAudienceResponse(
                 audience.getAudienceCode(), audience.getRegistrationStart(), audience.getRegistrationEnd(),
                 audience.getCheckInStart(), audience.getCheckInEnd(), audience.getQuota());
     }
 
+    /** Đợt trả về cho sinh viên kèm nhóm đối tượng. */
     private StudentRegistrationCampaignResponse toResponse(
             RegistrationCampaign campaign, List<RegistrationCampaignAudience> audiences) {
         return new StudentRegistrationCampaignResponse(

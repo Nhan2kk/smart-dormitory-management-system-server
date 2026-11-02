@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 public class StudentAccountFactory {
     private final PasswordEncoder passwordEncoder;
 
+    /** Tạo bộ dựng tài khoản sinh viên. */
     public StudentAccountFactory(PasswordEncoder passwordEncoder) {
         this.passwordEncoder = passwordEncoder;
     }
@@ -66,6 +67,7 @@ public class StudentAccountFactory {
         return student;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private static String clean(String value) {
         if (value == null) {
             return null;
@@ -74,6 +76,7 @@ public class StudentAccountFactory {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
+    /** Gộp nhiều khoảng trắng liên tiếp thành một. */
     private static String collapseSpaces(String value) {
         return value == null ? null : value.replaceAll("\\s+", " ");
     }

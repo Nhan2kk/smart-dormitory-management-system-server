@@ -40,6 +40,7 @@ public class StructuredQueryValidator {
     private final ChatAiQueryableRegistry registry;
     private final ObjectMapper mapper;
 
+    /** Tạo bộ kiểm tra truy vấn dùng danh mục thực thể. */
     public StructuredQueryValidator(ChatAiQueryableRegistry registry, ObjectMapper mapper) {
         this.registry = registry;
         this.mapper = mapper;
@@ -86,6 +87,7 @@ public class StructuredQueryValidator {
         return entity;
     }
 
+    /** Trường lọc phải lọc được, không nhạy cảm; toán tử và giá trị hợp kiểu. */
     private void validateFilter(ChatAiQueryableRegistry.Entity entity, Filter filter) {
         QueryableField field = entity.field(filter.field());
         if (field.sensitive() || !field.filterable()) throw error("Không được lọc trường này");
@@ -111,6 +113,7 @@ public class StructuredQueryValidator {
         validateValue(field, filter.value());
     }
 
+    /** Trường nhóm và trường tổng hợp phải được phép. */
     private void validateGrouping(ChatAiQueryableRegistry.Entity entity, StructuredQuerySpec spec) {
         if (spec.groupBy() != null) {
             QueryableField group = entity.field(spec.groupBy());
@@ -126,6 +129,7 @@ public class StructuredQueryValidator {
         }
     }
 
+    /** Giá trị lọc phải là giá trị đơn, đúng kiểu trường. */
     private static void validateValue(QueryableField field, Object value) {
         if (value == null || value instanceof Map<?, ?> || value instanceof List<?>) {
             throw error("Giá trị lọc không hợp lệ");
@@ -151,6 +155,7 @@ public class StructuredQueryValidator {
         }
     }
 
+    /** Đọc danh sách bộ lọc từ JSON model gửi. */
     private List<Filter> parseFilters(Object input) {
         List<Filter> filters = new ArrayList<>();
         if (input == null) return filters;
@@ -174,6 +179,7 @@ public class StructuredQueryValidator {
         return filters;
     }
 
+    /** Giới hạn số dòng trong khoảng cho phép; không có thì dùng mặc định. */
     private static int parseLimit(Object value) {
         if (value == null) return StructuredQuerySpec.DEFAULT_LIMIT;
         try {
@@ -183,16 +189,19 @@ public class StructuredQueryValidator {
         }
     }
 
+    /** Giá trị chuỗi theo khóa, không có thì dùng mặc định. */
     private static String text(Map<?, ?> map, String key, String fallback) {
         Object value = map.get(key);
         return value == null ? fallback : value.toString().trim();
     }
 
+    /** Giá trị chuỗi theo khóa; rỗng thì null. */
     private static String nullable(Map<?, ?> map, String key) {
         String value = text(map, key, "");
         return value.isBlank() ? null : value;
     }
 
+    /** Lỗi truy vấn trả cho model. */
     private static ChatAiToolException error(String message) {
         return new ChatAiToolException(message);
     }

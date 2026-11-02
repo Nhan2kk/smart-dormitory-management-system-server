@@ -14,6 +14,7 @@ public interface ChatAiTool {
     /** Tên ổn định gửi cho model, dạng snake_case tiếng Việt không dấu. */
     String name();
 
+    /** Mô tả gửi model: công cụ làm gì, khi nào dùng, trả về gì. */
     String description();
     /** Mô tả gửi model cho riêng người hỏi (ví dụ kèm danh mục thực thể được phép); mặc định như {@link #description()}. */
     default String descriptionFor(ChatAiCaller caller, ChatAiConfiguration configuration) {
@@ -25,13 +26,16 @@ public interface ChatAiTool {
         return scope().dataSourceId();
     }
 
+    /** Nhóm công cụ (quản lý, sinh viên, dữ liệu chung). */
     ChatAiToolScope scope();
 
+    /** Vai trò được dùng công cụ. */
     Set<UserRole> allowedRoles();
 
     /** Cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). Rỗng: chỉ cần đúng vai trò. */
     Set<String> requiredAuthorities();
 
+    /** Tham số model truyền khi gọi; mặc định không có. */
     default List<ChatAiToolParameter> parameters() {
         return List.of();
     }
@@ -41,5 +45,6 @@ public interface ChatAiTool {
         return List.of();
     }
 
+    /** Thực thi công cụ với tham số đã kiểm tra; chỉ đọc dữ liệu. */
     ChatAiToolOutput execute(ChatAiToolArguments arguments);
 }

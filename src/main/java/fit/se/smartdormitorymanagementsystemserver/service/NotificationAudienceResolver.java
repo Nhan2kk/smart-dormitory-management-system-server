@@ -42,6 +42,7 @@ public class NotificationAudienceResolver {
     private final RoomRepository roomRepository;
     private final BedRepository bedRepository;
 
+    /** Tạo bộ xác định người nhận thông báo theo đối tượng. */
     public NotificationAudienceResolver(
             UserRepository userRepository,
             StudentRepository studentRepository,
@@ -88,6 +89,7 @@ public class NotificationAudienceResolver {
         return List.copyOf(uniqueActiveUsers.values());
     }
 
+    /** Người nhận theo danh sách id đã chốt; thiếu người thì báo lỗi. */
     @Transactional(readOnly = true)
     public List<User> resolveSnapshot(List<String> recipientIds) {
         List<User> users = userRepository.findAllById(recipientIds);
@@ -101,6 +103,7 @@ public class NotificationAudienceResolver {
         return recipientIds.stream().map(ordered::get).toList();
     }
 
+    /** Tài khoản đang hoạt động theo id; id không tồn tại thì 400. */
     private List<User> resolveUsers(List<String> ids) {
         requireTargets(ids);
         List<User> users = userRepository.findByIdInAndActiveTrue(ids);
@@ -110,6 +113,7 @@ public class NotificationAudienceResolver {
         return users;
     }
 
+    /** Sinh viên đang ở các tòa cho trước. */
     private List<? extends User> resolveBuildings(List<String> ids) {
         requireTargets(ids);
         if (buildingRepository.findAllById(ids).size() != ids.size()) {
@@ -118,6 +122,7 @@ public class NotificationAudienceResolver {
         return residents(bedRepository.findStudentIdsInBuildings(BedStatus.OCCUPIED, ids), "building", ids);
     }
 
+    /** Sinh viên đang ở các tầng cho trước. */
     private List<? extends User> resolveFloors(List<String> ids) {
         requireTargets(ids);
         if (floorRepository.findAllById(ids).size() != ids.size()) {
@@ -126,6 +131,7 @@ public class NotificationAudienceResolver {
         return residents(bedRepository.findStudentIdsOnFloors(BedStatus.OCCUPIED, ids), "floor", ids);
     }
 
+    /** Sinh viên đang ở các phòng cho trước. */
     private List<? extends User> resolveRooms(List<String> ids) {
         requireTargets(ids);
         if (roomRepository.findAllById(ids).size() != ids.size()) {
@@ -134,6 +140,7 @@ public class NotificationAudienceResolver {
         return residents(bedRepository.findStudentIdsInRooms(BedStatus.OCCUPIED, ids), "room", ids);
     }
 
+    /** Sinh viên đang hoạt động theo id; không có ai thì ghi cảnh báo. */
     private List<? extends User> residents(List<String> studentIds, String scope, List<String> targetIds) {
         if (studentIds.isEmpty()) {
             log.warn("No residents matched {} audience {}", scope, targetIds);
@@ -142,6 +149,7 @@ public class NotificationAudienceResolver {
         return studentRepository.findAllById(studentIds);
     }
 
+    /** Danh sách id đã cắt khoảng trắng, bỏ rỗng và trùng. */
     private List<String> normalizeIds(List<String> ids) {
         if (ids == null) {
             return List.of();
@@ -154,6 +162,7 @@ public class NotificationAudienceResolver {
                 .toList();
     }
 
+    /** Phạm vi theo đối tượng cụ thể phải có ít nhất một id. */
     private void requireTargets(List<String> ids) {
         if (ids.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Phạm vi này yêu cầu ít nhất một mã đối tượng");

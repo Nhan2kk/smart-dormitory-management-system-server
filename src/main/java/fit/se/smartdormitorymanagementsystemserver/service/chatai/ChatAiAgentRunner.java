@@ -27,12 +27,17 @@ public class ChatAiAgentRunner {
     private final ChatAiToolRegistry registry;
     private final ChatAiToolExecutor executor;
 
+    /** Tạo bộ chạy agent dùng client AI, danh sách công cụ và bộ thực thi công cụ. */
     public ChatAiAgentRunner(AiChatClient aiChatClient, ChatAiToolRegistry registry, ChatAiToolExecutor executor) {
         this.aiChatClient = aiChatClient;
         this.registry = registry;
         this.executor = executor;
     }
 
+    /**
+     * Hỏi trợ lý AI theo vòng agent: model chọn công cụ, server thực thi trong phạm vi quyền của người hỏi,
+     * lặp tới khi có câu trả lời; câu hỏi ngoài phạm vi trả lời từ chối.
+     */
     public ChatAiMessageResponse ask(
             ChatAiCaller caller,
             List<ChatAiTool> tools,

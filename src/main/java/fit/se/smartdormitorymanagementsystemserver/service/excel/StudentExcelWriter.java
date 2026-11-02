@@ -14,9 +14,9 @@ import java.util.List;
 import java.util.Map;
 import org.apache.poi.ss.util.CellAddress;
 import org.apache.poi.ss.util.CellRangeAddressList;
+import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFDataValidation;
 import org.apache.poi.xssf.usermodel.XSSFDataValidationHelper;
-import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.http.HttpStatus;
@@ -104,6 +104,7 @@ public class StudentExcelWriter {
         }
     }
 
+    /** Các cột của file danh sách sinh viên. */
     private List<ExcelColumn<IndexedStudent>> listColumns() {
         return List.of(
                 ExcelColumn.center("STT", 6, row -> String.valueOf(row.order())),
@@ -127,6 +128,7 @@ public class StudentExcelWriter {
                 ExcelColumn.center("Ngày hết hạn", 13, row -> date(row.student().endDate())));
     }
 
+    /** Các cột của file mẫu nhập sinh viên. */
     private List<ExcelColumn<Void>> templateColumns() {
         return Arrays.stream(StudentImportColumn.values())
                 .map(column -> column == StudentImportColumn.GENDER
@@ -135,6 +137,7 @@ public class StudentExcelWriter {
                 .toList();
     }
 
+    /** Các cột của sheet hướng dẫn nhập sinh viên. */
     private List<ExcelColumn<StudentImportColumn>> guideColumns() {
         return List.of(
                 ExcelColumn.left("Cột", 26, StudentImportColumn::header),
@@ -143,6 +146,7 @@ public class StudentExcelWriter {
                 ExcelColumn.text("Ví dụ", 32, StudentImportColumn::example));
     }
 
+    /** Danh sách chọn giới tính cho cột giới tính. */
     private void addGenderPicker(XSSFSheet sheet) {
         int column = StudentImportColumn.GENDER.ordinal();
         XSSFDataValidationHelper helper = new XSSFDataValidationHelper(sheet);
@@ -160,15 +164,18 @@ public class StudentExcelWriter {
         sheet.addValidationData(validation);
     }
 
+    /** Ghi chú hiển thị ở tiêu đề cột: quy tắc và ví dụ. */
     private static String headerNote(StudentImportColumn column) {
         String example = column.example().isBlank() ? "" : "\nVí dụ: " + column.example();
         return (column.required() ? "Bắt buộc. " : "Tùy chọn. ") + column.rule() + example;
     }
 
+    /** Ngày dạng dd/MM/yyyy; null thì rỗng. */
     private static String date(LocalDate value) {
         return value == null ? "" : value.format(DATE);
     }
 
+    /** Ghi workbook ra mảng byte. */
     private static byte[] write(XSSFWorkbook workbook) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         workbook.write(output);

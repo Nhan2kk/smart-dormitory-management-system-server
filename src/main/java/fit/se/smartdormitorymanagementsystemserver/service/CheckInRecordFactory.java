@@ -18,6 +18,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationReposi
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -39,6 +40,7 @@ public class CheckInRecordFactory {
     private final RegistrationRepository registrationRepository;
     private final RegistrationCampaignAudienceRepository audienceRepository;
 
+    /** Tạo bộ lập biên bản nhận phòng. */
     public CheckInRecordFactory(EntityReferenceResolver references,
             CheckInRecordRepository checkInRecordRepository,
             CheckInAssetEvaluationRepository evaluationRepository,
@@ -53,6 +55,7 @@ public class CheckInRecordFactory {
         this.audienceRepository = audienceRepository;
     }
 
+    /** Lập biên bản nhận phòng cho đơn đăng ký vừa duyệt kèm danh sách tài sản của phòng. */
     @Transactional
     public CheckInRecord createForApprovedRegistration(Registration registration) {
         CheckInRecord record = new CheckInRecord();
@@ -80,6 +83,7 @@ public class CheckInRecordFactory {
         return saveWithEvaluations(record);
     }
 
+    /** Ngày bắt đầu được nhận phòng theo kỳ ở của đợt đăng ký. */
     private LocalDate checkInStartOf(Registration registration) {
         if (registration.getCampaign() == null) {
             return null;
@@ -89,7 +93,7 @@ public class CheckInRecordFactory {
                 .filter(audience -> audience.getAudienceCode().equals(registration.getCohort())
                         || (registration.getCohort() == null && "ALL".equals(audience.getAudienceCode())))
                 .map(RegistrationCampaignAudience::getCheckInStart)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(start -> start.atZoneSameInstant(VIETNAM_ZONE).toLocalDate())
                 .findFirst()
                 .orElse(null);
@@ -104,6 +108,7 @@ public class CheckInRecordFactory {
                 .orElseGet(() -> buildForRoomTransfer(request));
     }
 
+    /** Biên bản nhận phòng mới khi chuyển phòng (giữ thông tin đăng ký gốc). */
     private CheckInRecord buildForRoomTransfer(RoomTransferRequest request) {
         Registration registration = findBaseRegistration(request.studentId());
         if (registration == null) {
@@ -128,6 +133,7 @@ public class CheckInRecordFactory {
         return saveWithEvaluations(record);
     }
 
+    /** Đơn đăng ký gốc của sinh viên (từ biên bản nhận phòng đăng ký gần nhất). */
     private Registration findBaseRegistration(String studentId) {
         return checkInRecordRepository
                 .findFirstByStudent_IdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
@@ -136,6 +142,7 @@ public class CheckInRecordFactory {
                 .orElse(null);
     }
 
+    /** Lưu biên bản và tạo mục đánh giá cho từng tài sản của phòng. */
     private CheckInRecord saveWithEvaluations(CheckInRecord record) {
         CheckInRecord saved = checkInRecordRepository.save(record);
         List<Asset> assets = assetRepository.findByRoom_Id(saved.getRoom().getId());

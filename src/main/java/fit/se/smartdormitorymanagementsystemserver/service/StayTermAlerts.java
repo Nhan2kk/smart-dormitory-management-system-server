@@ -18,6 +18,7 @@ public class StayTermAlerts {
     private final RegistrationCampaignService campaignService;
     private final RoomCheckoutRequestRepository checkoutRepository;
 
+    /** Tạo bộ tổng hợp cảnh báo kỳ lưu trú cho dashboard. */
     public StayTermAlerts(
             RegistrationCampaignRepository campaignRepository,
             RegistrationCampaignService campaignService,
@@ -29,6 +30,7 @@ public class StayTermAlerts {
         this.reminderConfiguration = reminderConfiguration;
     }
 
+    /** Cảnh báo kỳ lưu trú cho dashboard quản trị tại ngày cho trước. */
     @Transactional(readOnly = true)
     public AdminDashboardResponse.TermAlerts build(LocalDate today) {
         int maxDays = reminderConfiguration.getDaysBefore().getLast();

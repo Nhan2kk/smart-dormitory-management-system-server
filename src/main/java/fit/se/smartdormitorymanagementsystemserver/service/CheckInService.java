@@ -36,6 +36,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Nhận phòng của sinh viên: kiểm tra tài sản, xác nhận và yêu cầu chuyển phòng ngay khi nhận. */
 @Service
 public class CheckInService {
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -50,6 +51,7 @@ public class CheckInService {
     private final BusinessNotifier notifier;
     private final RoomUtilityService roomUtilityService;
 
+    /** Tạo dịch vụ nhận phòng. */
     public CheckInService(
             CheckInRecordRepository checkInRecordRepository,
             CheckInAssetEvaluationRepository evaluationRepository,
@@ -73,6 +75,7 @@ public class CheckInService {
         this.roomUtilityService = roomUtilityService;
     }
 
+    /** Biên bản nhận phòng đang chờ của sinh viên kèm ngày được nhận và thao tác được phép. */
     @Transactional(readOnly = true)
     public CheckInRecordResponse getMine() {
         Student student = currentUserService.getCurrentStudent();
@@ -83,6 +86,7 @@ public class CheckInService {
         return toResponse(record);
     }
 
+    /** Ghi tình trạng một tài sản (bình thường/có vấn đề, loại vấn đề, ảnh) khi biên bản chưa khóa. */
     @Transactional
     public CheckInRecordResponse updateAssetEvaluation(
             String checkInId, String assetId, AssetEvaluationUpdateRequest requestDto) {
@@ -112,6 +116,7 @@ public class CheckInService {
         return toResponse(record);
     }
 
+    /** Xác nhận nhận phòng: khóa biên bản, tạo yêu cầu sửa chữa cho tài sản có vấn đề, cập nhật cư trú. */
     @Transactional
     public CheckInSubmitResponse submit(String checkInId, CheckInSubmitRequest requestDto) {
         CheckInRecord record = findOwnedOrThrow(checkInId);
@@ -155,6 +160,7 @@ public class CheckInService {
         return new CheckInSubmitResponse(now, generated);
     }
 
+    /** Tạo yêu cầu chuyển phòng ngay khi nhận phòng (phòng không như cam kết). */
     @Transactional
     public RoomTransferRequestResponse createRoomTransferRequest(
             String checkInId, CheckInRoomTransferCreateRequest requestDto) {
@@ -180,6 +186,7 @@ public class CheckInService {
         return response;
     }
 
+    /** Biên bản kèm danh sách tài sản và ảnh. */
     private CheckInRecordResponse toResponse(CheckInRecord record) {
         List<CheckInAssetEvaluation> evaluations = evaluationRepository.findByCheckInRecordId(record.getId());
         List<HandoverAssetResponse> assets = evaluations.stream()
@@ -203,6 +210,7 @@ public class CheckInService {
                 .withAvailability(from, !notStarted && !handoverPending, handoverPending);
     }
 
+    /** Biên bản của sinh viên đang đăng nhập; không thấy thì 404. */
     private CheckInRecord findOwnedOrThrow(String id) {
         Student student = currentUserService.getCurrentStudent();
         CheckInRecord record = checkInRecordRepository
@@ -240,12 +248,14 @@ public class CheckInService {
         }
     }
 
+    /** Báo lỗi 409 nếu biên bản đã khóa. */
     private void ensureNotLocked(CheckInRecord record) {
         if (record.getLockedAt() != null) {
             throw new ApiException(HttpStatus.CONFLICT, "Biên bản nhận phòng đã được khoá");
         }
     }
 
+    /** Tình trạng tài sản từ chuỗi; sai thì 400. */
     private HandoverAssetStatus parseHandoverStatus(String value) {
         try {
             return HandoverAssetStatus.valueOf(value.trim().toUpperCase());
@@ -254,6 +264,7 @@ public class CheckInService {
         }
     }
 
+    /** Loại vấn đề của tài sản; bắt buộc khi báo có vấn đề. */
     private HandoverIssueType parseIssueType(String value) {
         if (value == null || value.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "issueType không được để trống khi báo cáo sự cố");

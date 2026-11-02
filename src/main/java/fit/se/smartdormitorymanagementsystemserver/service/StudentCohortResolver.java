@@ -27,6 +27,7 @@ public class StudentCohortResolver {
         return normalize(student.getCourse());
     }
 
+    /** Giới tính của sinh viên. */
     public Gender genderOf(Student student) {
         return Gender.parse(student.getGender());
     }
@@ -43,6 +44,7 @@ public class StudentCohortResolver {
         return start == null || current == null ? null : Math.max(1, current - start + 1);
     }
 
+    /** Năm học chứa ngày cho trước, vd "2026-2027". */
     public static String academicYearOf(LocalDate date) {
         int start = date.getMonthValue() >= ACADEMIC_YEAR_START_MONTH ? date.getYear() : date.getYear() - 1;
         return start + "-" + (start + 1);
@@ -54,6 +56,7 @@ public class StudentCohortResolver {
         return start == null ? null : start + "-" + (start + 1);
     }
 
+    /** Năm bắt đầu của chuỗi năm học; sai định dạng thì null. */
     public static Integer startYear(String value) {
         if (value == null) {
             return null;

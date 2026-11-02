@@ -14,10 +14,12 @@ public final class ExcelPalette {
 
     private final int[] accent;
 
+    /** Bảng màu từ màu nhấn RGB. */
     private ExcelPalette(int[] accent) {
         this.accent = accent;
     }
 
+    /** Bảng màu từ mã màu #RRGGBB; sai định dạng thì dùng màu mặc định. */
     public static ExcelPalette fromHex(String hex) {
         String value = hex == null || !HEX.matcher(hex).matches() ? DEFAULT_ACCENT : hex;
         return new ExcelPalette(new int[] {
@@ -47,6 +49,7 @@ public final class ExcelPalette {
         return mixWithWhite(0.88);
     }
 
+    /** Màu nhấn pha trắng theo tỷ lệ (màu nhạt cho dòng xen kẽ). */
     private byte[] mixWithWhite(double whiteRatio) {
         int[] mixed = new int[3];
         for (int i = 0; i < 3; i++) {
@@ -55,6 +58,7 @@ public final class ExcelPalette {
         return rgb(mixed);
     }
 
+    /** Màu RGB dạng mảng byte cho POI. */
     private static byte[] rgb(int[] channels) {
         return new byte[] {(byte) channels[0], (byte) channels[1], (byte) channels[2]};
     }

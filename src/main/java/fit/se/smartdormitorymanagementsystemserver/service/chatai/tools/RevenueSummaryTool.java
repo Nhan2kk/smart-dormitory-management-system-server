@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.springframework.stereotype.Component;
 
+/** Công cụ chat AI: doanh thu thực thu theo tháng/ngày thanh toán, dùng cùng nguồn sổ thu với báo cáo. */
 @Component
 public class RevenueSummaryTool extends ManagementChatAiTool {
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -31,6 +32,7 @@ public class RevenueSummaryTool extends ManagementChatAiTool {
         private long utilities;
         private long other;
 
+        /** Cộng một khoản thu vào tổng của tháng theo loại và trạng thái. */
         void add(ReportCharge charge) {
             switch (charge.category()) {
                 case "room" -> room += charge.amount();
@@ -39,6 +41,7 @@ public class RevenueSummaryTool extends ManagementChatAiTool {
             }
         }
 
+        /** Một dòng doanh thu của tháng. */
         Map<String, Object> toRow(YearMonth month) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("month", month.toString());
@@ -53,17 +56,20 @@ public class RevenueSummaryTool extends ManagementChatAiTool {
     private final DatabaseQueryReader reader;
     private final ReportChargeCollector charges;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public RevenueSummaryTool(ChatAiDataShaper shaper, DatabaseQueryReader reader, ReportChargeCollector charges) {
         super(shaper);
         this.reader = reader;
         this.charges = charges;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "doanh_thu";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Doanh thu thực thu theo tháng/ngày thanh toán, dùng cùng nguồn sổ thu với báo cáo; gồm tiền "
@@ -71,16 +77,19 @@ public class RevenueSummaryTool extends ManagementChatAiTool {
                 + "trên toàn bộ khoản khớp lọc.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.REPORT_READ);
     }
 
+    /** Nguồn dữ liệu (bật/tắt ở trang cấu hình chat AI) của công cụ. */
     @Override
     public String dataSourceId() {
         return ChatAiDataSources.MANAGEMENT_DATA;
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(
@@ -88,11 +97,13 @@ public class RevenueSummaryTool extends ManagementChatAiTool {
                 ChatAiToolParameter.date("den_ngay", "Ngày kết thúc, mặc định hôm nay"));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatDatabase.questions." + name());
     }
 
+    /** Thực thi công cụ: doanh thu thực thu theo tháng/ngày thanh toán, dùng cùng nguồn sổ thu với báo cáo. */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         LocalDate today = LocalDate.now(VIETNAM);

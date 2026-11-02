@@ -13,12 +13,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+/** Xác thực chữ ký HMAC-SHA256 và thời điểm của webhook SePay. */
 @Component
 public class SepayWebhookVerifier {
     private static final Logger log = LoggerFactory.getLogger(SepayWebhookVerifier.class);
     private final SepayProperties properties;
-    public SepayWebhookVerifier(SepayProperties properties) { this.properties = properties; }
+    /** Tạo bộ xác thực dùng khóa webhook trong cấu hình. */
+    public SepayWebhookVerifier(SepayProperties properties) {
+        this.properties = properties;
+    }
 
+    /** Từ chối webhook khi SePay tắt, thiếu/sai chữ ký hoặc thời điểm lệch quá xa (chống phát lại). */
     public void verify(String timestamp, String signature, byte[] rawBody) {
         if (!properties.isEnabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SePay is not configured");
         if (rawBody.length > 65_536) throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Webhook payload too large");

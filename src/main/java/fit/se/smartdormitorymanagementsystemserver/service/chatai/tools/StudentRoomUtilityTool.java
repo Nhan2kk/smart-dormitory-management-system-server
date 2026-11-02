@@ -1,8 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Column;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Stat;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.Bill;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.Search;
@@ -31,6 +31,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: điện nước của phòng sinh viên đang hỏi ĐANG Ở (không gồm phòng đã chuyển đi): hóa đơn điện nước của phòng có kỳ tính tiền nằm trong tháng được chọn, hóa đơn gần nhất của phòng và số đo tiêu thụ ước tính của phòng trong tháng đó.
+ */
 @Component
 public class StudentRoomUtilityTool extends StudentChatAiTool {
     private static final Logger log = LoggerFactory.getLogger(StudentRoomUtilityTool.class);
@@ -50,6 +53,7 @@ public class StudentRoomUtilityTool extends StudentChatAiTool {
     private final RoomUtilityService roomUtilityService;
     private final StudentUtilitiesService studentUtilitiesService;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public StudentRoomUtilityTool(
             ChatAiDataShaper shaper,
             CurrentUserService currentUserService,
@@ -63,11 +67,13 @@ public class StudentRoomUtilityTool extends StudentChatAiTool {
         this.studentUtilitiesService = studentUtilitiesService;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "xem_dien_nuoc_phong";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Điện nước của phòng sinh viên đang hỏi ĐANG Ở (không gồm phòng đã chuyển đi): hóa đơn điện "
@@ -75,22 +81,28 @@ public class StudentRoomUtilityTool extends StudentChatAiTool {
                 + "đo tiêu thụ ước tính của phòng trong tháng đó.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.BILL_READ);
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.month(
                 "thang", "Tháng cần xem dạng YYYY-MM; bỏ trống là tháng hiện tại."));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.myUtilities");
     }
 
+    /**
+     * Thực thi công cụ: điện nước của phòng sinh viên đang hỏi ĐANG Ở (không gồm phòng đã chuyển đi): hóa đơn điện nước của phòng có kỳ tính tiền nằm trong tháng được chọn, hóa đơn gần nhất của phòng và số đo tiêu thụ ước tính của phòng trong tháng đó.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         YearMonth requested = arguments.month("thang");
@@ -139,6 +151,7 @@ public class StudentRoomUtilityTool extends StudentChatAiTool {
         return new ChatAiToolOutput(data, blocks);
     }
 
+    /** Hồ sơ cư trú hiện tại của sinh viên đang hỏi. */
     private ResidencyRecordResponse currentResidency() {
         try {
             return residencyRecordService.getCurrentOrThrow(currentUserService.getCurrentStudent().getId());
@@ -148,6 +161,7 @@ public class StudentRoomUtilityTool extends StudentChatAiTool {
         }
     }
 
+    /** Điện nước của phòng sinh viên trong tháng (từ IoT Service). */
     private JsonNode usage(YearMonth month) {
         try {
             JsonNode raw = shaper.readTree(studentUtilitiesService.getMyUtilities(month.toString()));
@@ -159,6 +173,7 @@ public class StudentRoomUtilityTool extends StudentChatAiTool {
         }
     }
 
+    /** Giá trị số của trường JSON; không có thì null. */
     private static Object number(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || !value.isNumber() ? null : value.numberValue();

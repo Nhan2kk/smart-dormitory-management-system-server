@@ -21,6 +21,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: các yêu cầu chính sinh viên đang hỏi đã gửi (tối đa 15 yêu cầu mới nhất) và trạng thái: roomTransfer (chuyển phòng), roomCheckout (trả phòng), supportMaintenance (hỗ trợ/bảo trì).
+ */
 @Component
 public class StudentRequestsTool extends StudentChatAiTool {
     private static final int LIMIT = 15;
@@ -37,6 +40,7 @@ public class StudentRequestsTool extends StudentChatAiTool {
     private final MyRequestsService myRequestsService;
     private final ChatAiCallerResolver callerResolver;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public StudentRequestsTool(
             ChatAiDataShaper shaper, MyRequestsService myRequestsService, ChatAiCallerResolver callerResolver) {
         super(shaper);
@@ -44,22 +48,26 @@ public class StudentRequestsTool extends StudentChatAiTool {
         this.callerResolver = callerResolver;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "xem_yeu_cau_cua_toi";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Các yêu cầu chính sinh viên đang hỏi đã gửi (tối đa 15 yêu cầu mới nhất) và trạng thái: "
                 + "roomTransfer (chuyển phòng), roomCheckout (trả phòng), supportMaintenance (hỗ trợ/bảo trì).";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.copyOf(KIND_AUTHORITIES.values());
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.oneOf(
@@ -67,11 +75,15 @@ public class StudentRequestsTool extends StudentChatAiTool {
                 List.of("roomTransfer", "roomCheckout", "supportMaintenance", "all")));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.myRequests");
     }
 
+    /**
+     * Thực thi công cụ: các yêu cầu chính sinh viên đang hỏi đã gửi (tối đa 15 yêu cầu mới nhất) và trạng thái: roomTransfer (chuyển phòng), roomCheckout (trả phòng), supportMaintenance (hỗ trợ/bảo trì).
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         ChatAiCaller caller = callerResolver.current();
@@ -111,6 +123,7 @@ public class StudentRequestsTool extends StudentChatAiTool {
                 data, shaper.table("chatAssistant.data.titles.myRequests", SCOPE, COLUMNS, items, total));
     }
 
+    /** Cắt mô tả dài để gửi model. */
     private static String truncate(String value) {
         if (value == null) return null;
         String compact = value.replaceAll("\\s+", " ").trim();

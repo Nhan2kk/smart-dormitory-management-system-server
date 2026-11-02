@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.CampaignReminderConfiguration;
 import fit.se.smartdormitorymanagementsystemserver.repository.CampaignReminderConfigurationRepository;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Cấu hình các mốc nhắc sinh viên trước khi kỳ ở của đợt đăng ký kết thúc. */
 @Service
 public class CampaignReminderConfigurationService {
     static final List<Integer> DEFAULT_DAYS = List.of(14, 30, 45);
@@ -19,6 +21,7 @@ public class CampaignReminderConfigurationService {
     private final AuditLogService audit;
     private final CurrentUserService currentUser;
 
+    /** Tạo dịch vụ cấu hình nhắc. */
     public CampaignReminderConfigurationService(CampaignReminderConfigurationRepository repository,
             AuditLogService audit, CurrentUserService currentUser) {
         this.repository = repository;
@@ -26,6 +29,7 @@ public class CampaignReminderConfigurationService {
         this.currentUser = currentUser;
     }
 
+    /** Các mốc nhắc (số ngày trước khi hết kỳ), mặc định 14, 30, 45. */
     @Transactional(readOnly = true)
     public List<Integer> getDaysBefore() {
         return repository.findById(ID)
@@ -33,6 +37,7 @@ public class CampaignReminderConfigurationService {
                 .orElse(DEFAULT_DAYS);
     }
 
+    /** Lưu các mốc nhắc, ghi người cập nhật và nhật ký. */
     @Transactional
     public List<Integer> save(List<BigDecimal> requestedDays) {
         List<Integer> days = validate(requestedDays);
@@ -40,7 +45,7 @@ public class CampaignReminderConfigurationService {
         CampaignReminderConfiguration configuration = repository.findById(ID)
                 .orElseGet(CampaignReminderConfiguration::new);
         configuration.setId(ID);
-        configuration.setDaysBefore(new java.util.ArrayList<>(days));
+        configuration.setDaysBefore(new ArrayList<>(days));
         configuration.setUpdatedBy(currentUser.getCurrentUser());
         repository.save(configuration);
         audit.recordSuccessAfterCommit(AuditLogService.REGISTRATION_CATEGORY, "CAU_HINH_NHAC_DOT_KY_SAU",
@@ -50,6 +55,7 @@ public class CampaignReminderConfigurationService {
         return days;
     }
 
+    /** Kiểm tra 1–10 mốc, mỗi mốc là số nguyên 1–365, không trùng; trả danh sách đã sắp xếp. */
     static List<Integer> validate(List<BigDecimal> requestedDays) {
         if (requestedDays == null || requestedDays.isEmpty() || requestedDays.size() > 10) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cấu hình phải có từ 1 đến 10 mốc thời gian");

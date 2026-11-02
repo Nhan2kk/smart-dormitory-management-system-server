@@ -18,6 +18,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * Công cụ chat AI: các phòng còn giường trống (trạng thái giường AVAILABLE), lọc theo tên tòa và giới tính của tầng.
+ */
 @Component
 public class VacantRoomsTool extends ManagementChatAiTool {
     private static final int LIMIT = 20;
@@ -27,16 +30,19 @@ public class VacantRoomsTool extends ManagementChatAiTool {
 
     private final BedRepository bedRepository;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public VacantRoomsTool(ChatAiDataShaper shaper, BedRepository bedRepository) {
         super(shaper);
         this.bedRepository = bedRepository;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "tim_phong_trong";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Các phòng còn giường trống (trạng thái giường AVAILABLE), lọc theo tên tòa và giới tính "
@@ -44,11 +50,13 @@ public class VacantRoomsTool extends ManagementChatAiTool {
                 + "phòng nhiều giường trống nhất (roomsListed là số phòng có trong danh sách).";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.FACILITY_READ);
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(
@@ -57,11 +65,15 @@ public class VacantRoomsTool extends ManagementChatAiTool {
                         List.of("male", "female")));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.vacantRooms");
     }
 
+    /**
+     * Thực thi công cụ: các phòng còn giường trống (trạng thái giường AVAILABLE), lọc theo tên tòa và giới tính của tầng.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         String building = arguments.text("toa") == null ? null : arguments.text("toa").toLowerCase(Locale.ROOT);
@@ -94,6 +106,7 @@ public class VacantRoomsTool extends ManagementChatAiTool {
     record VacantRoom(
             String code, String buildingName, String floorName, String gender, String type, BigDecimal price,
             long availableBeds) {
+        /** Phòng còn chỗ từ một dòng kết quả truy vấn. */
         static VacantRoom from(Object[] row) {
             return new VacantRoom(
                     (String) row[0],

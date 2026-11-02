@@ -46,6 +46,7 @@ public class NotificationTargetDirectory {
     private final BedRepository bedRepository;
     private final NotificationAudienceResolver audienceResolver;
 
+    /** Tạo danh bạ đối tượng nhận thông báo. */
     public NotificationTargetDirectory(
             UserRepository userRepository,
             BuildingRepository buildingRepository,
@@ -61,6 +62,7 @@ public class NotificationTargetDirectory {
         this.audienceResolver = audienceResolver;
     }
 
+    /** Tìm đối tượng nhận (người, tòa, tầng, phòng) theo từ khóa, kèm số người ở. */
     @Transactional(readOnly = true)
     public List<NotificationTargetOption> search(NotificationTargetSearchRequest request) {
         String keyword = request.keyword() == null ? "" : request.keyword().trim().toLowerCase(Locale.ROOT);
@@ -81,6 +83,7 @@ public class NotificationTargetDirectory {
         return new AudiencePreviewResponse(recipients.size(), students, recipients.size() - students);
     }
 
+    /** Tài khoản đang hoạt động thuộc nhóm (sinh viên/nhân viên) theo từ khóa. */
     private List<NotificationTargetOption> users(NotificationRecipientGroup group, String keyword) {
         List<UserRole> roles = group == NotificationRecipientGroup.STAFF ? STAFF_ROLES : List.of(UserRole.STUDENT);
         return userRepository.searchActiveByRoles(roles, keyword, PageRequest.of(0, LIMIT)).stream()
@@ -88,6 +91,7 @@ public class NotificationTargetDirectory {
                 .toList();
     }
 
+    /** Thông tin phụ của người nhận: mã sinh viên, phòng hoặc tên đăng nhập. */
     private String userDetail(User user) {
         if (user instanceof Student student) {
             return Stream.of(student.getStudentCode(), student.getRoomNumber())
@@ -98,6 +102,7 @@ public class NotificationTargetDirectory {
         return user.getUsername() + " · " + user.getRole().name();
     }
 
+    /** Tòa nhà kèm số sinh viên đang ở. */
     private List<NotificationTargetOption> buildings(String keyword) {
         Map<String, Long> residents = counts(bedRepository.countStudentsByBuilding(BedStatus.OCCUPIED));
         return buildingRepository.findAll().stream()
@@ -109,6 +114,7 @@ public class NotificationTargetDirectory {
                 .toList();
     }
 
+    /** Tầng kèm số sinh viên đang ở. */
     private List<NotificationTargetOption> floors(String keyword) {
         Map<String, Long> residents = counts(bedRepository.countStudentsByFloor(BedStatus.OCCUPIED));
         return floorRepository.findAll().stream()
@@ -122,6 +128,7 @@ public class NotificationTargetDirectory {
                 .toList();
     }
 
+    /** Phòng kèm số sinh viên đang ở. */
     private List<NotificationTargetOption> rooms(String keyword) {
         Map<String, Long> residents = counts(bedRepository.countStudentsByRoom(BedStatus.OCCUPIED));
         return roomRepository.findAll().stream()
@@ -135,6 +142,7 @@ public class NotificationTargetDirectory {
                 .toList();
     }
 
+    /** Có giá trị nào chứa từ khóa (không phân biệt hoa thường). */
     private static boolean matches(String keyword, String... values) {
         if (keyword.isEmpty()) {
             return true;
@@ -147,6 +155,7 @@ public class NotificationTargetDirectory {
         return false;
     }
 
+    /** Số đếm theo id từ kết quả truy vấn nhóm. */
     private static Map<String, Long> counts(List<Object[]> rows) {
         Map<String, Long> result = new HashMap<>();
         for (Object[] row : rows) {

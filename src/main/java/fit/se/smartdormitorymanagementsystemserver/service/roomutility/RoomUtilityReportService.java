@@ -238,18 +238,21 @@ public class RoomUtilityReportService {
         aboutMe);
   }
 
+  /** Phản ánh theo id; không thấy thì 404. */
   private RoomUtilityReport report(String id) {
     return reports
         .findById(id)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy báo cáo"));
   }
 
+  /** Hóa đơn điện nước theo id, khóa ghi. */
   private RoomUtilityBill lockedBill(String id) {
     return bills
         .findLockedById(id)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hóa đơn phòng"));
   }
 
+  /** Lỗi 409 với thông điệp. */
   private static ApiException conflict(String text) {
     return new ApiException(HttpStatus.CONFLICT, text);
   }

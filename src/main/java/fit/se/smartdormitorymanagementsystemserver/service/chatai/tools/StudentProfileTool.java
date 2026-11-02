@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 
-import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Stat;
+import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentResponse;
 import fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
@@ -16,6 +16,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
+/**
+ * Công cụ chat AI: hồ sơ của chính sinh viên đang hỏi: họ tên, mã số sinh viên, khoa, lớp, khóa, tòa/phòng/giường đang ở, trạng thái lưu trú và tình trạng tài chính KTX.
+ */
 @Component
 public class StudentProfileTool extends StudentChatAiTool {
     /** Không gồm CCCD, số điện thoại, email, địa chỉ, tài khoản ngân hàng. */
@@ -27,6 +30,7 @@ public class StudentProfileTool extends StudentChatAiTool {
     private final CurrentUserService currentUserService;
     private final StudentService studentService;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public StudentProfileTool(
             ChatAiDataShaper shaper, CurrentUserService currentUserService, StudentService studentService) {
         super(shaper);
@@ -34,27 +38,34 @@ public class StudentProfileTool extends StudentChatAiTool {
         this.studentService = studentService;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "xem_ho_so_ca_nhan";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Hồ sơ của chính sinh viên đang hỏi: họ tên, mã số sinh viên, khoa, lớp, khóa, "
                 + "tòa/phòng/giường đang ở, trạng thái lưu trú và tình trạng tài chính KTX.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.STUDENT_READ);
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatAssistant.dataQuestions.myRoom");
     }
 
+    /**
+     * Thực thi công cụ: hồ sơ của chính sinh viên đang hỏi: họ tên, mã số sinh viên, khoa, lớp, khóa, tòa/phòng/giường đang ở, trạng thái lưu trú và tình trạng tài chính KTX.
+     */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         StudentResponse student =

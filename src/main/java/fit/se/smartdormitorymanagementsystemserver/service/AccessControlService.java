@@ -1,6 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import jakarta.persistence.EntityManager;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.PermissionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.RoleAccessResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.accesscontrol.UserAccessResponse;
@@ -20,18 +19,21 @@ import fit.se.smartdormitorymanagementsystemserver.repository.UserPermissionConf
 import fit.se.smartdormitorymanagementsystemserver.repository.UserPermissionRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import fit.se.smartdormitorymanagementsystemserver.security.PermissionCatalog;
+import fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes;
+import jakarta.persistence.EntityManager;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý phân quyền: quyền theo vai trò, vai trò/trạng thái tài khoản và quyền riêng của nhân viên. */
 @Service
 public class AccessControlService {
     private final EntityManager entityManager;
@@ -44,6 +46,7 @@ public class AccessControlService {
     private final PermissionService permissionService;
     private final BusinessNotifier notifier;
 
+    /** Tạo dịch vụ phân quyền. */
     public AccessControlService(EntityManager entityManager,
             RolePermissionRepository rolePermissionRepository,
             AuditLogService auditLogService,
@@ -64,26 +67,31 @@ public class AccessControlService {
         this.notifier = notifier;
     }
 
+    /** Danh mục toàn bộ quyền. */
     @Transactional(readOnly = true)
     public List<PermissionResponse> getPermissions() {
         return PermissionCatalog.ALL.stream().map(PermissionResponse::from).toList();
     }
 
+    /** Mọi vai trò kèm quyền đang cấp. */
     @Transactional(readOnly = true)
     public List<RoleAccessResponse> getRoles() {
         return Arrays.stream(UserRole.values()).map(this::toRoleResponse).toList();
     }
 
+    /** Tài khoản sinh viên chưa xóa kèm quyền hiệu lực. */
     @Transactional(readOnly = true)
     public List<UserAccessResponse> getStudentUsers() {
         return toUserResponses(userRepository.findByRole(UserRole.STUDENT));
     }
 
+    /** Tài khoản quản trị và nhân viên chưa xóa kèm quyền hiệu lực. */
     @Transactional(readOnly = true)
     public List<UserAccessResponse> getEmployeeUsers() {
         return toUserResponses(userRepository.findByRoleIn(List.of(UserRole.ADMIN, UserRole.EMPLOYEE)));
     }
 
+    /** Chuyển danh sách tài khoản (bỏ tài khoản đã xóa) thành dữ liệu trả về kèm quyền. */
     private List<UserAccessResponse> toUserResponses(List<User> users) {
         return users.stream()
                 .filter(user -> user.getDeletedAt() == null)
@@ -92,6 +100,7 @@ public class AccessControlService {
                 .toList();
     }
 
+    /** Thay quyền của vai trò (không sửa được ADMIN); ghi người cấp, nhật ký và báo cho người dùng của vai trò. */
     @Transactional
     public RoleAccessResponse updateRolePermissions(UserRole role, Set<String> requestedCodes) {
         if (role == UserRole.ADMIN) {
@@ -104,7 +113,7 @@ public class AccessControlService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách chứa quyền không phù hợp với vai trò");
         }
         if (requestedCodes.contains("*")
-                || requestedCodes.contains(fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes.ACCESS_CONTROL_MANAGE)) {
+                || requestedCodes.contains(PermissionCodes.ACCESS_CONTROL_MANAGE)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Không thể cấp quyền quản trị hệ thống cho nhân viên");
         }
 
@@ -152,6 +161,7 @@ public class AccessControlService {
         return toRoleResponse(role);
     }
 
+    /** Đổi vai trò tài khoản; không cho bỏ quản trị viên cuối cùng hay đổi giữa sinh viên và nhân viên. */
     @Transactional
     public UserAccessResponse updateUserRole(String userId, UserRole newRole) {
         userRepository.lockActiveAdmins();
@@ -187,6 +197,7 @@ public class AccessControlService {
         return UserAccessResponse.from(target, permissionService.getEffectivePermissions(target));
     }
 
+    /** Thay quyền riêng của nhân viên (chỉ trong các quyền được phép gán), ghi nhật ký và báo cho nhân viên. */
     @Transactional
     public UserAccessResponse updateEmployeePermissions(String userId, Set<String> requestedCodes) {
         User actor = currentUserService.requireCurrentUser();
@@ -252,6 +263,7 @@ public class AccessControlService {
         return UserAccessResponse.from(target, effectivePermissions);
     }
 
+    /** Khóa/mở khóa tài khoản; không cho khóa quản trị viên cuối cùng, khóa thì thu hồi phiên đăng nhập. */
     @Transactional
     public UserAccessResponse updateUserStatus(String userId, boolean active) {
         userRepository.lockActiveAdmins();
@@ -283,12 +295,14 @@ public class AccessControlService {
         return UserAccessResponse.from(target, permissionService.getEffectivePermissions(target));
     }
 
+    /** Gửi thông báo hệ thống về thay đổi quyền cho một người. */
     private void notifyUser(User user, String title, String content) {
         notifier.users("RBAC:USER:" + user.getId() + ":" + UUID.randomUUID(), List.of(user.getId()),
                 title, content, NotifyKind.SYSTEM, NotificationPriority.IMPORTANT,
                 user.getRole() == UserRole.STUDENT ? "/student/preferences" : "/preferences");
     }
 
+    /** Vai trò kèm tên hiển thị và quyền đang cấp. */
     private RoleAccessResponse toRoleResponse(UserRole role) {
         String name = roleDisplayName(role);
         return new RoleAccessResponse(
@@ -299,6 +313,7 @@ public class AccessControlService {
                 role != UserRole.ADMIN);
     }
 
+    /** Tên hiển thị của vai trò. */
     private String roleDisplayName(UserRole role) {
         return switch (role) {
             case ADMIN -> "Quản trị viên";
@@ -307,12 +322,14 @@ public class AccessControlService {
         };
     }
 
+    /** Tài khoản chưa xóa theo id; không thấy thì 404. */
     private User requireUser(String userId) {
         return userRepository.findById(userId)
                 .filter(user -> user.getDeletedAt() == null)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy người dùng"));
     }
 
+    /** Không cho thay đổi làm hệ thống không còn quản trị viên đang hoạt động. */
     private void preventLastAdminChange(User target, UserRole resultingRole, boolean resultingActive) {
         if (target.getRole() == UserRole.ADMIN
                 && (!resultingActive || resultingRole != UserRole.ADMIN)
@@ -321,6 +338,7 @@ public class AccessControlService {
         }
     }
 
+    /** Không cho đổi vai trò giữa sinh viên và nhân viên (khác loại hồ sơ). */
     private void preventIncompatibleProfileRoleChange(User target, UserRole newRole) {
         boolean currentRoleIsStudent = target.getRole() == UserRole.STUDENT;
         boolean newRoleIsStudent = newRole == UserRole.STUDENT;
@@ -332,6 +350,7 @@ public class AccessControlService {
         }
     }
 
+    /** Các phần tử của tập nguồn không có trong tập loại trừ (giữ thứ tự). */
     private Set<String> difference(Set<String> source, Set<String> excluded) {
         LinkedHashSet<String> result = new LinkedHashSet<>(source);
         result.removeAll(excluded);

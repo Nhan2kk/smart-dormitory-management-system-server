@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+/** Ghi và đọc nhật ký thao tác; lỗi ghi nhật ký không làm hỏng nghiệp vụ. */
 @Service
 public class AuditLogService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AuditLogService.class);
@@ -30,19 +31,23 @@ public class AuditLogService {
     private final AuditLogRepository repository;
     private final AuditDataNormalizer normalizer;
 
+    /** Tạo dịch vụ nhật ký. */
     public AuditLogService(AuditLogRepository repository, AuditDataNormalizer normalizer) {
         this.repository = repository;
         this.normalizer = normalizer;
     }
 
+    /** 100 thao tác mới nhất. */
     public List<AuditLog> getLatest() {
         return repository.findTop100ByOrderByOccurredAtDesc();
     }
 
+    /** 100 thay đổi phân quyền mới nhất. */
     public List<AuditLog> getLatestAccessControl() {
         return repository.findTop100ByCategoryOrderByOccurredAtDesc(ACCESS_CONTROL_CATEGORY);
     }
 
+    /** Ghi thao tác thành công của người dùng hiện tại (kèm IP, request id, dữ liệu trước/sau). */
     public AuditLog recordSuccess(
             String category,
             String action,
@@ -61,6 +66,7 @@ public class AuditLogService {
         return audit;
     }
 
+    /** Ghi thao tác thành công sau khi giao dịch commit (bỏ nếu giao dịch rollback). */
     public void recordSuccessAfterCommit(
             String category,
             String action,
@@ -88,6 +94,7 @@ public class AuditLogService {
         repository.save(audit);
     }
 
+    /** Ghi thao tác thành công do hệ thống (tác vụ định kỳ) thực hiện. */
     public AuditLog recordSystemSuccess(
             String category,
             String action,
@@ -105,6 +112,7 @@ public class AuditLogService {
         return audit;
     }
 
+    /** Dựng bản ghi nhật ký thành công với người thực hiện, đối tượng và dữ liệu đã chuẩn hóa. */
     private AuditLog buildSuccess(
             String category,
             String action,
@@ -152,6 +160,7 @@ public class AuditLogService {
         return audit;
     }
 
+    /** Request HTTP hiện tại; ngoài request thì null. */
     private HttpServletRequest currentRequest() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             return attributes.getRequest();
@@ -159,6 +168,7 @@ public class AuditLogService {
         return null;
     }
 
+    /** Lưu nhật ký; lỗi chỉ ghi log để không làm hỏng nghiệp vụ. */
     private void saveWithoutAffectingBusiness(AuditLog audit) {
         try {
             repository.save(audit);
@@ -167,6 +177,7 @@ public class AuditLogService {
         }
     }
 
+    /** Mã request từ header (hoặc sinh mới). */
     private String resolveRequestId() {
         HttpServletRequest request = currentRequest();
         if (request == null) return UUID.randomUUID().toString();
@@ -174,6 +185,7 @@ public class AuditLogService {
         return requestId == null || requestId.isBlank() ? UUID.randomUUID().toString() : limit(requestId, 100);
     }
 
+    /** IP client, ưu tiên X-Forwarded-For khi đi qua proxy. */
     private String resolveClientIp(HttpServletRequest request) {
         String forwardedFor = request.getHeader("X-Forwarded-For");
         if (forwardedFor != null && !forwardedFor.isBlank()) {
@@ -182,6 +194,7 @@ public class AuditLogService {
         return limit(request.getRemoteAddr(), 100);
     }
 
+    /** Cắt chuỗi theo độ dài tối đa. */
     private String limit(String value, int maxLength) {
         if (value == null || value.length() <= maxLength) {
             return value;

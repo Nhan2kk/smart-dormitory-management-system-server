@@ -25,6 +25,7 @@ public final class ChatAiFacts {
     private final ArrayNode facts;
     private final boolean english;
 
+    /** Danh sách dữ kiện (đã định dạng theo ngôn ngữ) gửi kèm câu trả lời. */
     public ChatAiFacts(ChatAiDataShaper shaper, String language) {
         this.shaper = shaper;
         this.facts = shaper.array();
@@ -45,10 +46,12 @@ public final class ChatAiFacts {
         return this;
     }
 
+    /** Các dữ kiện dạng JSON. */
     public ArrayNode toJson() {
         return facts;
     }
 
+    /** Số tiền định dạng theo ngôn ngữ (VNĐ). */
     private String money(BigDecimal value) {
         NumberFormat format = NumberFormat.getIntegerInstance(english ? Locale.US : Locale.forLanguageTag("vi-VN"));
         String number = format.format(value);

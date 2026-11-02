@@ -18,6 +18,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -36,6 +37,7 @@ public class MyRequestsService {
     private final CurrentUserService currentUserService;
     private final BillService billService;
 
+    /** Tạo dịch vụ tổng hợp yêu cầu của sinh viên. */
     public MyRequestsService(
             RoomTransferRequestRepository roomTransferRequestRepository,
             RoomCheckoutRequestRepository roomCheckoutRequestRepository,
@@ -49,6 +51,9 @@ public class MyRequestsService {
         this.billService = billService;
     }
 
+    /**
+     * Các yêu cầu (chuyển phòng, trả phòng, sửa chữa) của sinh viên theo loại, từ khóa, khoảng ngày; mới nhất trước.
+     */
     @Transactional(readOnly = true)
     public PageResponse<StudentRequestSummaryResponse> getMine(
             int page, int size, String kind, String keyword, String fromDate, String toDate) {
@@ -93,6 +98,7 @@ public class MyRequestsService {
         return PageResponse.from(new PageImpl<>(content, pageable, filtered.size()));
     }
 
+    /** Tóm tắt yêu cầu chuyển phòng kèm hóa đơn liên quan. */
     private StudentRequestSummaryResponse toSummary(RoomTransferRequest request) {
         BillResponse bill =
                 billService.findRepresentativeBySource(BillSourceType.ROOM_TRANSFER_REQUEST, request.getId());
@@ -107,6 +113,7 @@ public class MyRequestsService {
                 null);
     }
 
+    /** Tóm tắt yêu cầu trả phòng kèm hóa đơn liên quan. */
     private StudentRequestSummaryResponse toSummary(RoomCheckoutRequest request) {
         BillResponse bill =
                 billService.findRepresentativeBySource(BillSourceType.ROOM_CHECKOUT_REQUEST, request.getId());
@@ -118,9 +125,10 @@ public class MyRequestsService {
                 request.getStatus().name().toLowerCase(),
                 bill != null ? bill.id() : null,
                 bill != null ? bill.status() : null,
-                request.getRequestType() != null ? request.getRequestType().name().toLowerCase(java.util.Locale.ROOT) : "normal");
+                request.getRequestType() != null ? request.getRequestType().name().toLowerCase(Locale.ROOT) : "normal");
     }
 
+    /** Tóm tắt yêu cầu sửa chữa kèm hóa đơn chi phí. */
     private StudentRequestSummaryResponse toSummary(SupportMaintenanceRequest request) {
         BillResponse bill = billService.findByIdOrNull(request.billId());
         return new StudentRequestSummaryResponse(
@@ -134,6 +142,7 @@ public class MyRequestsService {
                 null);
     }
 
+    /** Đầu ngày (giờ Việt Nam) của ngày lọc; rỗng thì null, sai thì 400. */
     private OffsetDateTime parseStart(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -145,6 +154,7 @@ public class MyRequestsService {
         }
     }
 
+    /** Cuối ngày (giờ Việt Nam) của ngày lọc; rỗng thì null, sai thì 400. */
     private OffsetDateTime parseEnd(String value) {
         if (value == null || value.isBlank()) {
             return null;

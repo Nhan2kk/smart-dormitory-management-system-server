@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service.excel;
 
 import java.util.List;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFCell;
@@ -26,12 +27,14 @@ public final class ExcelTableSheet<T> {
     private final List<ExcelColumn<T>> columns;
     private int rowCount;
 
+    /** Bảng dữ liệu trên một sheet với các cột cho trước. */
     public ExcelTableSheet(XSSFSheet sheet, ExcelStyleSet styles, List<ExcelColumn<T>> columns) {
         this.sheet = sheet;
         this.styles = styles;
         this.columns = columns;
     }
 
+    /** Ghi tiêu đề và phụ đề trải trên các cột. */
     public ExcelTableSheet<T> heading(String title, String subtitle) {
         writeMerged(0, title, styles.title(), 26);
         writeMerged(1, subtitle, styles.subtitle(), 18);
@@ -98,6 +101,7 @@ public final class ExcelTableSheet<T> {
         return this;
     }
 
+    /** Ghi dòng tên cột và độ rộng cột. */
     public ExcelTableSheet<T> header() {
         XSSFRow row = sheet.createRow(HEADER_ROW);
         row.setHeightInPoints(30);
@@ -112,6 +116,7 @@ public final class ExcelTableSheet<T> {
         return this;
     }
 
+    /** Ghi các dòng dữ liệu (tô xen kẽ). */
     public ExcelTableSheet<T> rows(List<T> items) {
         rowCount = items.size();
         for (int offset = 0; offset < items.size(); offset++) {
@@ -155,6 +160,7 @@ public final class ExcelTableSheet<T> {
         return this;
     }
 
+    /** Thiết lập in khổ ngang, vừa chiều rộng trang, lặp dòng tiêu đề. */
     public ExcelTableSheet<T> printLandscape() {
         PrintSetup print = sheet.getPrintSetup();
         print.setLandscape(true);
@@ -168,7 +174,8 @@ public final class ExcelTableSheet<T> {
         return this;
     }
 
-    private XSSFCell writeMerged(int rowIndex, String text, org.apache.poi.ss.usermodel.CellStyle style, float height) {
+    /** Ghi một dòng chữ gộp trên toàn bộ các cột. */
+    private XSSFCell writeMerged(int rowIndex, String text, CellStyle style, float height) {
         XSSFRow row = sheet.createRow(rowIndex);
         row.setHeightInPoints(height);
         XSSFCell cell = row.createCell(0);

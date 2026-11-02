@@ -9,6 +9,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import jakarta.annotation.PreDestroy;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -50,12 +51,14 @@ public class BedAvailabilityService {
     private static final Object PENDING_KEY = new Object();
     private static volatile BedAvailabilityService instance;
 
+    /** Vị trí và trạng thái của một giường dùng để tính số giường trống. */
     private record Location(
             String bedId, BedStatus status, String roomId, String floorId, String buildingId, Gender floorGender,
             RoomStatus roomStatus) {}
 
     /** {@code expiresAt}: hạn gia hạn gần nhất (không vượt {@code deadline}); {@code deadline}: giữ tối đa tính từ lúc chọn. */
     private record Hold(String studentId, Location location, OffsetDateTime expiresAt, OffsetDateTime deadline) {
+        /** Lượt giữ giường đã hết hạn. */
         boolean expired(OffsetDateTime now) {
             return !expiresAt.isAfter(now);
         }
@@ -73,6 +76,7 @@ public class BedAvailabilityService {
     private final long holdSeconds;
     private final long maxHoldMinutes;
 
+    /** Tạo dịch vụ giữ giường tạm thời khi sinh viên chọn giường đăng ký và đẩy số giường trống realtime. */
     public BedAvailabilityService(
             BedRepository bedRepository,
             SimpMessagingTemplate messagingTemplate,
@@ -88,6 +92,7 @@ public class BedAvailabilityService {
         instance = this;
     }
 
+    /** Dừng luồng phát realtime khi tắt ứng dụng. */
     @PreDestroy
     void shutdown() {
         publisher.shutdownNow();
@@ -104,6 +109,7 @@ public class BedAvailabilityService {
         }
     }
 
+    /** Khi giường thay đổi: phát lại số giường trống sau khi giao dịch commit. */
     @SuppressWarnings("unchecked")
     void bedChanged(String bedId) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -192,11 +198,13 @@ public class BedAvailabilityService {
         release(studentId);
     }
 
+    /** Giường đang được sinh viên khác giữ (chưa hết hạn). */
     public boolean heldByOther(String bedId, String studentId) {
         Hold hold = holds.get(bedId);
         return hold != null && !hold.expired(now()) && !hold.studentId().equals(studentId);
     }
 
+    /** Định kỳ: bỏ các lượt giữ giường đã hết hạn và phát lại số giường trống. */
     @Scheduled(fixedDelayString = "${app.registration.bed-hold-scan-ms:10000}")
     public void purgeExpired() {
         OffsetDateTime now = now();
@@ -209,6 +217,7 @@ public class BedAvailabilityService {
         publishLocationsAsync(expired);
     }
 
+    /** Bỏ các lượt giữ của sinh viên (trừ giường cần giữ lại); trả vị trí đã giải phóng. */
     private List<Location> releaseWhere(String studentId, String keepBedId) {
         List<Location> released = new ArrayList<>();
         holds.forEach((bedId, hold) -> {
@@ -221,13 +230,14 @@ public class BedAvailabilityService {
 
     // ── Ảnh chụp số chỗ ────────────────────────────────────────────────────
 
+    /** Số giường trống theo phòng/tầng/tòa cho sinh viên (trừ giường người khác đang giữ). */
     public BedAvailabilitySnapshot snapshot(String studentId, Gender studentGender) {
         return snapshot(studentId, studentGender, Map.of());
     }
 
     /** Như {@link #snapshot(String, Gender)} và cộng thêm giường đặt trước được của đợt theo kỳ. */
     public BedAvailabilitySnapshot snapshot(
-            String studentId, Gender studentGender, Map<String, java.time.LocalDate> preBookable) {
+            String studentId, Gender studentGender, Map<String, LocalDate> preBookable) {
         OffsetDateTime now = now();
         List<Object[]> rows = new ArrayList<>(bedRepository.countBedsByRoom(BedStatus.AVAILABLE, RoomStatus.MAINTENANCE));
         if (!preBookable.isEmpty()) {
@@ -266,6 +276,7 @@ public class BedAvailabilityService {
 
     // ── Phát realtime ──────────────────────────────────────────────────────
 
+    /** Phát số giường trống của các giường thay đổi (chạy nền). */
     private void publishAsync(Collection<String> bedIds) {
         if (bedIds.isEmpty()) {
             return;
@@ -282,6 +293,7 @@ public class BedAvailabilityService {
         });
     }
 
+    /** Phát số giường trống của các vị trí cho trước (chạy nền). */
     private void publishLocationsAsync(List<Location> locations) {
         if (locations.isEmpty()) {
             return;
@@ -289,6 +301,7 @@ public class BedAvailabilityService {
         publishAsync(locations.stream().map(Location::bedId).toList());
     }
 
+    /** Đưa tác vụ phát realtime vào luồng nền; hàng đợi đầy thì bỏ qua. */
     private void submit(Runnable task) {
         try {
             publisher.execute(() -> {
@@ -303,6 +316,7 @@ public class BedAvailabilityService {
         }
     }
 
+    /** Gửi số giường trống mới của phòng/tầng/tòa qua WebSocket. */
     private void publish(Location location) {
         OffsetDateTime now = now();
         List<Hold> active = holds.values().stream()
@@ -336,6 +350,7 @@ public class BedAvailabilityService {
         final Map<String, Long> byFloor = new HashMap<>();
         final Map<String, Map<String, Long>> byBuildingGender = new HashMap<>();
 
+        /** Đếm giường trống theo phòng/tầng/tòa/giới tính, trừ giường đang được giữ. */
         static Counts of(List<Object[]> rows, List<Hold> holds) {
             Counts counts = new Counts();
             for (Object[] row : rows) {
@@ -352,6 +367,7 @@ public class BedAvailabilityService {
             return counts;
         }
 
+        /** Cộng số giường vào các cấp phòng, tầng, tòa và giới tính. */
         private void add(String roomId, String floorId, String buildingId, Gender floorGender, long delta) {
             byRoom.merge(roomId, delta, Long::sum);
             byFloor.merge(floorId, delta, Long::sum);
@@ -367,27 +383,32 @@ public class BedAvailabilityService {
         }
     }
 
+    /** Vị trí của giường; không thấy thì null. */
     private Location loadLocation(String bedId) {
         List<Object[]> rows = bedRepository.findLocations(List.of(bedId));
         return rows.isEmpty() ? null : toLocation(rows.get(0));
     }
 
+    /** Vị trí giường từ một dòng truy vấn. */
     private static Location toLocation(Object[] row) {
         return new Location((String) row[0], (BedStatus) row[1], (String) row[2], (String) row[3],
                 (String) row[4], (Gender) row[5], (RoomStatus) row[6]);
     }
 
+    /** Thông tin lượt giữ giường trả về. */
     private static BedHoldResponse toResponse(String bedId, Hold hold) {
         Location location = hold.location();
         return new BedHoldResponse(bedId, location.roomId(), location.floorId(), location.buildingId(),
                 hold.expiresAt(), hold.deadline());
     }
 
+    /** Gia hạn giữ giường nhưng không vượt hạn chót. */
     private OffsetDateTime capped(OffsetDateTime now, OffsetDateTime deadline) {
         OffsetDateTime renewed = now.plusSeconds(holdSeconds);
         return renewed.isAfter(deadline) ? deadline : renewed;
     }
 
+    /** Chỉ giữ các mục có số lượng dương. */
     private static Map<String, Long> positive(Map<String, Long> values) {
         Map<String, Long> result = new HashMap<>();
         values.forEach((key, value) -> {
@@ -398,10 +419,12 @@ public class BedAvailabilityService {
         return result;
     }
 
+    /** Khóa giới tính: male hoặc female. */
     private static String genderKey(Gender gender) {
         return gender == Gender.MALE ? "male" : "female";
     }
 
+    /** Thời điểm hiện tại (UTC). */
     private static OffsetDateTime now() {
         return OffsetDateTime.now(ZoneOffset.UTC);
     }

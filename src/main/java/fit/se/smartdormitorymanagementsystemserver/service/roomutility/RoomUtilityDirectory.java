@@ -52,6 +52,7 @@ public class RoomUtilityDirectory {
     return accounts.findById(roomId).map(a -> a.representativeId()).orElse(null);
   }
 
+  /** Họ tên theo id tài khoản; không thấy thì trả id. */
   public String name(String id) {
     return id == null ? "" : users.findById(id).map(User::getFullName).orElse(id);
   }

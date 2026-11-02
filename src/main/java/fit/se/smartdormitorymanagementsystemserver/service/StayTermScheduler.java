@@ -76,6 +76,7 @@ public class StayTermScheduler {
     private final TransactionTemplate tx;
     private final CampaignReminderConfigurationService reminderConfiguration;
 
+    /** Tạo bộ lập lịch kỳ lưu trú. */
     public StayTermScheduler(EntityReferenceResolver references,
             RegistrationRepository registrationRepository,
             RegistrationCampaignRepository campaignRepository,
@@ -110,6 +111,9 @@ public class StayTermScheduler {
         this.reminderConfiguration = reminderConfiguration;
     }
 
+    /**
+     * Định kỳ chạy các tác vụ kỳ lưu trú: bàn giao giường, nhắc nhận phòng, nhắc tạo đợt, tạo yêu cầu hết kỳ, nhắc sắp hết kỳ.
+     */
     @Scheduled(initialDelayString = "${app.stay-term.initial-delay-ms:10000}", fixedDelayString = "${app.stay-term.scan-ms:30000}")
     public void run() {
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
@@ -120,6 +124,7 @@ public class StayTermScheduler {
         step("nhắc còn 3 ngày hết kỳ", () -> noticeTermEnding(today));
     }
 
+    /** Chạy một tác vụ; lỗi chỉ ghi log để không chặn tác vụ khác. */
     private void step(String name, Runnable body) {
         try {
             body.run();
@@ -143,6 +148,7 @@ public class StayTermScheduler {
 
     // ---- 1. Bàn giao giường ----
 
+    /** Bàn giao giường cho các đơn đã duyệt đến ngày bắt đầu ở. */
     void handOverDueBeds(LocalDate today) {
         List<String> ids = registrationRepository.findDueForBedHandover(RegistrationStatus.APPROVED, today).stream()
                 .map(Registration::getId).toList();
@@ -151,6 +157,7 @@ public class StayTermScheduler {
 
     // ---- 2. Nhắc chưa nhận phòng ----
 
+    /** Nhắc sinh viên chưa xác nhận nhận phòng sau số ngày quy định. */
     void remindPendingCheckIns(LocalDate today) {
         List<String> ids = checkInRecordRepository.findByStatusAndCheckInTypeAndRemindedAtIsNull(
                 CheckInStatus.PENDING, CheckInType.REGISTRATION).stream()
@@ -196,6 +203,7 @@ public class StayTermScheduler {
         return null;
     }
 
+    /** Nhắc BQL tạo đợt đăng ký kỳ sau theo các mốc ngày cấu hình. */
     void remindNextCampaigns(LocalDate today) {
         List<Integer> milestones = reminderConfiguration.getDaysBefore();
         int maxDays = milestones.getLast();
@@ -241,6 +249,7 @@ public class StayTermScheduler {
 
     // ---- 4. Yêu cầu trả phòng Hết kỳ ----
 
+    /** Tạo yêu cầu trả phòng hết kỳ cho sinh viên không ở tiếp cùng giường. */
     void createTermEndRequests(LocalDate today) {
         for (RegistrationCampaign campaign : campaignRepository.findStayTermEndingBetween(today,
                 today.plusDays(TERM_END_REQUEST_DAYS))) {
@@ -285,6 +294,7 @@ public class StayTermScheduler {
 
     // ---- 5. Còn 3 ngày hết kỳ ----
 
+    /** Thông báo sinh viên khi kỳ ở còn 3 ngày. */
     void noticeTermEnding(LocalDate today) {
         List<String> ids = campaignRepository.findStayTermEndingBetween(today, today.plusDays(TERM_END_NOTICE_DAYS))
                 .stream().map(RegistrationCampaign::getId).toList();
@@ -310,6 +320,7 @@ public class StayTermScheduler {
         }));
     }
 
+    /** Ghi nhật ký thao tác của hệ thống. */
     private void system(String action, String description, String targetType, String targetId,
             Map<String, Object> metadata) {
         auditLogService.recordSuccessAfterCommit(AuditLogService.REGISTRATION_CATEGORY, action, description,

@@ -3,9 +3,12 @@ package fit.se.smartdormitorymanagementsystemserver.service.payment;
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationPaymentAttemptRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository;
 import java.security.SecureRandom;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+/** Sinh mã thanh toán duy nhất (tiền tố + 8 ký tự dễ đọc) ghi vào nội dung chuyển khoản. */
 @Component
 public class PaymentCodeGenerator {
     private static final String ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -14,6 +17,7 @@ public class PaymentCodeGenerator {
     private final RegistrationPaymentAttemptRepository registrationAttempts;
     private final BillPaymentAttemptRepository billAttempts;
 
+    /** Tạo bộ sinh mã dùng cấu hình SePay và kho lượt thanh toán để kiểm tra trùng. */
     public PaymentCodeGenerator(SepayProperties properties, RegistrationPaymentAttemptRepository registrationAttempts,
             BillPaymentAttemptRepository billAttempts) {
         this.properties = properties;
@@ -21,8 +25,8 @@ public class PaymentCodeGenerator {
         this.billAttempts = billAttempts;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository roomAttempts;
+    @Autowired
+    private RoomUtilityPaymentAttemptRepository roomAttempts;
 
     /** Zero is excluded from legacy random codes, reserving a collision-free room-bill namespace. */
     public String nextRoomUtility() {
@@ -34,6 +38,7 @@ public class PaymentCodeGenerator {
         throw new IllegalStateException("Cannot allocate room utility payment code");
     }
 
+    /** Mã thanh toán mới chưa dùng (thử tối đa 20 lần). */
     public String next() {
         for (int retry = 0; retry < 20; retry++) {
             StringBuilder code = new StringBuilder(properties.getPaymentCodePrefix());

@@ -15,10 +15,12 @@ import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiTool;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolRegistry;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolScope;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+/** Điều phối chat AI: dữ liệu mở khung chat, gửi câu hỏi (RAG nội quy hoặc agent tra dữ liệu) và đánh giá. */
 @Service
 public class ChatAiService {
     private static final int MAX_DATA_QUICK_QUESTIONS = 12;
@@ -30,6 +32,7 @@ public class ChatAiService {
     private final ChatAiCallerResolver callerResolver;
     private final ChatAiAgentRunner agentRunner;
 
+    /** Tạo dịch vụ chat AI. */
     public ChatAiService(
             ChatAiConfigurationService configurationService,
             CurrentUserService currentUserService,
@@ -45,6 +48,7 @@ public class ChatAiService {
         this.agentRunner = agentRunner;
     }
 
+    /** Trạng thái bật/tắt, câu hỏi gợi ý theo công cụ người dùng được dùng và hội thoại gần đây. */
     public ChatAiBootstrapResponse getChatBootstrap() {
         ChatAiConfiguration configuration = configurationService.getRuntimeConfiguration();
         List<ChatAiTool> tools = toolRegistry.availableFor(callerResolver.current(), configuration);
@@ -69,6 +73,10 @@ public class ChatAiService {
                         .toList());
     }
 
+    /**
+     * Trả lời câu hỏi: dùng agent với công cụ theo quyền khi bật nguồn dữ liệu, ngược lại hỏi theo nội quy;
+     * chat tắt hoặc AI lỗi thì trả câu trả lời dự phòng.
+     */
     public ChatAiMessageResponse sendMessage(ChatAiMessageRequest request) {
         User user = currentUserService.requireCurrentUser();
         ChatAiConfiguration configuration = configurationService.getRuntimeConfiguration();
@@ -110,14 +118,16 @@ public class ChatAiService {
                 false);
     }
 
+    /** Gửi đánh giá của người dùng cho một câu trả lời. */
     public void submitMessageFeedback(String interactionId, ChatAiFeedbackRequest request) {
         currentUserService.requireCurrentUser();
         aiChatClient.submitFeedback(interactionId, request.rating(), request.comment());
     }
 
+    /** Câu trả lời dự phòng khi chat bị tắt hoặc AI không phản hồi. */
     private ChatAiMessageResponse fallbackResponse(String conversationId, String fallbackMessage) {
         String resolvedConversationId = conversationId == null || conversationId.isBlank()
-                ? java.util.UUID.randomUUID().toString()
+                ? UUID.randomUUID().toString()
                 : conversationId;
         return new ChatAiMessageResponse(
                 null, resolvedConversationId, fallbackMessage, List.of(), false, false);

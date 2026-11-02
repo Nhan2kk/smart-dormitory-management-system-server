@@ -17,6 +17,7 @@ public class RoomUtilityNotificationService {
   private final UserRepository users;
   private final NotifyService notifications;
 
+  /** Gửi một thông báo điện nước trong hàng đợi (khóa hóa đơn trước, bỏ qua nếu đã gửi hoặc đã thanh toán). */
   @Transactional
   public void deliver(String id) {
     var n = outbox.findLockedById(id).orElseThrow();

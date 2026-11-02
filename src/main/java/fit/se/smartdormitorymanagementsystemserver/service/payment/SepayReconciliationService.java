@@ -7,12 +7,15 @@ import fit.se.smartdormitorymanagementsystemserver.enums.SepayTransactionStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.SepayTransaction;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityBillRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.SepayTransactionRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.AuditLogService;
@@ -30,6 +33,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -55,11 +59,12 @@ public class SepayReconciliationService {
     private final CurrentUserService currentUser;
     private final AuditLogService audit;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository roomAttempts;
-    @org.springframework.beans.factory.annotation.Autowired
-    private fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityBillRepository roomBills;
+    @Autowired
+    private RoomUtilityPaymentAttemptRepository roomAttempts;
+    @Autowired
+    private RoomUtilityBillRepository roomBills;
 
+    /** Tạo dịch vụ đối soát giao dịch SePay. */
     public SepayReconciliationService(SepayTransactionRepository transactions,
             RegistrationPaymentAttemptRepository attempts, BillPaymentAttemptRepository billAttempts,
             RegistrationRepository registrations, BillRepository bills, StudentRepository students,
@@ -75,6 +80,7 @@ public class SepayReconciliationService {
         this.audit = audit;
     }
 
+    /** Giao dịch SePay theo trạng thái xử lý và từ khóa, kèm thông tin khoản đã khớp. */
     @Transactional(readOnly = true)
     public PageResponse<SepayReconciliationResponse> search(Integer page, Integer size, String status, String keyword) {
         currentUser.requireStaff();
@@ -89,6 +95,7 @@ public class SepayReconciliationService {
         return PageResponse.from(enrich(found));
     }
 
+    /** Số giao dịch theo trạng thái đối soát. */
     @Transactional(readOnly = true)
     public SepayReconciliationSummaryResponse summary() {
         currentUser.requireStaff();
@@ -99,6 +106,7 @@ public class SepayReconciliationService {
                 transactions.countByAttemptIdIsNotNullAndProcessingStatus(SepayTransactionStatus.RESOLVED));
     }
 
+    /** Đánh dấu đã xử lý tay một giao dịch cần xem xét, ghi người xử lý và ghi chú. */
     @Transactional
     public SepayReconciliationResponse resolve(long id, String note) {
         currentUser.requireStaff();
@@ -124,6 +132,7 @@ public class SepayReconciliationService {
         return enrich(List.of(tx)).get(0);
     }
 
+    /** Điều kiện lọc theo trạng thái và từ khóa (mã, nội dung, sinh viên). */
     private Specification<SepayTransaction> specification(SepayTransactionStatus status, String keyword) {
         List<String> studentIds = keyword == null || keyword.isBlank() ? List.of() : studentsMatching(keyword);
         List<String> registrationIds = studentIds.isEmpty() ? List.of()
@@ -163,10 +172,12 @@ public class SepayReconciliationService {
                 .stream().map(Student::getId).toList();
     }
 
+    /** Bổ sung thông tin đơn/hóa đơn/sinh viên cho một trang giao dịch. */
     private Page<SepayReconciliationResponse> enrich(Page<SepayTransaction> page) {
         return new PageImpl<>(enrich(page.getContent()), page.getPageable(), page.getTotalElements());
     }
 
+    /** Bổ sung thông tin đơn/hóa đơn/sinh viên cho các giao dịch (truy vấn theo lô). */
     private List<SepayReconciliationResponse> enrich(List<SepayTransaction> rows) {
         List<String> attemptIds = rows.stream().map(SepayTransaction::getAttemptId).filter(Objects::nonNull)
                 .distinct().toList();
@@ -176,7 +187,7 @@ public class SepayReconciliationService {
         billAttempts.findAllById(attemptIds)
                 .forEach(attempt -> expectedByAttempt.put(attempt.getId(), attempt.getAmountVnd()));
         if(roomAttempts!=null)roomAttempts.findAllById(attemptIds).forEach(a -> expectedByAttempt.put(a.getId(),a.getAmountVnd()));
-        var roomById = roomBills==null ? java.util.Map.<String,fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill>of() : roomBills.findAllById(rows.stream().map(SepayTransaction::roomUtilityBillId).filter(Objects::nonNull).distinct().toList()).stream().collect(Collectors.toMap(fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill::getId,Function.identity()));
+        var roomById = roomBills==null ? Map.<String,RoomUtilityBill>of() : roomBills.findAllById(rows.stream().map(SepayTransaction::roomUtilityBillId).filter(Objects::nonNull).distinct().toList()).stream().collect(Collectors.toMap(RoomUtilityBill::getId,Function.identity()));
         Map<String, Registration> registrationById = registrations.findAllById(
                         rows.stream().map(SepayTransaction::registrationId).filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Registration::getId, Function.identity()));
@@ -227,6 +238,7 @@ public class SepayReconciliationService {
         }).toList();
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc. */
     private SepayTransactionStatus parseStatus(String value) {
         if (value == null || value.isBlank() || "all".equalsIgnoreCase(value)) return null;
         try {

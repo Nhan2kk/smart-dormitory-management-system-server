@@ -32,6 +32,7 @@ public class IotRealtimePublisher {
     private final SimpMessagingTemplate messagingTemplate;
     private final RoomResidentDirectory residentDirectory;
 
+    /** Tạo bộ phát realtime dữ liệu IoT qua WebSocket. */
     public IotRealtimePublisher(SimpMessagingTemplate messagingTemplate, RoomResidentDirectory residentDirectory) {
         this.messagingTemplate = messagingTemplate;
         this.residentDirectory = residentDirectory;
@@ -64,6 +65,7 @@ public class IotRealtimePublisher {
         });
     }
 
+    /** Gửi tới kênh chung; lỗi chỉ ghi log. */
     private void send(String destination, Object payload) {
         try {
             messagingTemplate.convertAndSend(destination, payload);
@@ -72,6 +74,7 @@ public class IotRealtimePublisher {
         }
     }
 
+    /** Gửi tới kênh riêng của một người; lỗi chỉ ghi log. */
     private void sendToUser(String username, String destination, Object payload) {
         try {
             messagingTemplate.convertAndSendToUser(username, destination, payload);

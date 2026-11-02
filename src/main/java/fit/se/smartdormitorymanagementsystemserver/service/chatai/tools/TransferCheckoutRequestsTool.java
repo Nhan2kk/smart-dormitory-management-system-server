@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
+/** Công cụ chat AI: tra cứu yêu cầu chuyển/trả phòng theo trạng thái. */
 @Component
 public class TransferCheckoutRequestsTool extends ManagementChatAiTool {
     private static final String ALL = "all";
@@ -29,6 +30,7 @@ public class TransferCheckoutRequestsTool extends ManagementChatAiTool {
         private final String entity;
         private final String authority;
 
+        /** Loại yêu cầu với giá trị tham số, thực thể truy vấn và quyền cần có. */
         RequestKind(String argument, String entity, String authority) {
             this.argument = argument;
             this.entity = entity;
@@ -38,32 +40,38 @@ public class TransferCheckoutRequestsTool extends ManagementChatAiTool {
 
     private final DatabaseQueryReader reader;
 
+    /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
     public TransferCheckoutRequestsTool(ChatAiDataShaper shaper, DatabaseQueryReader reader) {
         super(shaper);
         this.reader = reader;
     }
 
+    /** Tên công cụ gửi cho model. */
     @Override
     public String name() {
         return "yeu_cau_chuyen_tra_phong";
     }
 
+    /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
         return "Tra cứu yêu cầu chuyển/trả phòng theo trạng thái. Từng loại cần đúng quyền riêng; tổng và số "
                 + "theo trạng thái trên toàn bộ dữ liệu, danh sách tối đa 20 mỗi loại.";
     }
 
+    /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
         return Set.of(PermissionCodes.ROOM_TRANSFER_READ, PermissionCodes.ROOM_CHECKOUT_READ);
     }
 
+    /** Nguồn dữ liệu (bật/tắt ở trang cấu hình chat AI) của công cụ. */
     @Override
     public String dataSourceId() {
         return ChatAiDataSources.MANAGEMENT_DATA;
     }
 
+    /** Tham số model được truyền khi gọi công cụ. */
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(
@@ -71,11 +79,13 @@ public class TransferCheckoutRequestsTool extends ManagementChatAiTool {
                 ChatAiToolParameter.text("trang_thai", "Mã trạng thái (viết HOA)", 40, false));
     }
 
+    /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
     @Override
     public List<String> suggestionKeys() {
         return List.of("chatDatabase.questions." + name());
     }
 
+    /** Thực thi công cụ: tra cứu yêu cầu chuyển/trả phòng theo trạng thái. */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         String selected = arguments.text("loai") == null ? ALL : arguments.text("loai");

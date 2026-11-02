@@ -1,7 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -15,9 +13,13 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
+/** Client gửi văn bản nội quy sang AI service để lập chỉ mục RAG. */
 @Service
 public class AiDocumentClient {
+    /** Văn bản đã lập chỉ mục: id, phiên bản và số đoạn. */
     public record IndexedDocument(String id, int version, int chunkCount) {}
 
     private final HttpClient client = HttpClient.newBuilder()
@@ -28,6 +30,7 @@ public class AiDocumentClient {
     private final String baseUrl;
     private final String serviceToken;
 
+    /** Tạo client lập chỉ mục văn bản với địa chỉ AI service và service token. */
     public AiDocumentClient(
             ObjectMapper objectMapper,
             @Value("${app.ai.base-url}") String baseUrl,
@@ -37,6 +40,7 @@ public class AiDocumentClient {
         this.serviceToken = serviceToken;
     }
 
+    /** Tải văn bản lên AI service để tách đoạn và lập chỉ mục. */
     public IndexedDocument index(
             byte[] content, String filename, String contentType, String documentId, String userId) {
         String boundary = "----sdms-" + UUID.randomUUID();
@@ -65,6 +69,7 @@ public class AiDocumentClient {
         }
     }
 
+    /** Xóa chỉ mục văn bản ở AI service; lỗi chỉ ghi log. */
     public void deleteQuietly(String documentId) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + "/documents/" + documentId))
                 .timeout(Duration.ofSeconds(30))
@@ -78,6 +83,7 @@ public class AiDocumentClient {
         }
     }
 
+    /** Bật/tắt văn bản trong tìm kiếm RAG. */
     public void setActive(String documentId, boolean enabled) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(
                         URI.create(baseUrl + "/documents/" + documentId + "/availability"))
@@ -98,10 +104,12 @@ public class AiDocumentClient {
         }
     }
 
+    /** Thêm service token nếu có cấu hình. */
     private void addServiceToken(HttpRequest.Builder builder) {
         if (!serviceToken.isBlank()) builder.header("X-Service-Token", serviceToken);
     }
 
+    /** Thân request multipart gồm document_id và tệp. */
     private byte[] multipart(
             String boundary, byte[] content, String filename, String contentType, String documentId) {
         try {
@@ -118,10 +126,12 @@ public class AiDocumentClient {
         }
     }
 
+    /** Ghi chuỗi UTF-8 vào luồng. */
     private void write(ByteArrayOutputStream output, String value) throws IOException {
         output.write(value.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Thông điệp lỗi trong phản hồi AI service. */
     private String aiError(String body) {
         try {
             JsonNode json = objectMapper.readTree(body);

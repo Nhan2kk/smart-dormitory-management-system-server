@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.service.chatai;
 
 /** Mã nguồn dữ liệu Chat AI cho phần tra cứu dữ liệu nghiệp vụ (bật/tắt ở trang cấu hình). */
 public final class ChatAiDataSources {
+    /** Lớp hằng số, không tạo đối tượng. */
     private ChatAiDataSources() {}
 
     /** Dữ liệu cá nhân của chính sinh viên đang hỏi. */

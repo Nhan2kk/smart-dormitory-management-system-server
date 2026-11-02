@@ -11,6 +11,7 @@ import java.util.Map;
 public record ChatAiToolParameter(
         String name, Type type, String description, List<String> allowedValues, int maxLength, boolean required) {
 
+    /** Kiểu tham số công cụ. */
     public enum Type { ENUM, TEXT, MONTH, DATE, QUERY }
 
     private static final int MAX_QUERY_LENGTH = 12000;
@@ -22,18 +23,22 @@ public record ChatAiToolParameter(
                 List.of(), MAX_QUERY_LENGTH, true);
     }
 
+    /** Tham số chọn một trong các giá trị cho trước. */
     public static ChatAiToolParameter oneOf(String name, String description, List<String> values) {
         return new ChatAiToolParameter(name, Type.ENUM, description, List.copyOf(values), 0, false);
     }
 
+    /** Tham số văn bản có độ dài tối đa. */
     public static ChatAiToolParameter text(String name, String description, int maxLength, boolean required) {
         return new ChatAiToolParameter(name, Type.TEXT, description, List.of(), maxLength, required);
     }
 
+    /** Tham số tháng dạng yyyy-MM. */
     public static ChatAiToolParameter month(String name, String description) {
         return new ChatAiToolParameter(name, Type.MONTH, description, List.of(), 7, false);
     }
 
+    /** Tham số ngày dạng yyyy-MM-dd. */
     public static ChatAiToolParameter date(String name, String description) {
         return new ChatAiToolParameter(name, Type.DATE, description, List.of(), 10, false);
     }
@@ -58,6 +63,7 @@ public record ChatAiToolParameter(
         return schema;
     }
 
+    /** JSON Schema của truy vấn có cấu trúc gửi model. */
     private static Map<String, Object> querySchemaProperties() {
         Map<String, Object> filter = Map.of(
                 "type", "object",

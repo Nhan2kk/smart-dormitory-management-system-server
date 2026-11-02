@@ -31,6 +31,7 @@ public record PaymentLedgerEntry(
         String transactionCode,
         String referenceCode) {
 
+    /** Khoản đã thu. */
     public boolean paid() {
         return status == PaymentLedgerStatus.PAID;
     }

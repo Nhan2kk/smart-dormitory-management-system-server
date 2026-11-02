@@ -90,6 +90,7 @@ public record RoomUtilityPolicy(
     return s.getDueDayOfMonth() != null ? LEGACY_MONTH_DAY_MIN_PAYMENT_DAYS : null;
   }
 
+  /** Giá trị cấu hình; null thì dùng mặc định. */
   private static int or(Integer value, int fallback) {
     return value == null ? fallback : value;
   }

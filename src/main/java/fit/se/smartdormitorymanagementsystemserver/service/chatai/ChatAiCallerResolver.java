@@ -16,10 +16,12 @@ import org.springframework.stereotype.Component;
 public class ChatAiCallerResolver {
     private final CurrentUserService currentUserService;
 
+    /** Tạo bộ xác định người hỏi từ người dùng hiện tại. */
     public ChatAiCallerResolver(CurrentUserService currentUserService) {
         this.currentUserService = currentUserService;
     }
 
+    /** Người đang đăng nhập kèm các quyền hiệu lực trong SecurityContext. */
     public ChatAiCaller current() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         Set<String> authorities = authentication == null

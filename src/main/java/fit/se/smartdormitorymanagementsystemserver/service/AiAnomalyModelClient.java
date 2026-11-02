@@ -1,16 +1,16 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
-import java.util.Map;
-import java.util.List;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,6 +33,7 @@ public class AiAnomalyModelClient {
     private final String baseUrl;
     private final String serviceToken;
 
+    /** Tạo client gọi API mô hình phát hiện bất thường của AI service. */
     public AiAnomalyModelClient(
             ObjectMapper objectMapper,
             @Value("${app.ai.base-url}") String baseUrl,
@@ -102,10 +103,12 @@ public class AiAnomalyModelClient {
         return postRaw("/anomaly/models/test-sets/download", payload);
     }
 
+    /** Gọi API AI và đọc JSON (thử lại khi lỗi kết nối). */
     private JsonNode post(String path, ObjectNode payload) {
         return post(path, payload, true);
     }
 
+    /** Gọi API AI và đọc JSON; lỗi đọc trả 502. */
     private JsonNode post(String path, ObjectNode payload, boolean retryOnConnectionError) {
         byte[] body = postRaw(path, payload, retryOnConnectionError);
         try {
@@ -115,6 +118,7 @@ public class AiAnomalyModelClient {
         }
     }
 
+    /** Gọi API AI lấy nội dung thô (thử lại khi lỗi kết nối). */
     private byte[] postRaw(String path, ObjectNode payload) {
         return postRaw(path, payload, true);
     }
@@ -140,6 +144,7 @@ public class AiAnomalyModelClient {
         }
     }
 
+    /** Lỗi 504 khi quá thời gian, 502 khi không kết nối được AI service. */
     private ApiException connectionError(String path, IOException exception) {
         LOGGER.warn("AI request {} failed: {}", path, exception.toString());
         return exception instanceof HttpTimeoutException
@@ -147,6 +152,7 @@ public class AiAnomalyModelClient {
                 : new ApiException(HttpStatus.BAD_GATEWAY, "Không kết nối được dịch vụ AI");
     }
 
+    /** Gửi request tới AI service (kèm service token); mã lỗi HTTP chuyển thành ApiException. */
     private byte[] send(String path, ObjectNode payload) throws IOException {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .timeout(Duration.ofSeconds(60))
@@ -171,6 +177,7 @@ public class AiAnomalyModelClient {
         }
     }
 
+    /** Thông điệp lỗi trong phản hồi của AI service. */
     private String errorMessage(String responseBody) {
         try {
             JsonNode body = objectMapper.readTree(responseBody);

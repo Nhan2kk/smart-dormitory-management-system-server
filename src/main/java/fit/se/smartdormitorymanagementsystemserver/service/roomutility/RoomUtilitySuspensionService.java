@@ -172,6 +172,7 @@ public class RoomUtilitySuspensionService {
                     && other.currentServiceState() == RoomServiceState.SUSPENDED);
   }
 
+  /** Hóa đơn điện nước theo id (yêu cầu nhân viên), khóa ghi. */
   private RoomUtilityBill lockedBill(String id) {
     current.requireStaff();
     var b =
@@ -183,11 +184,13 @@ public class RoomUtilitySuspensionService {
     return b;
   }
 
+  /** Ghi người và thời điểm xử lý tạm ngưng/khôi phục điện nước. */
   private void record(RoomUtilityBill b, String note) {
     b.setServiceActionBy(references.user(current.getCurrentUserId()));
     b.setServiceNote(note.trim());
   }
 
+  /** Lỗi 409 với thông điệp. */
   private static ApiException conflict(String text) {
     return new ApiException(HttpStatus.CONFLICT, text);
   }

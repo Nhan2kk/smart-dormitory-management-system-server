@@ -38,6 +38,7 @@ public class AnnouncementRecipientDirectory {
     private final UserRepository userRepository;
     private final NotificationAudienceResolver audienceResolver;
 
+    /** Tạo danh bạ người nhận thông báo. */
     public AnnouncementRecipientDirectory(
             AnnouncementRepository announcementRepository,
             NotifyRepository notifyRepository,
@@ -49,6 +50,7 @@ public class AnnouncementRecipientDirectory {
         this.audienceResolver = audienceResolver;
     }
 
+    /** Người nhận của thông báo: đã gửi thì lấy từ lịch sử gửi, chưa gửi thì tính theo đối tượng nhận. */
     @Transactional(readOnly = true)
     public PageResponse<AnnouncementRecipientResponse> getRecipients(String announcementId, int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
@@ -65,6 +67,7 @@ public class AnnouncementRecipientDirectory {
         return PageResponse.from(planned(announcement, PageRequest.of(page, size)));
     }
 
+    /** Người nhận đã được gửi kèm trạng thái đọc. */
     private Page<AnnouncementRecipientResponse> delivered(Page<Notify> deliveries) {
         Map<String, User> users = userRepository
                 .findAllById(deliveries.getContent().stream().map(Notify::getRecipientId).toList())
@@ -83,6 +86,7 @@ public class AnnouncementRecipientDirectory {
         });
     }
 
+    /** Người nhận dự kiến theo đối tượng của thông báo chưa phát hành. */
     private Page<AnnouncementRecipientResponse> planned(Announcement announcement, PageRequest pageable) {
         AudienceRequest audience = new AudienceRequest(
                 announcement.getAudience().getType(), announcement.getAudience().getTargetIds());
@@ -98,6 +102,7 @@ public class AnnouncementRecipientDirectory {
         return new PageImpl<>(content, pageable, recipients.size());
     }
 
+    /** Mã sinh viên hoặc tên đăng nhập. */
     private static String code(User user) {
         if (user instanceof Student student && student.getStudentCode() != null) {
             return student.getStudentCode();

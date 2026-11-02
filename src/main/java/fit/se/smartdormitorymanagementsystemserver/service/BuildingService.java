@@ -18,12 +18,14 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Quản lý tòa nhà. */
 @Service
 public class BuildingService {
     private final BuildingRepository buildingRepository;
@@ -32,6 +34,7 @@ public class BuildingService {
     private final BedRepository bedRepository;
     private final FloorService floorService;
 
+    /** Tạo dịch vụ tòa nhà. */
     public BuildingService(
             BuildingRepository buildingRepository,
             FloorRepository floorRepository,
@@ -45,11 +48,13 @@ public class BuildingService {
         this.floorService = floorService;
     }
 
+    /** Danh sách tòa theo từ khóa, trạng thái (sắp xếp mặc định). */
     @Transactional(readOnly = true)
     public PageResponse<BuildingResponse> getBuildings(int page, int size, String keyword, String statusValue) {
         return getBuildings(page, size, keyword, statusValue, null, null);
     }
 
+    /** Danh sách tòa theo từ khóa, trạng thái, có sắp xếp; kèm số tầng, phòng, giường trống. */
     @Transactional(readOnly = true)
     public PageResponse<BuildingResponse> getBuildings(
             int page, int size, String keyword, String statusValue, String sortBy, String sortDirection) {
@@ -63,11 +68,13 @@ public class BuildingService {
         return PageResponse.from(buildingRepository.findAll(specification, pageable).map(this::toResponse));
     }
 
+    /** Chi tiết tòa nhà. */
     @Transactional(readOnly = true)
     public BuildingResponse getBuildingById(String id) {
         return toResponse(findOrThrow(id));
     }
 
+    /** Thêm tòa nhà. */
     @Transactional
     public BuildingResponse createBuilding(BuildingRequest request) {
         Building building = new Building();
@@ -77,6 +84,7 @@ public class BuildingService {
         return toResponse(saved);
     }
 
+    /** Cập nhật tòa nhà. */
     @Transactional
     public BuildingResponse updateBuilding(String id, BuildingRequest request) {
         Building building = findOrThrow(id);
@@ -88,12 +96,13 @@ public class BuildingService {
 
     /** Chỉnh phân khu từng tầng của tòa; trả về tòa sau khi đồng bộ giới tính cấp tòa. */
     @Transactional
-    public BuildingResponse updateFloorGenders(String buildingId, java.util.Map<String, String> genderByFloorId) {
+    public BuildingResponse updateFloorGenders(String buildingId, Map<String, String> genderByFloorId) {
         Building building = findOrThrow(buildingId);
         floorService.updateFloorGenders(building, genderByFloorId);
         return toResponse(building);
     }
 
+    /** Xóa tòa nhà chưa có tầng hoặc phòng. */
     @Transactional
     public void deleteBuilding(String id) {
         Building building = findOrThrow(id);
@@ -105,6 +114,7 @@ public class BuildingService {
         buildingRepository.delete(building);
     }
 
+    /** Gán dữ liệu gửi lên vào tòa nhà. */
     private void applyRequest(Building building, BuildingRequest request) {
         building.setName(request.name().trim());
         building.setBaseRoomPrice(request.baseRoomPrice());
@@ -137,6 +147,7 @@ public class BuildingService {
         buildingRepository.save(building);
     }
 
+    /** Tòa nhà kèm số tầng, phòng, phòng có người, giới tính và giường trống. */
     private BuildingResponse toResponse(Building building) {
         int floors = (int) floorRepository.countByBuildingId(building.getId());
         int rooms = (int) roomRepository.countByBuildingId(building.getId());
@@ -155,7 +166,7 @@ public class BuildingService {
     private String genderSummary(String buildingId) {
         var genders = floorRepository.findByBuildingId(buildingId).stream()
                 .map(Floor::getGender)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (genders.isEmpty()) {
@@ -164,6 +175,7 @@ public class BuildingService {
         return genders.size() > 1 ? "mixed" : genders.get(0).toWireValue();
     }
 
+    /** Số phòng của tòa đang có người ở. */
     private int occupiedRoomsCount(String buildingId) {
         List<Room> rooms = roomRepository.findByBuildingId(buildingId);
         int occupied = 0;
@@ -175,12 +187,14 @@ public class BuildingService {
         return occupied;
     }
 
+    /** Tòa theo id; không thấy thì 404. */
     private Building findOrThrow(String id) {
         return buildingRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tòa"));
     }
 
+    /** Điều kiện tìm tòa theo từ khóa và trạng thái. */
     private Specification<Building> buildSpecification(String keyword, BuildingStatus status) {
         Specification<Building> specification = (root, query, cb) -> cb.conjunction();
         if (keyword != null) {
@@ -195,6 +209,7 @@ public class BuildingService {
         return specification;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -202,6 +217,7 @@ public class BuildingService {
         return value.trim();
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private BuildingStatus parseStatus(String status) {
         if (status == null || status.isBlank() || status.equalsIgnoreCase("all")) {
             return null;
@@ -213,6 +229,7 @@ public class BuildingService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(

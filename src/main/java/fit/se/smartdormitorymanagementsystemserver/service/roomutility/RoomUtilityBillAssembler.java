@@ -36,6 +36,7 @@ public class RoomUtilityBillAssembler {
   private final CurrentUserService current;
   private final RoomUtilityClock clock;
 
+  /** Hóa đơn điện nước trả về: giai đoạn, các mốc, thành viên, phản ánh và quyền thanh toán theo người xem. */
   public Bill toDto(RoomUtilityBill b) {
     var now = clock.now();
     String viewer = viewerId();
@@ -169,6 +170,7 @@ public class RoomUtilityBillAssembler {
     return list;
   }
 
+  /** Thêm một mốc (đánh dấu đã qua) nếu có thời điểm. */
   private static void add(List<Milestone> list, BillMilestoneKey key, Instant at, Instant now) {
     if (at != null) list.add(new Milestone(key, at, !now.isBefore(at)));
   }
@@ -192,6 +194,7 @@ public class RoomUtilityBillAssembler {
     }
   }
 
+  /** Người xem là nhân viên/quản trị. */
   private boolean isStaff() {
     var user = current.requireCurrentUser();
     return user != null && user.getRole() != UserRole.STUDENT;

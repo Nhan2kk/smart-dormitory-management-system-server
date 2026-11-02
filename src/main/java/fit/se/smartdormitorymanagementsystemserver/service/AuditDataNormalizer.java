@@ -24,6 +24,7 @@ public class AuditDataNormalizer {
 
   private final ObjectMapper mapper;
 
+  /** Tạo bộ chuẩn hóa dữ liệu nhật ký dùng ObjectMapper. */
   public AuditDataNormalizer(ObjectMapper mapper) {
     this.mapper = mapper;
   }

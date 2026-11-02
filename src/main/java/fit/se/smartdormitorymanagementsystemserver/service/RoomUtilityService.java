@@ -12,12 +12,14 @@ import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityAccount;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityHandover;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityPaymentAttempt;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilitySchedule;
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.PaymentCodeGenerator;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.VietQrUrlBuilder;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.*;
 import java.math.BigDecimal;
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -61,16 +63,19 @@ public class RoomUtilityService {
   private final RoomUtilityBillAssembler assembler;
   private final CheckInRecordRepository checkIns;
 
+  /** Lỗi 409 với nội dung cho trước. */
   private ApiException conflict(String text) {
     return new ApiException(HttpStatus.CONFLICT, text);
   }
 
+  /** Phòng theo id, khóa ghi cho nghiệp vụ điện nước; không thấy thì 404. */
   private Room lock(String id) {
     return rooms
         .findUtilityLockedById(id)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy phòng"));
   }
 
+  /** Tài khoản điện nước của phòng; chưa có thì tạo và lưu. */
   private RoomUtilityAccount account(String id) {
     return accounts
         .findById(id)
@@ -82,6 +87,7 @@ public class RoomUtilityService {
             });
   }
 
+  /** Tài khoản điện nước của phòng; chưa có thì trả bản tạm (không lưu). */
   private RoomUtilityAccount lookupAccount(String id) {
     return accounts
         .findById(id)
@@ -93,31 +99,37 @@ public class RoomUtilityService {
             });
   }
 
+  /** Id sinh viên đang ở phòng. */
   private List<String> members(String id) {
     return directory.members(id);
   }
 
+  /** Tên sinh viên theo id. */
   private String name(String id) {
     return directory.name(id);
   }
 
+  /** Báo lỗi 403 nếu sinh viên không ở phòng. */
   private void member(String roomId, String studentId) {
     if (!members(roomId).contains(studentId))
       throw new ApiException(HttpStatus.FORBIDDEN, "Sinh viên không đang ở phòng này");
   }
 
+  /** Sinh viên chỉ xem phòng mình ở; còn lại phải là nhân viên. */
   private void view(String roomId) {
     if (current.requireCurrentUser().getRole() == UserRole.STUDENT)
       member(roomId, current.getCurrentUserId());
     else current.requireStaff();
   }
 
+  /** Hóa đơn điện nước theo id, khóa ghi; không thấy thì 404. */
   private RoomUtilityBill lockedBill(String id) {
     return bills
         .findLockedById(id)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hóa đơn phòng"));
   }
 
+  /** Tài khoản điện nước trả về: đại diện, người được đề nghị, thành viên, mốc chốt, công nợ. */
   private Account accountDto(Room room, RoomUtilityAccount a) {
     return new Account(
         room.getId(),
@@ -133,6 +145,7 @@ public class RoomUtilityService {
 
   // ── Người đại diện ─────────────────────────────────────────────────────────────────
 
+  /** Tài khoản điện nước của phòng sinh viên đang ở; không ở phòng nào thì null. */
   public Account mine() {
     current.requireStudent();
     return beds.findByStudent_IdAndStatus(current.getCurrentUserId(), BedStatus.OCCUPIED).stream()
@@ -141,6 +154,7 @@ public class RoomUtilityService {
         .orElse(null);
   }
 
+  /** Trạng thái hóa đơn và lượt thanh toán gần nhất của người dùng. */
   public PaymentStatus paymentStatus(String id) {
     var b =
         bills
@@ -164,17 +178,20 @@ public class RoomUtilityService {
         Instant.now());
   }
 
+  /** Tài khoản điện nước của phòng. */
   public Account detail(String roomId) {
     view(roomId);
     var room = lock(roomId);
     return accountDto(room, account(roomId));
   }
 
+  /** Tài khoản điện nước của mọi phòng cho nhân viên. */
   public List<Account> roomAccounts() {
     current.requireStaff();
     return rooms.findAll().stream().map(r -> accountDto(r, lookupAccount(r.getId()))).toList();
   }
 
+  /** Lịch sử bàn giao đại diện của phòng, mới nhất trước. */
   public List<Handover> history(String roomId) {
     view(roomId);
     return handovers.findByRoom_IdOrderByCreatedAtDesc(roomId).stream()
@@ -190,6 +207,7 @@ public class RoomUtilityService {
         .toList();
   }
 
+  /** Ghi một dòng lịch sử bàn giao đại diện. */
   private void history(RoomUtilityAccount a, String previous, String action) {
     var h = new RoomUtilityHandover();
     h.setId(UUID.randomUUID().toString());
@@ -203,6 +221,7 @@ public class RoomUtilityService {
     notifier.audit(action, a.roomId(), Map.of("representativeId", a.representativeId()));
   }
 
+  /** BQL chỉ định đại diện phòng (phải đang ở phòng). */
   public Account assign(Assignment req) {
     current.requireStaff();
     var room = lock(req.roomId());
@@ -228,6 +247,7 @@ public class RoomUtilityService {
     return accountDto(room, a);
   }
 
+  /** Đại diện hiện tại đề nghị bàn giao cho thành viên khác. */
   public Account propose(Assignment req) {
     var room = lock(req.roomId());
     var a = account(req.roomId());
@@ -251,6 +271,7 @@ public class RoomUtilityService {
     return accountDto(room, a);
   }
 
+  /** Người được đề nghị chấp nhận hoặc từ chối nhận vai trò đại diện. */
   public Account respond(String roomId, boolean accept) {
     var room = lock(roomId);
     var a = account(roomId);
@@ -279,12 +300,14 @@ public class RoomUtilityService {
     return accountDto(room, a);
   }
 
+  /** Xóa xác nhận xử lý công nợ. */
   private void invalidateDebt(RoomUtilityAccount a) {
     a.setDebtConfirmedAt(null);
     a.setDebtConfirmedBy(null);
     a.setDebtResolution(null);
   }
 
+  /** BQL xác nhận cách xử lý công nợ và người tiếp tục phụ trách. */
   public Account confirmDebt(Confirmation req) {
     current.requireStaff();
     var room = lock(req.roomId());
@@ -299,6 +322,7 @@ public class RoomUtilityService {
     return accountDto(room, a);
   }
 
+  /** Khởi tạo mốc chốt đầu tiên của phòng (tròn giờ, không ở tương lai). */
   public Account initialize(Initialize req) {
     current.requireStaff();
     var room = lock(req.roomId());
@@ -335,7 +359,7 @@ public class RoomUtilityService {
   public void startOnCheckIn(String roomId, String studentId, Instant checkedInAt) {
     var room = lock(roomId);
     var a = account(roomId);
-    Instant start = checkedInAt.truncatedTo(java.time.temporal.ChronoUnit.HOURS);
+    Instant start = checkedInAt.truncatedTo(ChronoUnit.HOURS);
     boolean othersCheckedIn =
         checkedInMembers(roomId).stream().anyMatch(record -> !record.studentId().equals(studentId));
     Instant previous = a.getLastClosedAt();
@@ -360,7 +384,7 @@ public class RoomUtilityService {
     return checkedInMembers(roomId).stream()
         .map(record -> record.getActualCheckInDate().toInstant())
         .min(Comparator.naturalOrder())
-        .map(at -> at.truncatedTo(java.time.temporal.ChronoUnit.HOURS))
+        .map(at -> at.truncatedTo(ChronoUnit.HOURS))
         .orElse(null);
   }
 
@@ -380,8 +404,9 @@ public class RoomUtilityService {
         .toList();
   }
 
+  /** Tình trạng chốt của một phòng: mốc gần nhất, mốc kế tiếp, thành viên và vấn đề cản trở. */
   private ClosingStatus closingStatus(
-      Room room, RoomUtilityAccount a, fit.se.smartdormitorymanagementsystemserver.models.RoomUtilitySchedule active, Instant now) {
+      Room room, RoomUtilityAccount a, RoomUtilitySchedule active, Instant now) {
     var memberIds = members(room.getId());
     var checkedIn = checkedInMembers(room.getId());
     Instant start = a.getLastClosedAt();
@@ -428,17 +453,20 @@ public class RoomUtilityService {
     return BillMilestoneCalculator.closeAt(month, day, hour);
   }
 
+  /** Mốc chốt phải tròn giờ. */
   private void validateHour(Instant t) {
     if (t == null || t.getNano() != 0 || t.getEpochSecond() % 3600 != 0)
       throw conflict("Mốc chốt phải tròn giờ theo dữ liệu công tơ");
   }
 
+  /** Xem trước hóa đơn điện nước đến mốc cho trước. */
   public Preview preview(Issue req) {
     current.requireStaff();
     var room = lock(req.roomId());
     return calculate(room, account(req.roomId()), req.to(), req.finalSettlement());
   }
 
+  /** Tính tiêu thụ và tiền điện nước từ mốc chốt trước đến mốc mới theo dữ liệu IoT và biểu giá. */
   private Preview calculate(Room room, RoomUtilityAccount a, Instant to, boolean finalSettlement) {
     validateHour(to);
     if (a.getLastClosedAt() == null) throw RoomClosingIssue.NO_START.exception();
@@ -499,11 +527,13 @@ public class RoomUtilityService {
         mapper.writeValueAsString(Map.of("electricity", e, "water", w, "telemetry", data)));
   }
 
+  /** Nhân viên chốt và phát hành hóa đơn điện nước. */
   public Bill issue(Issue req) {
     current.requireStaff();
     return issueInternal(req);
   }
 
+  /** Chốt và phát hành hóa đơn điện nước (không kiểm tra quyền; dùng nội bộ và lịch tự động). */
   public Bill issueInternal(Issue req) {
     var room = lock(req.roomId());
     var a = account(req.roomId());
@@ -628,6 +658,7 @@ public class RoomUtilityService {
     return assembler.toDto(b);
   }
 
+  /** Hóa đơn điện nước theo phòng/bộ lọc; sinh viên chỉ thấy hóa đơn mình thuộc. */
   public List<Bill> search(Search req) {
     boolean student = current.requireCurrentUser().getRole() == UserRole.STUDENT;
     String actor = current.getCurrentUserId();
@@ -661,6 +692,7 @@ public class RoomUtilityService {
     return dtos.toList();
   }
 
+  /** Tạo hoặc dùng lại mã QR thanh toán phần của sinh viên trong hóa đơn. */
   public BillPaymentQrResponse payment(String id) {
     current.requireStudent();
     var b = lockedBill(id);
@@ -785,20 +817,24 @@ public class RoomUtilityService {
 
   // ── Tạm ngưng dịch vụ (BQL xác nhận) ───────────────────────────────────────────────
 
+  /** BQL xác nhận đã tạm ngưng dịch vụ. */
   public Bill confirmSuspended(ServiceAction req) {
     return assembler.toDto(suspension.confirmSuspended(req));
   }
 
+  /** BQL bỏ qua tạm ngưng dịch vụ. */
   public Bill skipSuspension(ServiceAction req) {
     return assembler.toDto(suspension.skipSuspension(req));
   }
 
+  /** BQL xác nhận đã khôi phục dịch vụ. */
   public Bill confirmRestored(ServiceAction req) {
     return assembler.toDto(suspension.confirmRestored(req));
   }
 
   // ── Ràng buộc chuyển/trả phòng ─────────────────────────────────────────────────────
 
+  /** Sinh viên có đủ điều kiện điện nước để rời phòng không. */
   public boolean canDepart(String roomId, String studentId) {
     try {
       assertDeparture(roomId, studentId, true);
@@ -808,6 +844,9 @@ public class RoomUtilityService {
     }
   }
 
+  /**
+   * Kiểm tra ràng buộc điện nước khi chuyển/trả phòng (bàn giao đại diện, quyết toán cuối, công nợ); không đạt thì 409.
+   */
   public void assertDeparture(String roomId, String studentId, boolean approval) {
     lock(roomId);
     var a = account(roomId);
@@ -827,7 +866,7 @@ public class RoomUtilityService {
       if (approval
           && (a.getLastClosedAt() == null
               || a.getLastClosedAt()
-                  .isBefore(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS))
+                  .isBefore(Instant.now().truncatedTo(ChronoUnit.HOURS))
               || bills.findByRoom_IdOrderByPeriodToDesc(roomId).stream()
                   .noneMatch(
                       b ->
@@ -845,6 +884,7 @@ public class RoomUtilityService {
     }
   }
 
+  /** Đại diện hủy đề nghị bàn giao. */
   public Account cancelHandover(String roomId) {
     var room = lock(roomId);
     var a = account(roomId);
@@ -857,6 +897,7 @@ public class RoomUtilityService {
     return accountDto(room, a);
   }
 
+  /** Xóa tài khoản điện nước trước khi xóa phòng; có lịch sử hóa đơn/bàn giao thì 409. */
   public void prepareRoomDeletion(String roomId) {
     lock(roomId);
     if (!bills.findByRoom_IdOrderByPeriodToDesc(roomId).isEmpty())
@@ -868,6 +909,7 @@ public class RoomUtilityService {
     accounts.flush();
   }
 
+  /** Cập nhật tài khoản điện nước sau khi sinh viên rời phòng (bỏ vai trò đại diện nếu có). */
   public void afterDeparture(String roomId, String studentId) {
     lock(roomId);
     var a = account(roomId);

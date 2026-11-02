@@ -61,12 +61,14 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -77,6 +79,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Yêu cầu chuyển phòng: tạo, xem giá chênh lệch, kiểm tra tài sản, duyệt/từ chối, tất toán và hoàn tất. */
 @Service
 public class RoomTransferRequestService {
     private final EntityReferenceResolver references;
@@ -106,7 +109,7 @@ public class RoomTransferRequestService {
     private final RefundRecordingSupport refundRecordingSupport;
     private final long settlementDeadlineDays;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private RoomUtilityService roomUtilities;
 
     /** Số ngày phải tất toán chênh lệch/đền bù sau khi duyệt chuyển phòng (app.room-transfer.settlement-deadline-days). */
@@ -114,6 +117,7 @@ public class RoomTransferRequestService {
         return settlementDeadlineDays;
     }
 
+    /** Tạo dịch vụ yêu cầu chuyển phòng. */
     public RoomTransferRequestService(EntityReferenceResolver references,
             RoomTransferRequestRepository requestRepository,
             RoomTransferAssetEvaluationRepository assetEvaluationRepository,
@@ -162,6 +166,7 @@ public class RoomTransferRequestService {
         this.settlementDeadlineDays = settlementDeadlineDays;
     }
 
+    /** Sinh viên tạo yêu cầu chuyển phòng; thông báo BQL. */
     @Transactional
     public RoomTransferRequestResponse create(RoomTransferRequestCreateRequest requestDto) {
         Student student = currentUserService.getCurrentStudent();
@@ -191,6 +196,7 @@ public class RoomTransferRequestService {
         return toResponse(saved);
     }
 
+    /** Tạo yêu cầu chuyển phòng phát sinh khi nhận phòng. */
     @Transactional
     public RoomTransferRequestResponse createFromCheckIn(
             String checkInId, Student student, CheckInRoomTransferCreateRequest requestDto) {
@@ -237,6 +243,7 @@ public class RoomTransferRequestService {
         }
     }
 
+    /** Dựng yêu cầu chuyển phòng (kiểm tra chỗ hiện tại, phòng đích, giới tính, yêu cầu trùng). */
     private RoomTransferRequest buildRequest(
             Student student,
             String desiredBuildingId,
@@ -341,6 +348,7 @@ public class RoomTransferRequestService {
         return request;
     }
 
+    /** Yêu cầu chuyển phòng của sinh viên. */
     @Transactional
     public PageResponse<RoomTransferRequestResponse> getMine(int page, int size) {
         validatePage(page, size);
@@ -349,6 +357,7 @@ public class RoomTransferRequestService {
         return toPageResponse(requestRepository.findByStudent_Id(studentId, pageable).map(this::syncSettlement));
     }
 
+    /** Chi tiết yêu cầu; sinh viên chỉ xem yêu cầu của mình. */
     @Transactional
     public RoomTransferRequestResponse getById(String id) {
         RoomTransferRequest request = findOrThrow(id);
@@ -379,6 +388,7 @@ public class RoomTransferRequestService {
                 recipientOf(request.studentId()));
     }
 
+    /** Thông tin nhận hoàn trả của sinh viên. */
     private RefundRecipientResponse recipientOf(String studentId) {
         return studentRepository.findById(studentId).map(RefundRecipientResponse::from).orElse(null);
     }
@@ -401,6 +411,7 @@ public class RoomTransferRequestService {
                 RefundRecipientResponse.from(student));
     }
 
+    /** Giá chênh lệch khi chuyển phòng trả về. */
     private RoomTransferPricePreviewResponse toPricePreviewResponse(
             PriceBreakdown breakdown, RefundRecipientResponse recipient) {
         BigDecimal amount = breakdown.amount();
@@ -415,6 +426,7 @@ public class RoomTransferRequestService {
                 recipient);
     }
 
+    /** Tìm yêu cầu cho BQL theo từ khóa, trạng thái, tòa, khoảng ngày. */
     @Transactional
     public PageResponse<RoomTransferRequestResponse> search(
             int page,
@@ -439,6 +451,7 @@ public class RoomTransferRequestService {
         return toPageResponse(requestRepository.findAll(specification, pageable).map(this::syncSettlement));
     }
 
+    /** Danh sách tài sản phòng hiện tại để kiểm tra khi chuyển. */
     @Transactional(readOnly = true)
     public List<AssetChecklistItemResponse> getAssetChecklist(String id) {
         currentUserService.requireStaff();
@@ -664,10 +677,12 @@ public class RoomTransferRequestService {
         return toResponse(syncSettlement(saved));
     }
 
+    /** Nối ghi chú hoàn trả vào ghi chú xử lý. */
     private void appendRefundNote(RoomTransferRequest request, String refundNote) {
         request.setProcessedNote(refundProofSupport.appendNote(request.getProcessedNote(), refundNote));
     }
 
+    /** Từ chối yêu cầu đang chờ; trả giường giữ, thông báo, ghi nhật ký. */
     @Transactional
     public RoomTransferRequestResponse reject(String id, RoomTransferProcessRequest processRequest) {
         currentUserService.requireStaff();
@@ -716,6 +731,7 @@ public class RoomTransferRequestService {
         requestRepository.findById(roomTransferRequestId).ifPresent(this::syncSettlement);
     }
 
+    /** Định kỳ đồng bộ các yêu cầu quá hạn tất toán. */
     @Scheduled(fixedDelayString = "${app.room-transfer.expiry-scan-ms:60000}")
     @Transactional
     public void expireDueTransfers() {
@@ -724,6 +740,7 @@ public class RoomTransferRequestService {
                 .forEach(this::syncSettlement);
     }
 
+    /** Yêu cầu chờ tất toán: đã tất toán xong thì hoàn tất chuyển phòng, quá hạn thì hủy. */
     private RoomTransferRequest syncSettlement(RoomTransferRequest request) {
         if (request.getStatus() != RoomTransferStatus.AWAITING_SETTLEMENT) {
             return request;
@@ -769,12 +786,14 @@ public class RoomTransferRequestService {
                 content, kind, NotificationPriority.IMPORTANT, "/student/requests?kind=roomTransfer&id=" + request.getId());
     }
 
+    /** Gửi thông báo về yêu cầu chuyển phòng cho nhân viên. */
     private void notifyStaff(RoomTransferRequest request, String transition, String title, String content) {
         notifier.staff("ROOM_TRANSFER", request.getId(), transition, title, content,
                 NotifyKind.INFO, NotificationPriority.NORMAL,
                 "/requests/room-transfers?id=" + request.getId());
     }
 
+    /** Mọi hóa đơn của yêu cầu đã thanh toán và khoản hoàn (nếu có) đã xác nhận. */
     private boolean isFinanciallyClear(RoomTransferRequest request) {
         List<Bill> bills = billService.findAllBySource(BillSourceType.ROOM_TRANSFER_REQUEST, request.getId());
         boolean billsClear = bills.stream().allMatch(bill -> bill.getStatus() == BillStatus.PAID);
@@ -951,12 +970,14 @@ public class RoomTransferRequestService {
                 .orElse(noData);
     }
 
+    /** Ghi người xử lý, ghi chú và thời điểm xử lý. */
     private void applyProcessing(RoomTransferRequest request, String note) {
         request.setProcessedNote(note);
         request.setProcessedBy(currentUserService.getCurrentUser().getUsername());
         request.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
     }
 
+    /** Chụp thông tin sinh viên vào yêu cầu. */
     private void applyStudentSnapshot(RoomTransferRequest request, Student student) {
         request.setStudent(student);
         request.setStudentCode(student.getStudentCode());
@@ -967,6 +988,7 @@ public class RoomTransferRequestService {
         request.setEmail(student.getEmail());
     }
 
+    /** Yêu cầu trả về (tự tìm biên bản nhận phòng sau chuyển). */
     private RoomTransferRequestResponse toResponse(RoomTransferRequest request) {
         return toResponse(request, checkInRecordRepository.findByRoomTransferRequestId(request.getId()).orElse(null));
     }
@@ -982,6 +1004,7 @@ public class RoomTransferRequestService {
         return PageResponse.from(page.map(request -> toResponse(request, checkInsByRequestId.get(request.getId()))));
     }
 
+    /** Yêu cầu trả về kèm hóa đơn, tài sản, chứng từ và biên bản nhận phòng sau chuyển. */
     private RoomTransferRequestResponse toResponse(RoomTransferRequest request, CheckInRecord postTransferCheckIn) {
         List<RoomTransferAssetEvaluationResponse> assetEvaluations = assetEvaluationRepository
                 .findByRoomTransferRequestId(request.getId())
@@ -1004,12 +1027,14 @@ public class RoomTransferRequestService {
                 recipientOf(request.studentId()));
     }
 
+    /** Yêu cầu theo id; không thấy thì 404. */
     private RoomTransferRequest findOrThrow(String id) {
         return requestRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu"));
     }
 
+    /** Loại hư hao; bắt buộc khi tài sản có hư hao. */
     private HandoverIssueType parseIssueType(String value) {
         if (value == null || value.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "issueType không được để trống khi tài sản có hư hao");
@@ -1021,6 +1046,7 @@ public class RoomTransferRequestService {
         }
     }
 
+    /** Bên chịu chi phí từ chuỗi; sai thì 400. */
     private CostResponsibility parseCostResponsibility(String value) {
         try {
             return CostResponsibility.fromWireValue(value);
@@ -1029,6 +1055,7 @@ public class RoomTransferRequestService {
         }
     }
 
+    /** Điều kiện tìm yêu cầu theo từ khóa, trạng thái, tòa. */
     private Specification<RoomTransferRequest> buildSpecification(
             String keyword, RoomTransferStatus status, String currentBuildingId, String desiredBuildingId) {
         Specification<RoomTransferRequest> specification = (root, query, cb) -> cb.conjunction();
@@ -1052,27 +1079,29 @@ public class RoomTransferRequestService {
         return specification;
     }
 
+    /** Thêm điều kiện khoảng ngày tạo (giờ Việt Nam). */
     private Specification<RoomTransferRequest> applyDateRange(
             Specification<RoomTransferRequest> specification, String fromDate, String toDate) {
         try {
             if (fromDate != null && !fromDate.isBlank()) {
-                java.time.LocalDate from = java.time.LocalDate.parse(fromDate.trim());
+                LocalDate from = LocalDate.parse(fromDate.trim());
                 OffsetDateTime start = from.atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
                 specification = specification.and(
                         (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("submittedAt"), start));
             }
             if (toDate != null && !toDate.isBlank()) {
-                java.time.LocalDate to = java.time.LocalDate.parse(toDate.trim());
+                LocalDate to = LocalDate.parse(toDate.trim());
                 OffsetDateTime end = to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
                 specification = specification.and(
                         (root, query, cb) -> cb.lessThan(root.get("submittedAt"), end));
             }
-        } catch (java.time.format.DateTimeParseException exception) {
+        } catch (DateTimeParseException exception) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "fromDate/toDate phải theo định dạng yyyy-MM-dd");
         }
         return specification;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -1080,6 +1109,7 @@ public class RoomTransferRequestService {
         return value.trim();
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private RoomTransferStatus parseStatus(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -1091,6 +1121,7 @@ public class RoomTransferRequestService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(

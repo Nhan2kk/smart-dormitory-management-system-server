@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -17,6 +18,7 @@ public class BillMilestoneCalculator {
   /** Mọi mốc tài chính tính theo giờ Việt Nam, lưu dạng UTC. */
   public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
+  /** Tạo bộ tính mốc của hóa đơn điện nước. */
   public BillMilestoneCalculator(EntityReferenceResolver references) {
     this.references = references;
   }
@@ -106,7 +108,7 @@ public class BillMilestoneCalculator {
     if (!now.isAfter(dueAt)) return 0;
     return Math.max(
         0,
-        java.time.temporal.ChronoUnit.DAYS.between(
+        ChronoUnit.DAYS.between(
             dueAt.atZone(ZONE).toLocalDate(), now.atZone(ZONE).toLocalDate()));
   }
 
@@ -159,6 +161,7 @@ public class BillMilestoneCalculator {
     return true;
   }
 
+  /** Hạn đóng theo ngày cấu hình trong tháng sau mốc chốt, chưa áp số ngày tối thiểu. */
   private Instant dueWithoutMinimum(RoomUtilityPolicy p, Instant periodTo) {
     var noMinimum =
         new RoomUtilityPolicy(
@@ -186,10 +189,12 @@ public class BillMilestoneCalculator {
     return (int) Duration.between(close, dueWithoutMinimum(p, close)).toDays();
   }
 
+  /** Ngày trong tháng; vượt số ngày của tháng thì lấy ngày cuối. */
   private static LocalDate dayOf(YearMonth month, int day) {
     return month.atDay(Math.min(day, month.lengthOfMonth()));
   }
 
+  /** Thời điểm của ngày theo giờ/phút hạn đóng (giờ Việt Nam). */
   private static Instant at(LocalDate date, RoomUtilityPolicy p) {
     return date.atTime(p.dueHour(), p.dueMinute()).atZone(ZONE).toInstant();
   }

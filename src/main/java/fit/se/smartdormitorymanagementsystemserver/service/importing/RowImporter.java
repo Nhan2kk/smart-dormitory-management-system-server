@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 abstract class RowImporter {
     /** Thông tin dùng chung của một lần nhập. */
     record Context(Request request, FacilityLocationIndex locations, List<Credential> credentials) {
+        /** Chỉ kiểm tra, không ghi dữ liệu. */
         boolean dryRun() {
             return request.dryRun();
         }
@@ -30,6 +31,7 @@ abstract class RowImporter {
 
     private final Validator validator;
 
+    /** Bộ nhập dùng validator để kiểm tra DTO. */
     protected RowImporter(Validator validator) {
         this.validator = validator;
     }

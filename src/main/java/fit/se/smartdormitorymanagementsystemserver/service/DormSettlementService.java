@@ -25,6 +25,7 @@ public class DormSettlementService {
     private final StudentRepository studentRepository;
     private final BusinessNotifier notifier;
 
+    /** Tạo dịch vụ quyết toán công nợ KTX của sinh viên. */
     public DormSettlementService(
             BillService billService, StudentRepository studentRepository, BusinessNotifier notifier) {
         this.billService = billService;
@@ -32,6 +33,7 @@ public class DormSettlementService {
         this.notifier = notifier;
     }
 
+    /** Tổng tiền hóa đơn chưa thanh toán của sinh viên. */
     @Transactional(readOnly = true)
     public BigDecimal outstandingDebt(String studentId) {
         return billService.sumByStatuses(
@@ -85,6 +87,7 @@ public class DormSettlementService {
                 DEBT_PAGE_PATH);
     }
 
+    /** Hết nợ thì chuyển trạng thái tài chính về đã quyết toán; trả true nếu không còn nợ. */
     private boolean clearIfNoDebt(Student student) {
         if (student.getDormFinancialStatus() != DormFinancialStatus.UNSETTLED) {
             return true;

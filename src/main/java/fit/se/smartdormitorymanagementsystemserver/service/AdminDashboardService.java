@@ -5,8 +5,8 @@ import fit.se.smartdormitorymanagementsystemserver.dto.dashboard.AdminDashboardR
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
-import fit.se.smartdormitorymanagementsystemserver.repository.AdminDashboardQueryRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.AdminDashboardQueryRepository.PaidAmount;
+import fit.se.smartdormitorymanagementsystemserver.repository.AdminDashboardQueryRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class AdminDashboardService {
     private final UtilityTelemetryClient telemetryClient;
     private final ObjectMapper objectMapper;
 
+    /** Tạo dịch vụ bảng điều khiển dùng truy vấn tổng hợp và client IoT. */
     public AdminDashboardService(
             AdminDashboardQueryRepository queries, UtilityTelemetryClient telemetryClient, ObjectMapper objectMapper) {
         this.queries = queries;
@@ -48,11 +50,16 @@ public class AdminDashboardService {
 
     /** Một mốc trên trục thời gian: [start, end) theo ngày, hoặc một giờ trong ngày khi {@code hour >= 0}. */
     private record Bucket(LocalDate start, LocalDate end, int hour) {
+        /** Nhãn thời gian của khoảng: ngày, hoặc ngày kèm giờ. */
         String timestamp() {
             return hour >= 0 ? "%sT%02d:00".formatted(start, hour) : start.toString();
         }
     }
 
+    /**
+     * Số liệu tổng quan: giường, phòng, sinh viên, việc chờ xử lý, đợt đăng ký đang mở,
+     * thu tiền, điện nước theo khoảng thời gian, sự cố IoT và cảnh báo hết kỳ ở.
+     */
     @Transactional(readOnly = true)
     public AdminDashboardResponse getOverview(AdminDashboardRequest request) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
@@ -134,11 +141,13 @@ public class AdminDashboardService {
 
     private StayTermAlerts stayTermAlerts;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    /** Gắn bộ cảnh báo hết kỳ ở (không bắt buộc). */
+    @Autowired(required = false)
     void setStayTermAlerts(StayTermAlerts stayTermAlerts) {
         this.stayTermAlerts = stayTermAlerts;
     }
 
+    /** Số giường theo trạng thái, sức chứa, tỷ lệ lấp đầy và số sinh viên đang ở. */
     private AdminDashboardResponse.Snapshot buildSnapshot(OffsetDateTime now) {
         Map<BedStatus, Long> beds = queries.countBedsByStatus();
         long capacity = beds.values().stream().mapToLong(Long::longValue).sum();
@@ -152,6 +161,7 @@ public class AdminDashboardService {
                 ((Number) overdue[1]).longValue());
     }
 
+    /** Số việc đang chờ: chuyển phòng, trả phòng, sửa chữa, sự cố, đơn đăng ký. */
     private List<AdminDashboardResponse.PendingTask> buildPendingTasks(LocalDate today) {
         return List.of(
                 new AdminDashboardResponse.PendingTask("roomTransfers", queries.countOpenRoomTransfers()),
@@ -161,6 +171,7 @@ public class AdminDashboardService {
                         queries.countResidentsExpiringBetween(today, today.plusDays(EXPIRING_WITHIN_DAYS))));
     }
 
+    /** Đợt đăng ký đang mở (nếu có). */
     private AdminDashboardResponse.Campaign findOpenCampaign(OffsetDateTime now) {
         for (RegistrationCampaign campaign : queries.findCampaignsInWindow(now)) {
             if ("OPEN".equals(RegistrationCampaignService.status(campaign, now))) {
@@ -198,6 +209,7 @@ public class AdminDashboardService {
         }
     }
 
+    /** Tiền thu được trong một khoảng (giờ hoặc ngày). */
     private static BigDecimal sumRevenue(
             Bucket bucket, Map<LocalDate, BigDecimal> byDay, Map<String, BigDecimal> byHour) {
         if (bucket.hour() >= 0) return byHour.getOrDefault(bucket.start() + "T" + bucket.hour(), BigDecimal.ZERO);
@@ -208,6 +220,7 @@ public class AdminDashboardService {
         return total;
     }
 
+    /** Điện, nước tiêu thụ trong một khoảng (giờ hoặc ngày). */
     private static double[] sumUsage(Bucket bucket, Map<String, double[]> usage) {
         if (bucket.hour() >= 0) {
             double[] value = usage.get(bucket.start() + "T" + bucket.hour());
@@ -232,6 +245,7 @@ public class AdminDashboardService {
         return "month";
     }
 
+    /** Các khoảng thời gian của biểu đồ theo đơn vị giờ hoặc ngày. */
     private static List<Bucket> buildBuckets(LocalDate from, LocalDate to, String granularity) {
         List<Bucket> buckets = new ArrayList<>();
         if (granularity.equals("hour")) {
@@ -252,10 +266,12 @@ public class AdminDashboardService {
         return buckets;
     }
 
+    /** Đầu ngày theo giờ Việt Nam. */
     private static OffsetDateTime startOf(LocalDate date) {
         return date.atStartOfDay(VN_ZONE).toOffsetDateTime();
     }
 
+    /** Ngày từ chuỗi yyyy-MM-dd; rỗng thì giá trị mặc định, sai thì 400. */
     private static LocalDate parseDate(String value, LocalDate fallback, String field) {
         if (value == null || value.isBlank()) return fallback;
         try {
@@ -265,12 +281,14 @@ public class AdminDashboardService {
         }
     }
 
+    /** Số thập phân từ giá trị truy vấn; không phải số thì 0. */
     private static BigDecimal toDecimal(Object value) {
         if (value instanceof BigDecimal decimal) return decimal;
         if (value instanceof Number number) return new BigDecimal(number.toString());
         return BigDecimal.ZERO;
     }
 
+    /** Làm tròn tới số chữ số thập phân cho trước. */
     private static double round(double value, int digits) {
         double factor = Math.pow(10, digits);
         return Math.round(value * factor) / factor;

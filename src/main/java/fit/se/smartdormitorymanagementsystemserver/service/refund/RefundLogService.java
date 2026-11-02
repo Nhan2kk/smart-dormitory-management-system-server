@@ -10,6 +10,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RefundLogRepositor
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.AttachmentService;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -37,6 +38,7 @@ public class RefundLogService {
   private final StudentRepository students;
   private final AttachmentService attachments;
 
+  /** Tạo dịch vụ nhật ký hoàn tiền. */
   public RefundLogService(EntityReferenceResolver references,
       RefundLogRepository logs,
       StudentRepository students,
@@ -128,10 +130,12 @@ public class RefundLogService {
     return code;
   }
 
-  private static java.time.LocalDate localDate(RefundLog log) {
+  /** Ngày hoàn tiền theo giờ Việt Nam. */
+  private static LocalDate localDate(RefundLog log) {
     return log.getRefundedAt().atZoneSameInstant(ZONE).toLocalDate();
   }
 
+  /** Bản ghi có chứa từ khóa (sinh viên, mã, phòng, ghi chú). */
   private static boolean matches(RefundLog l, String keyword) {
     return Stream.of(
             l.getRefundCode(),
@@ -146,11 +150,13 @@ public class RefundLogService {
         .anyMatch(v -> v.toLowerCase(Locale.ROOT).contains(keyword));
   }
 
+  /** Id các tệp minh chứng hoàn tiền. */
   private static List<String> proofIds(RefundLog log) {
     if (log.getProofAttachmentIds() == null || log.getProofAttachmentIds().isBlank()) return List.of();
     return Arrays.stream(log.getProofAttachmentIds().split(",")).filter(s -> !s.isBlank()).toList();
   }
 
+  /** Một dòng nhật ký hoàn tiền trả về. */
   private static Item item(RefundLog l) {
     return new Item(
         l.getId(),

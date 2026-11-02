@@ -40,6 +40,7 @@ public class StayTermHandover {
     private final BusinessNotifier notifier;
     private final AuditLogService auditLogService;
 
+    /** Tạo bộ bàn giao giường khi bắt đầu kỳ ở. */
     public StayTermHandover(EntityReferenceResolver references,
             RegistrationRepository registrationRepository,
             BedRepository bedRepository,
@@ -140,6 +141,7 @@ public class StayTermHandover {
         return true;
     }
 
+    /** Ghi nhật ký hệ thống về bàn giao giường của đơn. */
     private void audit(Registration registration, String action, String description, boolean handedOver) {
         Map<String, Object> after = new HashMap<>();
         after.put("bedId", registration.getBed().getId());
@@ -150,6 +152,7 @@ public class StayTermHandover {
                 Map.of("actor", "system"));
     }
 
+    /** Mô tả chỗ ở: tòa · phòng · giường. */
     static String placeOf(Registration registration) {
         return registration.getBuilding().getName() + " · Phòng " + registration.getRoom().getCode()
                 + " · Giường " + registration.getBed().getCode();

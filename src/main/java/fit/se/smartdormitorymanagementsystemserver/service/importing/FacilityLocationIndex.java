@@ -17,8 +17,10 @@ import org.springframework.http.HttpStatus;
  * lại an toàn giữa các transaction của từng dòng. Kiểm tra quan hệ cha/con và báo lỗi khi tên bị trùng.
  */
 public class FacilityLocationIndex {
+    /** Vị trí đã xác định: tòa, tầng, phòng. */
     public record Location(String buildingId, String floorId, String roomId) {}
 
+    /** Một mục trong chỉ mục vị trí. */
     private record Entry(String id, String name, String buildingId, String floorId) {}
 
     private final Map<String, List<Entry>> buildings = new HashMap<>();
@@ -26,6 +28,7 @@ public class FacilityLocationIndex {
     private final Map<String, List<Entry>> rooms = new HashMap<>();
     private final EnumLabelResolver labels;
 
+    /** Chỉ mục tòa/tầng/phòng theo id, mã và tên để tra vị trí khi nhập Excel. */
     public FacilityLocationIndex(
             List<Building> buildingList, List<Floor> floorList, List<Room> roomList, EnumLabelResolver labels) {
         this.labels = labels;
@@ -81,6 +84,7 @@ public class FacilityLocationIndex {
         return ids;
     }
 
+    /** Thêm mục vào chỉ mục theo các khóa đã chuẩn hóa. */
     private void add(Map<String, List<Entry>> index, Entry entry, String... keys) {
         for (String key : keys) {
             if (key == null || key.isBlank()) continue;
@@ -89,6 +93,7 @@ public class FacilityLocationIndex {
         }
     }
 
+    /** Tìm mục theo giá trị người dùng nhập (trong tòa cho trước); không thấy hoặc trùng thì báo lỗi. */
     private Entry find(Map<String, List<Entry>> index, String value, String buildingId, String label) {
         if (value == null || value.isBlank()) return null;
         List<Entry> matches = index.getOrDefault(labels.normalize(value), List.of()).stream()
@@ -99,6 +104,7 @@ public class FacilityLocationIndex {
         return matches.getFirst();
     }
 
+    /** Mục theo id. */
     private Entry byId(Map<String, List<Entry>> index, String id) {
         return index.getOrDefault(labels.normalize(id), List.of()).stream()
                 .filter(entry -> entry.id().equals(id))
@@ -106,10 +112,12 @@ public class FacilityLocationIndex {
                 .orElseThrow();
     }
 
+    /** Id của mục; null thì null. */
     private static String id(Entry entry) {
         return entry == null ? null : entry.id();
     }
 
+    /** Lỗi vị trí không hợp lệ. */
     private static ApiException invalid(String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, message, "INVALID_LOCATION", null);
     }

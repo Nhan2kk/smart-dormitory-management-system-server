@@ -12,9 +12,11 @@ import fit.se.smartdormitorymanagementsystemserver.models.RegistrationPaymentAtt
 import fit.se.smartdormitorymanagementsystemserver.models.SepayTransaction;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.SepayTransactionRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.BusinessNotifier;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationService;
+import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -26,10 +28,12 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Xử lý giao dịch chuyển khoản SePay: khớp mã thanh toán với đơn đăng ký/hóa đơn, ghi nhận đã thanh toán. */
 @Service
 public class SepayWebhookService {
     private final EntityReferenceResolver references;
@@ -45,23 +49,33 @@ public class SepayWebhookService {
     private final EntityManager entityManager;
     private final BillSepayPaymentHandler billPayments;
 
+    /** Tạo dịch vụ xử lý webhook SePay. */
     public SepayWebhookService(EntityReferenceResolver references, SepayProperties properties, ObjectMapper mapper, SepayTransactionRepository transactions,
             RegistrationPaymentAttemptRepository attempts, RegistrationRepository registrations,
             RegistrationService registrationService, RegistrationPaymentPublisher publisher, BusinessNotifier notifier,
             EntityManager entityManager, BillSepayPaymentHandler billPayments) {
         this.references = references;
-        this.properties = properties; this.mapper = mapper; this.transactions = transactions;
-        this.attempts = attempts; this.registrations = registrations; this.registrationService = registrationService;
-        this.publisher = publisher; this.notifier = notifier;
+        this.properties = properties;
+        this.mapper = mapper;
+        this.transactions = transactions;
+        this.attempts = attempts;
+        this.registrations = registrations;
+        this.registrationService = registrationService;
+        this.publisher = publisher;
+        this.notifier = notifier;
         this.entityManager = entityManager;
         this.billPayments = billPayments;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityPaymentAttemptRepository roomAttempts;
-    @org.springframework.beans.factory.annotation.Autowired
-    private fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService roomUtilities;
+    @Autowired
+    private RoomUtilityPaymentAttemptRepository roomAttempts;
+    @Autowired
+    private RoomUtilityService roomUtilities;
 
+    /**
+     * Lưu giao dịch (bỏ qua giao dịch trùng), tìm mã thanh toán và khớp với khoản cần thu;
+     * sai số tiền/không thấy mã thì chuyển sang cần BQL xem xét.
+     */
     @Transactional
     public void handle(byte[] rawBody) {
         SepayWebhookPayload payload;
@@ -84,10 +98,16 @@ public class SepayWebhookService {
         String raw = new String(rawBody, StandardCharsets.UTF_8);
         if (transactions.insertIfAbsent(payload.id(), raw, OffsetDateTime.now(ZoneOffset.UTC)) == 0) return;
         SepayTransaction tx = entityManager.find(SepayTransaction.class, payload.id());
-        tx.setId(payload.id()); tx.setGateway(payload.gateway()); tx.setAccountNumber(payload.accountNumber());
-        tx.setSubAccount(payload.subAccount()); tx.setCode(code); tx.setContent(payload.content());
-        tx.setReferenceCode(payload.referenceCode()); tx.setDescription(payload.description());
-        tx.setTransferType(payload.transferType()); tx.setTransferAmount(payload.transferAmount());
+        tx.setId(payload.id());
+        tx.setGateway(payload.gateway());
+        tx.setAccountNumber(payload.accountNumber());
+        tx.setSubAccount(payload.subAccount());
+        tx.setCode(code);
+        tx.setContent(payload.content());
+        tx.setReferenceCode(payload.referenceCode());
+        tx.setDescription(payload.description());
+        tx.setTransferType(payload.transferType());
+        tx.setTransferAmount(payload.transferAmount());
         tx.setRawPayload(raw);
         if (payload.transactionDate() != null) {
             try { tx.setTransactionDate(LocalDateTime.parse(payload.transactionDate(),
@@ -110,22 +130,27 @@ public class SepayWebhookService {
             transactions.saveAndFlush(tx);
             return;
         }
-        tx.setAttemptId(attempt.getId()); tx.setRegistration(attempt.getRegistration());
+        tx.setAttemptId(attempt.getId());
+        tx.setRegistration(attempt.getRegistration());
         var registration = registrations.findLockedById(attempt.getRegistration().getId()).orElse(null);
         if (registration != null) registrationService.expireIfNeeded(registration);
         if (registration == null || registration.getStatus() != RegistrationStatus.PENDING_PAYMENT) {
             review(tx, registration != null && registration.getStatus() == RegistrationStatus.APPROVED
-                    ? SepayReviewReason.ALREADY_PAID : SepayReviewReason.REGISTRATION_NOT_PENDING); return;
+                    ? SepayReviewReason.ALREADY_PAID : SepayReviewReason.REGISTRATION_NOT_PENDING);
+            return;
         }
         if (payload.transferAmount() != attempt.getAmountVnd()) {
             review(tx, SepayReviewReason.AMOUNT_MISMATCH); return;
         }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        attempt.setStatus(PaymentAttemptStatus.PAID); attempt.setPaidAt(now);
-        attempt.setSepayTransaction(references.sepayTransaction(payload.id())); attempts.save(attempt);
+        attempt.setStatus(PaymentAttemptStatus.PAID);
+        attempt.setPaidAt(now);
+        attempt.setSepayTransaction(references.sepayTransaction(payload.id()));
+        attempts.save(attempt);
         for (var other : attempts.findByRegistration_IdAndStatus(registration.getId(), PaymentAttemptStatus.PENDING)) {
             if (!other.getId().equals(attempt.getId())) {
-                other.setStatus(PaymentAttemptStatus.EXPIRED); attempts.save(other);
+                other.setStatus(PaymentAttemptStatus.EXPIRED);
+                attempts.save(other);
             }
         }
         registrationService.confirmPaidBySepay(registration, attempt, payload.id());
@@ -142,6 +167,7 @@ public class SepayWebhookService {
         return extractCode(payload);
     }
 
+    /** Mã thanh toán (tiền tố + 8 ký tự) trong nội dung chuyển khoản; không có thì null. */
     private String extractCode(SepayWebhookPayload payload) {
         String pattern = properties.getPaymentCodePrefix() + "[A-Z0-9]{8}";
         if (payload.code() != null && payload.code().toUpperCase(Locale.ROOT).matches(pattern))
@@ -152,6 +178,7 @@ public class SepayWebhookService {
         return match.find() ? match.group().toUpperCase(Locale.ROOT) : null;
     }
 
+    /** Đánh dấu giao dịch cần BQL xem xét kèm lý do. */
     private void review(SepayTransaction tx, SepayReviewReason reason) {
         tx.setProcessingStatus(SepayTransactionStatus.REVIEW_REQUIRED);
         tx.setReviewReason(reason);

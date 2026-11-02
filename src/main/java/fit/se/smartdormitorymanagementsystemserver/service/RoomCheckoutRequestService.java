@@ -62,6 +62,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -100,9 +101,10 @@ public class RoomCheckoutRequestService {
     private final RefundRecordingSupport refundRecordingSupport;
     private final AuditLogService auditLogService;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private RoomUtilityService roomUtilities;
 
+    /** Tạo dịch vụ yêu cầu trả phòng. */
     public RoomCheckoutRequestService(
             RoomCheckoutRequestRepository requestRepository,
             RoomCheckoutAssetEvaluationRepository assetEvaluationRepository,
@@ -146,6 +148,7 @@ public class RoomCheckoutRequestService {
         this.auditLogService = auditLogService;
     }
 
+    /** Sinh viên tạo yêu cầu trả phòng (kiểm tra cư trú, yêu cầu trùng, ngày trả); thông báo BQL. */
     @Transactional
     public RoomCheckoutRequestResponse create(RoomCheckoutRequestCreateRequest requestDto) {
         Student student = currentUserService.getCurrentStudent();
@@ -205,6 +208,7 @@ public class RoomCheckoutRequestService {
         return toResponse(saved);
     }
 
+    /** Loại yêu cầu lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private static RoomCheckoutRequestType parseRequestType(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -247,8 +251,8 @@ public class RoomCheckoutRequestService {
                 null, Map.of("status", "pending", "requestType", "term_end"),
                 Map.of("expectedCheckoutDate", stayEndDate.toString(),
                         "preferredInspectionDate", saved.getPreferredInspectionDate().toString()));
-        String end = stayEndDate.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        String inspect = saved.getPreferredInspectionDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String end = stayEndDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String inspect = saved.getPreferredInspectionDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         notifyStudent(saved, "TERM_END_CREATED", "Sắp hết kỳ lưu trú",
                 "Kỳ lưu trú của bạn kết thúc ngày " + end + ". Hệ thống đã tạo yêu cầu trả phòng, ngày kiểm tra phòng đề xuất "
                         + inspect + ". Nếu đã đăng ký kỳ sau ở giường khác, vẫn cần trả giường hiện tại.",
@@ -260,6 +264,7 @@ public class RoomCheckoutRequestService {
         return saved;
     }
 
+    /** Yêu cầu trả phòng của sinh viên (đã đồng bộ quyết toán). */
     @Transactional
     public PageResponse<RoomCheckoutRequestResponse> getMine(int page, int size) {
         validatePage(page, size);
@@ -269,6 +274,7 @@ public class RoomCheckoutRequestService {
         return PageResponse.from(result.map(this::syncSettlement).map(this::toResponse));
     }
 
+    /** Chi tiết yêu cầu; sinh viên chỉ xem yêu cầu của mình. */
     @Transactional
     public RoomCheckoutRequestResponse getById(String id) {
         RoomCheckoutRequest request = findOrThrow(id);
@@ -279,6 +285,7 @@ public class RoomCheckoutRequestService {
         return toResponse(syncSettlement(request));
     }
 
+    /** Tìm yêu cầu theo từ khóa, trạng thái, tòa, phòng; không lọc loại. */
     @Transactional
     public PageResponse<RoomCheckoutRequestResponse> search(
             int page, int size, String keyword, String status, String buildingId, String roomId) {
@@ -341,10 +348,12 @@ public class RoomCheckoutRequestService {
                 recipientOf(request.studentId()));
     }
 
+    /** Thông tin nhận hoàn trả của sinh viên. */
     private RefundRecipientResponse recipientOf(String studentId) {
         return studentRepository.findById(studentId).map(RefundRecipientResponse::from).orElse(null);
     }
 
+    /** Giá trị dương hoặc null. */
     private static BigDecimal positiveOrNull(BigDecimal value) {
         return value.signum() > 0 ? value : null;
     }
@@ -567,6 +576,7 @@ public class RoomCheckoutRequestService {
         return toResponse(saved);
     }
 
+    /** Từ chối yêu cầu đang chờ; thông báo và ghi nhật ký. */
     @Transactional
     public RoomCheckoutRequestResponse reject(String id, RoomCheckoutProcessRequest processRequest) {
         currentUserService.requireStaff();
@@ -672,6 +682,7 @@ public class RoomCheckoutRequestService {
         return finalized;
     }
 
+    /** Đồng bộ trạng thái quyết toán của yêu cầu (hết nợ, đến ngày trả phòng) và lưu nếu đổi. */
     private RoomCheckoutRequest syncSettlement(RoomCheckoutRequest request) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         boolean changed = false;
@@ -724,6 +735,7 @@ public class RoomCheckoutRequestService {
                 NotifyKind.WARNING);
     }
 
+    /** Đến ngày trả phòng thì cho sinh viên rời giường. */
     private void vacateIfDue(RoomCheckoutRequest request, OffsetDateTime now) {
         if (isCheckoutDatePassed(request)) {
             vacate(request, now, null);
@@ -830,6 +842,7 @@ public class RoomCheckoutRequestService {
                 content, kind, NotificationPriority.IMPORTANT, "/student/requests?kind=roomCheckout&id=" + request.getId());
     }
 
+    /** Gửi thông báo về yêu cầu trả phòng cho nhân viên. */
     private void notifyStaffKind(RoomCheckoutRequest request, String transition, String title, String content,
             NotifyKind kind) {
         notifier.staff("ROOM_CHECKOUT", request.getId(), transition, title, content,
@@ -837,10 +850,12 @@ public class RoomCheckoutRequestService {
                 "/requests/room-checkouts?id=" + request.getId());
     }
 
+    /** Giá trị hoặc 0 nếu null. */
     private static BigDecimal nullToZero(BigDecimal value) {
         return value != null ? value : BigDecimal.ZERO;
     }
 
+    /** Báo lỗi 409 nếu yêu cầu không ở trạng thái mong đợi. */
     private void requireStatus(RoomCheckoutRequest request, RoomCheckoutStatus expected, String message) {
         if (request.getStatus() != expected) {
             throw new ApiException(HttpStatus.CONFLICT, message);
@@ -858,6 +873,7 @@ public class RoomCheckoutRequestService {
         }
     }
 
+    /** Ghi nhật ký thao tác trên yêu cầu sau khi giao dịch commit. */
     private void audit(User actor, RoomCheckoutRequest request, String action, String description,
             Object before, Object after, Map<String, Object> metadata) {
         auditLogService.recordSuccessAfterCommit(
@@ -877,10 +893,12 @@ public class RoomCheckoutRequestService {
                 request.getId(), targetLabel(request), before, after, withStudent(request, metadata));
     }
 
+    /** Nhãn đối tượng nhật ký: tên (mã sinh viên). */
     private String targetLabel(RoomCheckoutRequest request) {
         return request.getStudentName() + " (" + request.getStudentCode() + ")";
     }
 
+    /** Metadata nhật ký kèm id sinh viên. */
     private Map<String, Object> withStudent(RoomCheckoutRequest request, Map<String, Object> metadata) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("studentId", request.studentId());
@@ -891,6 +909,7 @@ public class RoomCheckoutRequestService {
         return result;
     }
 
+    /** Ghi nhật ký kết quả kiểm tra tài sản và khoản đền bù. */
     private void auditInspection(User actor, RoomCheckoutRequest request, Inspection inspection,
             BigDecimal extraChargesTotal, BigDecimal debtOffset, boolean awaitingSettlement) {
         List<Map<String, Object>> assets = new ArrayList<>();
@@ -917,6 +936,7 @@ public class RoomCheckoutRequestService {
                 Map.of("status", awaitingSettlement ? "awaiting_settlement" : "inspected"), metadata);
     }
 
+    /** Sinh viên còn hóa đơn chưa thanh toán phát sinh trước khi xử lý. */
     private boolean hasOutstandingBills(RoomCheckoutRequest request) {
         OffsetDateTime cutoff = request.getProcessedAt();
         return billService.findAllForStudent(request.studentId()).stream()
@@ -960,6 +980,7 @@ public class RoomCheckoutRequestService {
                 .orElse(noData);
     }
 
+    /** Tiền phòng hoàn lại: số tiền, đơn giá, số tháng đã ở, còn lại, tổng. */
     private record RentRefund(
             BigDecimal amount,
             BigDecimal monthlyPrice,
@@ -1019,12 +1040,14 @@ public class RoomCheckoutRequestService {
         return new Inspection(evaluations, compensationTotal);
     }
 
+    /** Ghi người xử lý, ghi chú và thời điểm xử lý. */
     private void applyProcessing(RoomCheckoutRequest request, String note) {
         request.setProcessedNote(note);
         request.setProcessedBy(currentUserService.getCurrentUser().getUsername());
         request.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
     }
 
+    /** Chụp thông tin sinh viên và chỗ ở hiện tại vào yêu cầu. */
     private void applyStudentSnapshot(RoomCheckoutRequest request, Student student) {
         request.setStudent(student);
         request.setStudentCode(student.getStudentCode());
@@ -1052,6 +1075,7 @@ public class RoomCheckoutRequestService {
         request.setRemainingDebtAfterDeposit(outstandingDebt);
     }
 
+    /** Yêu cầu trả về kèm hóa đơn, tài sản, chứng từ và thông tin hoàn trả. */
     private RoomCheckoutRequestResponse toResponse(RoomCheckoutRequest request) {
         List<BillResponse> bills = billService.findAllForStudent(request.studentId()).stream()
                 .map(BillResponse::from)
@@ -1071,16 +1095,19 @@ public class RoomCheckoutRequestService {
                 recipientOf(request.studentId()));
     }
 
+    /** Yêu cầu theo id; không thấy thì 404. */
     private RoomCheckoutRequest findOrThrow(String id) {
         return requestRepository
                 .findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy yêu cầu"));
     }
 
+    /** Ngày hôm nay theo giờ Việt Nam. */
     private LocalDate today() {
         return LocalDate.now(VN_ZONE);
     }
 
+    /** Loại hư hao; bắt buộc khi tài sản có hư hao. */
     private HandoverIssueType parseIssueType(String value) {
         if (value == null || value.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "issueType không được để trống khi tài sản có hư hao");
@@ -1092,6 +1119,7 @@ public class RoomCheckoutRequestService {
         }
     }
 
+    /** Bên chịu chi phí từ chuỗi; sai thì 400. */
     private CostResponsibility parseCostResponsibility(String value) {
         try {
             return CostResponsibility.fromWireValue(value);
@@ -1100,6 +1128,7 @@ public class RoomCheckoutRequestService {
         }
     }
 
+    /** Điều kiện tìm yêu cầu theo từ khóa, trạng thái, tòa, phòng. */
     private Specification<RoomCheckoutRequest> buildSpecification(
             String keyword, RoomCheckoutStatus status, String buildingId, String roomId) {
         Specification<RoomCheckoutRequest> specification = (root, query, cb) -> cb.conjunction();
@@ -1123,6 +1152,7 @@ public class RoomCheckoutRequestService {
         return specification;
     }
 
+    /** Chuỗi đã cắt khoảng trắng; rỗng thì null. */
     private String normalize(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -1130,6 +1160,7 @@ public class RoomCheckoutRequestService {
         return value.trim();
     }
 
+    /** Trạng thái lọc; rỗng hoặc all thì không lọc, sai thì 400. */
     private RoomCheckoutStatus parseStatus(String value) {
         if (value == null || value.isBlank() || value.equalsIgnoreCase("all")) {
             return null;
@@ -1141,6 +1172,7 @@ public class RoomCheckoutRequestService {
         }
     }
 
+    /** Trang ≥ 0 và kích thước 1–100. */
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(

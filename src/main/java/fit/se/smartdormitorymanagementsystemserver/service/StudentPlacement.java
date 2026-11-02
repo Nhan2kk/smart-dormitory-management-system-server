@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 final class StudentPlacement {
     private static final Pattern NUMBER = Pattern.compile("\\d+");
 
+    /** Lớp tiện ích, không tạo đối tượng. */
     private StudentPlacement() {}
 
     /** Vào ở mới (đăng ký được duyệt): gán vị trí, ngày bắt đầu và xoá ngày kết thúc của lần ở trước. */
