@@ -2,7 +2,9 @@ package fit.se.smartdormitorymanagementsystemserver.service.payment;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.RegistrationPaymentEvent;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.RoomUtilityPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import java.util.Collection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -29,6 +31,11 @@ public class RegistrationPaymentPublisher {
     /** Báo thay đổi thanh toán hóa đơn. */
     public void publishBill(String studentId, BillPaymentEvent event) {
         sendAfterCommit(studentId, "/queue/bill-payments", event);
+    }
+
+    /** Báo hóa đơn điện nước phòng đã thanh toán cho từng thành viên (ai đang mở QR cũng thấy ngay). */
+    public void publishRoomUtility(Collection<String> studentIds, RoomUtilityPaymentEvent event) {
+        studentIds.forEach(studentId -> sendAfterCommit(studentId, "/queue/room-utility-payments", event));
     }
 
     /** Gửi tới hàng đợi riêng của sinh viên sau khi commit (gửi ngay nếu không có giao dịch). */

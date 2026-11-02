@@ -6,7 +6,7 @@ Ngày cập nhật: 29/10/2026. Đã triển khai mã nguồn và kiểm thử b
 
 ADMIN mở **Developer tools → Giám sát Redis & API**, route frontend `/settings/observability`.
 
-- **Giới hạn API**: các lượt `BLOCKED`, Redis mất kết nối và phục hồi. Những lượt bị chặn cùng user/method/key API/instance được tổng hợp trong từng khoảng 10 giây; `count` là số lượt, Request ID là một mẫu trong nhóm. Request được cho qua không tạo một dòng log riêng.
+- **Giới hạn API**: chỉ lưu sự kiện Redis mất kết nối (`REDIS_UNAVAILABLE`) và kết nối lại (`REDIS_RECOVERED`), ghi khi trạng thái thay đổi. Lượt bị chặn 429 chỉ trả lỗi cho client và tăng metric `read_rate_limit.requests{outcome=blocked}`, không ghi vào kho log.
 - **Log Redis**: stdout/stderr của container Redis, gồm khởi động, restart, cảnh báo và lỗi server. Đây không phải lịch sử tất cả command hoặc bản sao `MONITOR`/`SLOWLOG`.
 - Ba trạng thái độc lập: kết nối Redis, bộ thu log và MongoDB lưu lịch sử. Redis có thể vẫn chạy khi collector mất kết nối. Không có log mới trên Redis ít hoạt động không tự chứng minh collector bị lỗi.
 
@@ -60,7 +60,7 @@ docker compose exec -T redis redis-cli ping
 docker compose logs --tail=100 redis redis-log-collector backend
 ```
 
-Kết quả Redis mong đợi là `PONG`. Lần build đầu cần mạng để lấy image/cài plugin collector. Rebuild/deploy frontend cùng thay đổi này để có menu và route mới. Đăng nhập ADMIN để kiểm tra cả hai tab; tạo 6 lần gọi nhanh cùng API danh sách bằng cùng user để thấy 429 và nhóm BLOCKED. Log Redis xuất hiện từ lúc pipeline được bật, không tự nhập toàn bộ log cũ.
+Kết quả Redis mong đợi là `PONG`. Lần build đầu cần mạng để lấy image/cài plugin collector. Rebuild/deploy frontend cùng thay đổi này để có menu và route mới. Đăng nhập ADMIN để kiểm tra cả hai tab; tạo 6 lần gọi nhanh cùng API danh sách bằng cùng user để thấy 429 (không tạo dòng log); dừng Redis để thấy REDIS_UNAVAILABLE rồi bật lại để thấy REDIS_RECOVERED. Log Redis xuất hiện từ lúc pipeline được bật, không tự nhập toàn bộ log cũ.
 
 Không mở firewall Google Cloud hoặc publish Docker cho **6379**, **24224**, **24220**. Cổng forward 24224 chỉ bind loopback cho Docker logging driver; monitor collector chỉ dùng trong mạng Compose. Production public HTTPS 443 qua reverse proxy/load balancer theo [DEPLOY_GCP.md](../DEPLOY_GCP.md). Cổng backend 8080 hiện được Compose publish cho demo; tài liệu GCP hướng dẫn đóng truy cập Internet khi chuyển production. Các cổng nội bộ này không cần rule firewall riêng trên GCE. Xem [mạng Compose](https://docs.docker.com/compose/how-tos/networking/) và [mạng/firewall Compute Engine](https://docs.cloud.google.com/compute/docs/networking/network-overview).
 

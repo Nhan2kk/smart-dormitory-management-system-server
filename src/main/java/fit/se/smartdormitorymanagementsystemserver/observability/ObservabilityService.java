@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 /** Đọc sự kiện giới hạn tần suất, log Redis và tình trạng các nguồn giám sát. */
 @Service
 public class ObservabilityService {
-    private static final Set<String> EVENT_TYPES = Set.of("BLOCKED", "REDIS_UNAVAILABLE", "REDIS_RECOVERED");
+    private static final Set<String> EVENT_TYPES = Set.of("REDIS_UNAVAILABLE", "REDIS_RECOVERED");
     private static final Set<String> LEVELS = Set.of("DEBUG", "INFO", "WARN", "ERROR", "UNKNOWN");
     private final Optional<ObservabilityMongoStore> store;
     private final ObservabilityProperties properties;
@@ -141,13 +141,14 @@ public class ObservabilityService {
             addEnum(filters, "level", request.level(), LEVELS);
         } else {
             addExact(filters, "apiKey", request.apiKey());
-            addExact(filters, "userId", request.userId());
+            // Chỉ trả sự kiện kết nối Redis; bản ghi 429 (BLOCKED) cũ còn trong kho cho tới khi hết hạn bị ẩn.
+            filters.add(in("eventType", EVENT_TYPES));
             addEnum(filters, "eventType", request.eventType(), EVENT_TYPES);
         }
         if (request.keyword() != null && !request.keyword().isBlank()) {
             if (request.keyword().length() > 100) throw new ApiException(HttpStatus.BAD_REQUEST, "Từ khóa quá dài.");
             var pattern = Pattern.compile(Pattern.quote(request.keyword().trim()), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-            filters.add(logs ? regex("message", pattern) : or(regex("apiKey", pattern), regex("requestId", pattern), regex("route", pattern), regex("userId", pattern)));
+            filters.add(logs ? regex("message", pattern) : or(regex("apiKey", pattern), regex("message", pattern)));
         }
         return new QuerySpec(and(filters), page, size);
     }
@@ -166,11 +167,9 @@ public class ObservabilityService {
 
     /** Chuyển bản ghi MongoDB thành sự kiện trả về (đã làm sạch chuỗi). */
     private RateLimitEvent event(Document row) {
-        return new RateLimitEvent(id(row), instant(row, "occurredAt"), instant(row, "lastOccurredAt"),
+        return new RateLimitEvent(id(row), instant(row, "occurredAt"),
                 text(row, "environment", 100), text(row, "instance", 100), text(row, "eventType", 40),
-                text(row, "apiKey", 120), text(row, "httpMethod", 20), text(row, "route", 250),
-                text(row, "userId", 100), number(row, "count"), number(row, "retryAfterSeconds"),
-                text(row, "requestId", 100), text(row, "message", 4000));
+                text(row, "apiKey", 120), text(row, "httpMethod", 20), text(row, "message", 4000));
     }
 
     /** Chuyển bản ghi MongoDB thành log Redis trả về (đã làm sạch chuỗi). */
@@ -184,7 +183,6 @@ public class ObservabilityService {
     /** Trường chuỗi đã làm sạch và cắt độ dài. */
     private String text(Document row, String field, int max) { return ObservabilitySanitizer.text(Objects.toString(row.get(field), null), max); }
     /** Trường số; không phải số thì 0. */
-    private long number(Document row, String field) { return row.get(field) instanceof Number value ? value.longValue() : 0; }
     /** Trường thời gian; không phải ngày thì null. */
     private Instant instant(Document row, String field) { return row.get(field) instanceof Date value ? value.toInstant() : null; }
 

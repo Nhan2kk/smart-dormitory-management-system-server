@@ -22,6 +22,5 @@ public class ObservabilityProperties {
     @Min(16) @Max(10000) private int queueCapacity = 2048;
     @Min(1) @Max(500) private int batchSize = 200;
     @Min(100) @Max(10000) private long flushIntervalMillis = 1000;
-    @Min(1) @Max(60) private int aggregationSeconds = 10;
     private String collectorStatusUrl = "http://localhost:24220/api/plugins.json";
 }

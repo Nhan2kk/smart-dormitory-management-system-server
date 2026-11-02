@@ -13,23 +13,21 @@ public final class ObservabilityDtos {
     /** Bộ lọc log giám sát (thời gian, loại, API, mức log, phân trang). */
     public record Search(
             Instant from, Instant to,
-        /** Bộ lọc mặc định khi client không gửi body (trang đầu, kích thước mặc định). */
             @Min(0) @Max(10000) Integer page,
             @Min(1) @Max(500) Integer size,
             @Size(max = 120) String apiKey,
-            @Size(max = 100) String userId,
             @Size(max = 40) String eventType,
             @Size(max = 20) String level,
             @Size(max = 100) String instance,
             @Size(max = 100) String keyword) {
-        public static Search defaults() { return new Search(null, null, null, null, null, null, null, null, null, null); }
+        /** Bộ lọc mặc định khi client không gửi body (trang đầu, kích thước mặc định). */
+        public static Search defaults() { return new Search(null, null, null, null, null, null, null, null, null); }
     }
 
-    /** Một sự kiện giới hạn tần suất. */
+    /** Một sự kiện kết nối Redis (mất kết nối/kết nối lại) kèm API đang gọi khi phát hiện. */
     public record RateLimitEvent(
-            String id, Instant occurredAt, Instant lastOccurredAt, String environment, String instance,
-            String eventType, String apiKey, String httpMethod, String route, String userId,
-            long count, long retryAfterSeconds, String requestId, String message) {}
+            String id, Instant occurredAt, String environment, String instance,
+            String eventType, String apiKey, String httpMethod, String message) {}
 
     /** Một dòng log Redis. */
     public record RedisLog(

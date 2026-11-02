@@ -3,9 +3,6 @@ package fit.se.smartdormitorymanagementsystemserver.observability;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
@@ -50,23 +47,10 @@ public class ObservabilityEventWriter {
         executor.scheduleWithFixedDelay(this::flush, 0, properties.getFlushIntervalMillis(), TimeUnit.MILLISECONDS);
     }
 
-    /** Ghi sự kiện một request bị chặn vì vượt giới hạn (id người dùng được băm). */
-    public void blocked(String userId, String method, String apiKey, String route,
-            long retryAfterSeconds, String requestId) {
-        if (!properties.isEnabled()) return;
-        Instant now = Instant.now();
-        long bucket = now.getEpochSecond() / properties.getAggregationSeconds();
-        String identity = String.join("|", properties.getEnvironment(), properties.getInstance(),
-                userId, method, apiKey, Long.toString(bucket));
-        Document event = event("BLOCKED", apiKey, method, now)
-                .append("_id", hash(identity)).append("userId", ObservabilitySanitizer.text(userId, 100))
-                .append("route", ObservabilitySanitizer.text(route, 250))
-                .append("requestId", requestId).append("retryAfterSeconds", retryAfterSeconds)
-                .append("message", "Yêu cầu tải danh sách vượt hạn mức; các lượt gần nhau được tổng hợp.");
-        enqueue(event);
-    }
-
-    /** Ghi sự kiện Redis mất/khôi phục kết nối (chỉ khi trạng thái thay đổi). */
+    /**
+     * Ghi sự kiện Redis mất/khôi phục kết nối (chỉ khi trạng thái thay đổi). Đây là loại sự kiện duy nhất được
+     * lưu: các lượt bị chặn 429 chỉ trả lỗi cho client và đếm metric, không ghi vào kho log.
+     */
     public void redisAvailability(boolean up, String apiKey, String method) {
         String state = up ? "UP" : "DOWN";
         String previous = redisState.getAndSet(state);
@@ -138,14 +122,5 @@ public class ObservabilityEventWriter {
     @PreDestroy
     void stop() {
         if (executor != null) executor.shutdownNow();
-    }
-
-    /** Băm SHA-256 để không lưu id người dùng dạng gốc. */
-    private static String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 }

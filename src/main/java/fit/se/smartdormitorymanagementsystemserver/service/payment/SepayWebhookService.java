@@ -116,10 +116,16 @@ public class SepayWebhookService {
             catch (Exception ignored) { /* Preserve raw payload for reconciliation. */ }
         }
         if (roomAttempt != null) {
-            tx.setAttemptId(roomAttempt.getId());tx.setRoomUtilityBill(roomAttempt.getBill());
-            SepayReviewReason reason=roomUtilities.settle(roomAttempt,payload.transferAmount(),payload.id());
-            if(reason!=null) { review(tx,reason);return; }
-            tx.setProcessingStatus(SepayTransactionStatus.MATCHED);transactions.saveAndFlush(tx);return;
+            tx.setAttemptId(roomAttempt.getId());
+            tx.setRoomUtilityBill(roomAttempt.getBill());
+            SepayReviewReason reason = roomUtilities.settle(roomAttempt, payload.transferAmount(), payload.id());
+            if (reason != null) {
+                review(tx, reason);
+                return;
+            }
+            tx.setProcessingStatus(SepayTransactionStatus.MATCHED);
+            transactions.saveAndFlush(tx);
+            return;
         }
         if (billAttempt != null) {
             tx.setAttemptId(billAttempt.getId());

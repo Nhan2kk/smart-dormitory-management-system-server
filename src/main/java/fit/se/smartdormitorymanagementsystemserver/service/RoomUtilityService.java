@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.payment.RoomUtilityPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
@@ -15,6 +16,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityPaymentAtte
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilitySchedule;
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.PaymentCodeGenerator;
+import fit.se.smartdormitorymanagementsystemserver.service.payment.RegistrationPaymentPublisher;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.VietQrUrlBuilder;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.*;
 import java.math.BigDecimal;
@@ -39,7 +41,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @Transactional
 public class RoomUtilityService {
-    private final EntityReferenceResolver references;
+  private final EntityReferenceResolver references;
   public static final ZoneId ZONE = BillMilestoneCalculator.ZONE;
   private final RoomRepository rooms;
   private final BedRepository beds;
@@ -57,6 +59,7 @@ public class RoomUtilityService {
   private final AttachmentService attachments;
   private final RoomUtilityDirectory directory;
   private final RoomUtilityNotifier notifier;
+  private final RegistrationPaymentPublisher paymentPublisher;
   private final BillMilestoneCalculator calculator;
   private final RoomUtilityScheduleService schedules;
   private final RoomUtilitySuspensionService suspension;
@@ -807,12 +810,18 @@ public class RoomUtilityService {
     return assembler.toDto(b);
   }
 
-  /** Đánh dấu đã thanh toán: dừng mọi bước xử lý và cập nhật trạng thái dịch vụ (cần khôi phục?). */
+  /** Đánh dấu đã thanh toán: dừng mọi bước xử lý, cập nhật trạng thái dịch vụ và báo realtime cho cả phòng. */
   private void markPaid(RoomUtilityBill b, Instant now) {
     b.setStatus(RoomUtilityBill.STATUS_PAID);
     b.setPaidAt(now);
     suspension.onBillPaid(b, now);
     b.refreshStage();
+    // Đẩy realtime sau commit cho mọi thành viên: ai đang mở QR của hóa đơn này đều chuyển sang đã thanh toán.
+    paymentPublisher.publishRoomUtility(
+        directory.billRecipients(b),
+        new RoomUtilityPaymentEvent(
+            b.getId(), b.roomId(), b.getStatus(), b.getPaymentMethod(), now,
+            b.getAmount().longValueExact()));
   }
 
   // ── Tạm ngưng dịch vụ (BQL xác nhận) ───────────────────────────────────────────────
