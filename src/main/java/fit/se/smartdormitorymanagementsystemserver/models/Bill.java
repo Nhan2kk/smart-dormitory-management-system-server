@@ -12,6 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Hóa đơn (lệ phí, bồi thường, quyết toán) (bảng bills). */
 @Data
 @Entity
 @Table(name = "bills")
@@ -74,6 +75,7 @@ public class Bill {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -84,11 +86,13 @@ public class Bill {
         updatedAt = now;
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }

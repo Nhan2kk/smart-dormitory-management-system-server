@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 
+/** Nội dung, đối tượng nhận và lịch gửi của thông báo. */
 public record AnnouncementRequest(
         @NotBlank @Size(max = 200) String title,
         @NotBlank @Size(max = 300) String content,

@@ -20,6 +20,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Cấu hình trợ lý chat AI (bảng chat_ai_configurations). */
 @Data
 @Entity
 @Table(name = "chat_ai_configurations")
@@ -69,12 +70,14 @@ public class ChatAiConfiguration {
     @EqualsAndHashCode.Exclude
     private User updatedBy;
 
+    /** Trước khi lưu: ghi thời điểm cập nhật. */
     @PrePersist
     @PreUpdate
     void updateTimestamp() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id người cập nhật (đọc từ quan hệ, không nạp entity). */
     public String updatedById() {
         return updatedBy == null ? null : updatedBy.getId();
     }

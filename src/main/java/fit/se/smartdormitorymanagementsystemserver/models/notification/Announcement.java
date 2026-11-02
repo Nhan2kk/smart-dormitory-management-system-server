@@ -12,6 +12,7 @@ import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+/** Thông báo chung (collection announcements). */
 @Data
 @Document(collection = "announcements")
 public class Announcement {

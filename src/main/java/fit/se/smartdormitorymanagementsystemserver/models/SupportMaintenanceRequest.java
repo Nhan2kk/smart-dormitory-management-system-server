@@ -17,6 +17,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Yêu cầu sửa chữa/bảo trì (bảng support_maintenance_requests). */
 @Data
 @Entity
 @Table(name = "support_maintenance_requests")
@@ -160,6 +161,7 @@ public class SupportMaintenanceRequest {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật, ghi thời điểm gửi. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -174,19 +176,23 @@ public class SupportMaintenanceRequest {
         updatedAt = now;
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }
 
+    /** Id hóa đơn (đọc từ quan hệ, không nạp entity). */
     public String billId() {
         return bill == null ? null : bill.getId();
     }
 
+    /** Id tài sản trong biên bản nhận phòng (đọc từ quan hệ, không nạp entity). */
     public String originCheckInAssetId() {
         return originCheckInAsset == null ? null : originCheckInAsset.getId();
     }

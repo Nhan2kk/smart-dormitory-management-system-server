@@ -1,13 +1,14 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.iot;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** Kết luận và ghi chú khi đóng sự cố IoT. */
 @Data
 @Builder
 @NoArgsConstructor

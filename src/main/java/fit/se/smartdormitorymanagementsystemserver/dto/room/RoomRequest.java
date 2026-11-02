@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 
+/** Thông tin phòng khi thêm/sửa. */
 public record RoomRequest(
         @NotBlank(message = "code không được để trống") String code,
         @NotBlank(message = "buildingId không được để trống") String buildingId,

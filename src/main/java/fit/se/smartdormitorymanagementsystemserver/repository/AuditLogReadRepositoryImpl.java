@@ -19,20 +19,24 @@ public class AuditLogReadRepositoryImpl implements AuditLogReadRepository {
     private final MongoOperations mongo;
     private final AuditLogDocumentSanitizer sanitizer = new AuditLogDocumentSanitizer();
 
+    /** Tạo repository đọc nhật ký dùng MongoOperations. */
     public AuditLogReadRepositoryImpl(MongoOperations mongo) {
         this.mongo = mongo;
     }
 
+    /** 100 thao tác mới nhất trong nhật ký. */
     @Override
     public List<AuditLog> findTop100ByOrderByOccurredAtDesc() {
         return findLatest(new Query());
     }
 
+    /** 100 thao tác mới nhất của một nhóm nhật ký. */
     @Override
     public List<AuditLog> findTop100ByCategoryOrderByOccurredAtDesc(String category) {
         return findLatest(Query.query(Criteria.where("category").is(category)));
     }
 
+    /** Đọc nhật ký theo truy vấn, chịu được bản ghi cũ khác cấu trúc. */
     private List<AuditLog> findLatest(Query query) {
         query.with(Sort.by(Sort.Direction.DESC, OCCURRED_AT)).limit(LATEST_LIMIT);
         String collection = mongo.getCollectionName(AuditLog.class);

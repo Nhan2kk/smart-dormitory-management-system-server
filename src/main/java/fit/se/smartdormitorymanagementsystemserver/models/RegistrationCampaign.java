@@ -28,6 +28,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 
+/** Đợt đăng ký (bảng registration_campaigns). */
 @Getter
 @Setter
 @Entity
@@ -113,6 +114,7 @@ public class RegistrationCampaign {
         return stayStartDate != null && stayEndDate != null;
     }
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -123,6 +125,7 @@ public class RegistrationCampaign {
         updatedAt = now;
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);

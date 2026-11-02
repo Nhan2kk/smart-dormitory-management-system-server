@@ -12,6 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Đơn đăng ký ở KTX (bảng registrations). */
 @Data
 @Entity
 @Table(name = "registrations")
@@ -132,6 +133,7 @@ public class Registration {
         return pricingPeriod == null && stayEndDate != null && totalMonths != null;
     }
 
+    /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -142,11 +144,13 @@ public class Registration {
         updatedAt = now;
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }

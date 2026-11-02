@@ -23,15 +23,19 @@ public record ChatAiDataBlock(
         long totalRows,
         OffsetDateTime generatedAt) {
 
+    /** Một chỉ số trong khối dữ liệu (khóa, giá trị, định dạng hiển thị). */
     public record Stat(String key, Object value, String format) {}
 
+    /** Một cột trong bảng dữ liệu (khóa, định dạng hiển thị). */
     public record Column(String key, String format) {}
 
+    /** Khối dữ liệu dạng danh sách chỉ số. */
     public static ChatAiDataBlock stats(String titleKey, String scope, List<Stat> stats) {
         return new ChatAiDataBlock(
                 "stats", titleKey, scope, stats, List.of(), List.of(), stats.size(), OffsetDateTime.now());
     }
 
+    /** Khối dữ liệu dạng bảng (cột và dòng). */
     public static ChatAiDataBlock table(
             String titleKey, String scope, List<Column> columns, List<Map<String, Object>> rows, long totalRows) {
         return new ChatAiDataBlock(

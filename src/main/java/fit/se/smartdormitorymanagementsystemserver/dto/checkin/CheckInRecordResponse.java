@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/** Biên bản nhận phòng kèm danh sách tài sản và các thao tác được phép. */
 public record CheckInRecordResponse(
         String id,
         String registrationId,
@@ -37,6 +38,7 @@ public record CheckInRecordResponse(
         boolean canSubmit,
         boolean bedHandoverPending) {
 
+    /** Bản sao kèm ngày được nhận phòng và việc có được xác nhận/đang chờ bàn giao. */
     public CheckInRecordResponse withAvailability(LocalDate from, boolean submit, boolean handoverPending) {
         return new CheckInRecordResponse(id, registrationId, studentId, roomId, roomCode, bedId, bedCode, building,
                 floor, roomType, expectedCheckInDate, actualCheckInDate, stayStartDate, status, assets,
@@ -44,6 +46,7 @@ public record CheckInRecordResponse(
                 roomTransferRequestId, previousLocation, from, submit, handoverPending);
     }
 
+    /** Tạo dữ liệu trả về từ entity. */
     public static CheckInRecordResponse from(
             CheckInRecord record, List<HandoverAssetResponse> assets, RoomTransferLocationResponse previousLocation) {
         return new CheckInRecordResponse(

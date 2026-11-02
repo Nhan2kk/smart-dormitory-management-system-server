@@ -10,6 +10,7 @@ public record StudentRegulationResponse(
         String fileUrl,
         String contentType,
         OffsetDateTime updatedAt) {
+    /** Rút gọn văn bản nội quy để hiển thị cho sinh viên. */
     public static StudentRegulationResponse from(RegulationDocumentResponse document) {
         return new StudentRegulationResponse(
                 document.id(),

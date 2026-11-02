@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.student;
 
 import fit.se.smartdormitorymanagementsystemserver.models.StudentEmergencyContact;
 
+/** Người liên hệ khẩn cấp của sinh viên. */
 public record StudentEmergencyContactResponse(
         String id,
         String fullName,
@@ -9,6 +10,7 @@ public record StudentEmergencyContactResponse(
         String phone,
         String address) {
 
+    /** Tạo dữ liệu trả về từ StudentEmergencyContact. */
     public static StudentEmergencyContactResponse from(StudentEmergencyContact contact) {
         return new StudentEmergencyContactResponse(
                 contact.getId(),

@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Thiết bị IoT (bảng iot_devices). */
 @Data
 @Entity
 @Table(name = "iot_devices")
@@ -70,6 +71,7 @@ public class IotDevice {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -83,11 +85,13 @@ public class IotDevice {
         }
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id phòng (đọc từ quan hệ, không nạp entity). */
     public String roomId() {
         return room == null ? null : room.getId();
     }

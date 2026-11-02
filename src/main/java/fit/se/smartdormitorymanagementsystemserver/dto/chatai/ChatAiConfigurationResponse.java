@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.ChatAiConfiguration;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/** Cấu hình chat AI đang áp dụng. */
 public record ChatAiConfigurationResponse(
         boolean enabled,
         boolean regulationsOnly,
@@ -16,6 +17,7 @@ public record ChatAiConfigurationResponse(
         List<QuickQuestionResponse> quickQuestions,
         OffsetDateTime updatedAt) {
 
+    /** Tạo dữ liệu trả về từ ChatAiConfiguration. */
     public static ChatAiConfigurationResponse from(ChatAiConfiguration configuration) {
         return new ChatAiConfigurationResponse(
                 configuration.isEnabled(),
@@ -35,7 +37,9 @@ public record ChatAiConfigurationResponse(
                 configuration.getUpdatedAt());
     }
 
+    /** Một nguồn dữ liệu của chat AI và trạng thái bật/tắt. */
     public record DataSourceResponse(String id, String labelKey, boolean enabled) {}
 
+    /** Một câu hỏi gợi ý đã cấu hình. */
     public record QuickQuestionResponse(String id, String textKey) {}
 }

@@ -10,9 +10,12 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Truy cập dữ liệu nhân viên (PostgreSQL). */
 public interface EmployeeRepository extends JpaRepository<Employee, String>, JpaSpecificationExecutor<Employee> {
+    /** Có bản ghi nào theo employeeCode. */
     boolean existsByEmployeeCode(String code);
 
+    /** Đếm bản ghi theo role và active = true và deletedAt là null. */
     long countByRoleAndActiveTrueAndDeletedAtIsNull(UserRole role);
 
     /** Khóa hồ sơ nhân viên chưa bị xóa mềm trước khi cập nhật. */

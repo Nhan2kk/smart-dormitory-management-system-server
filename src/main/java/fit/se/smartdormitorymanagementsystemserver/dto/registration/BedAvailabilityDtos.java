@@ -1,12 +1,14 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.registration;
 
 import jakarta.validation.constraints.NotBlank;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
 /** DTO cho luồng chọn giường realtime khi đăng ký KTX. */
 public final class BedAvailabilityDtos {
+    /** Lớp gom DTO, không tạo đối tượng. */
     private BedAvailabilityDtos() {}
 
     /** {@code renew}: client tự gia hạn lượt đang giữ (không tạo lượt mới khi lượt cũ đã hết). */
@@ -36,7 +38,7 @@ public final class BedAvailabilityDtos {
             Map<String, Long> buildings,
             OffsetDateTime at,
             /** Giường đang có người nhưng đặt trước được cho kỳ của đợt: [bedId → ngày trống "yyyy-MM-dd"]. */
-            Map<String, java.time.LocalDate> preBookableBeds) {}
+            Map<String, LocalDate> preBookableBeds) {}
 
     /**
      * Phát lên {@code /topic/registration/beds} mỗi khi một giường đổi trạng thái hoặc được giữ/nhả.

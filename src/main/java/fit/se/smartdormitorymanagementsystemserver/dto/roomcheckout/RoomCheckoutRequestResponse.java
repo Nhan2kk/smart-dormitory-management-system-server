@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/** Yêu cầu trả phòng kèm trạng thái, kiểm tra tài sản và dòng thời gian xử lý. */
 public record RoomCheckoutRequestResponse(
         String id,
         String studentId,
@@ -84,6 +85,7 @@ public record RoomCheckoutRequestResponse(
         /** "normal" | "term_end" (Hết kỳ — hệ thống tạo, không tự hết hạn). */
         String requestType) {
 
+    /** Tạo dữ liệu trả về từ entity. */
     public static RoomCheckoutRequestResponse from(
             RoomCheckoutRequest request,
             List<AttachmentSummaryResponse> attachments,
@@ -154,6 +156,7 @@ public record RoomCheckoutRequestResponse(
                 request.getRequestType() != null ? request.getRequestType().name().toLowerCase() : "normal");
     }
 
+    /** Dòng thời gian các bước xử lý của yêu cầu. */
     private static List<RequestTimelineItem> buildHistory(RoomCheckoutRequest request) {
         List<RequestTimelineItem> history = new ArrayList<>();
         history.add(new RequestTimelineItem("submitted", request.getSubmittedAt(), null));

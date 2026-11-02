@@ -11,6 +11,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** Sự cố IoT Service gửi sang (loại, mức độ, điểm rủi ro, lý do). */
 @Data
 @Builder
 @NoArgsConstructor

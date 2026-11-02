@@ -26,6 +26,7 @@ import lombok.ToString;
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_role_permission",
                 columnNames = {"role", "permission_code"}))
+/** Quyền của vai trò. */
 public class RolePermission {
     @Id
     @Column(length = 36, nullable = false, updatable = false)
@@ -49,6 +50,7 @@ public class RolePermission {
     @Column(name = "granted_by", nullable = false, length = 36)
     private String grantedByValue;
 
+    /** Gán người cấp quyền; null nghĩa là hệ thống cấp (lưu giá trị cũ 'SYSTEM'). */
     public void setGrantedBy(User actor) {
         this.grantedBy = actor;
         this.grantedByValue = actor == null ? "SYSTEM" : actor.getId();
@@ -64,6 +66,7 @@ public class RolePermission {
     @Column(name = "granted_at", nullable = false)
     private OffsetDateTime grantedAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm cấp quyền. */
     @PrePersist
     void prePersist() {
         if (id == null || id.isBlank()) id = UUID.randomUUID().toString();
@@ -71,10 +74,12 @@ public class RolePermission {
         if (grantedAt == null) grantedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id người cấp quyền (đọc từ quan hệ, không nạp entity). */
     public String grantedById() {
         return grantedBy == null ? null : grantedBy.getId();
     }
 
+    /** Id cấu hình quyền (đọc từ quan hệ, không nạp entity). */
     public String configurationId() {
         return configuration == null ? null : configuration.getId();
     }

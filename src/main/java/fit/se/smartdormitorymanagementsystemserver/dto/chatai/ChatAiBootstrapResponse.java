@@ -14,5 +14,6 @@ public record ChatAiBootstrapResponse(
         List<QuickQuestionResponse> quickQuestions,
         String dataScope,
         List<QuickQuestionResponse> dataQuickQuestions) {
+    /** Một câu hỏi gợi ý hiển thị trong khung chat. */
     public record QuickQuestionResponse(String id, String textKey) {}
 }

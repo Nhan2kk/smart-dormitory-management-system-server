@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 
+/** Phiên bản biểu giá điện/nước (bảng utility_tariff_version). */
 @Entity
 @Table(name = "utility_tariff_version", indexes = @Index(name = "idx_utility_tariff_lookup", columnList = "commodity,effective_from,status"))
 @Getter @Setter
@@ -56,20 +57,28 @@ public class UtilityTariffVersion {
         if (createdAt == null) createdAt = OffsetDateTime.now();
         updatedAt = createdAt;
     }
-    @PreUpdate void touch() { updatedAt = OffsetDateTime.now(); }
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
+    @PreUpdate
+    void touch() {
+        updatedAt = OffsetDateTime.now();
+    }
 
+    /** Id người tạo (đọc từ quan hệ, không nạp entity). */
     public String createdById() {
         return creator == null ? null : creator.getId();
     }
 
+    /** Id người kích hoạt (đọc từ quan hệ, không nạp entity). */
     public String activatedById() {
         return activator == null ? null : activator.getId();
     }
 
+    /** Gán người tạo phiên bản biểu giá. */
     public void setCreator(User actor) {
         this.creator = actor;
     }
 
+    /** Gán người kích hoạt phiên bản biểu giá. */
     public void setActivator(User actor) {
         this.activator = actor;
     }

@@ -1,31 +1,46 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+/** Truy cập dữ liệu phòng (PostgreSQL). */
 public interface RoomRepository
         extends JpaRepository<Room, String>, JpaSpecificationExecutor<Room> {
-    @org.springframework.data.jpa.repository.Query("select item.id,item.code from Room item order by item.code")
-    java.util.List<Object[]> findRepresentativeFilterOptions();
+    /** Id và mã các phòng cho ô lọc màn hình chọn trưởng phòng. */
+    @Query("select item.id,item.code from Room item order by item.code")
+    List<Object[]> findRepresentativeFilterOptions();
 
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select r from Room r where r.id = :id")
-    java.util.Optional<Room> findUtilityLockedById(@org.springframework.data.repository.query.Param("id") String id);
+    /** Phòng theo id, khóa ghi để chốt/phát hành điện nước không chạy trùng. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Room r where r.id = :id")
+    Optional<Room> findUtilityLockedById(@Param("id") String id);
 
+    /** Các bản ghi theo buildingId. */
     List<Room> findByBuildingId(String buildingId);
 
+    /** Các bản ghi theo floorId. */
     List<Room> findByFloorId(String floorId);
 
+    /** Đếm bản ghi theo buildingId. */
     long countByBuildingId(String buildingId);
 
+    /** Đếm bản ghi theo floorId. */
     long countByFloorId(String floorId);
 
+    /** Có bản ghi nào theo code (không phân biệt hoa thường). */
     boolean existsByCodeIgnoreCase(String code);
 
+    /** Có bản ghi nào theo code (không phân biệt hoa thường) và id khác. */
     boolean existsByCodeIgnoreCaseAndIdNot(String code, String id);
 
-    java.util.Optional<Room> findByCodeIgnoreCase(String code);
+    /** Bản ghi theo code (không phân biệt hoa thường). */
+    Optional<Room> findByCodeIgnoreCase(String code);
 }
 

@@ -137,6 +137,7 @@ public class ResidencyRecord {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -148,18 +149,22 @@ public class ResidencyRecord {
         createdAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }
 
+    /** Id đơn đăng ký (đọc từ quan hệ, không nạp entity). */
     public String registrationId() {
         return registration == null ? null : registration.getId();
     }
 
+    /** Id yêu cầu chuyển phòng (đọc từ quan hệ, không nạp entity). */
     public String roomTransferRequestId() {
         return roomTransferRequest == null ? null : roomTransferRequest.getId();
     }
 
+    /** Id yêu cầu trả phòng (đọc từ quan hệ, không nạp entity). */
     public String roomCheckoutRequestId() {
         return roomCheckoutRequest == null ? null : roomCheckoutRequest.getId();
     }

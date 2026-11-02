@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Lượt thanh toán lệ phí đăng ký (bảng registration_payment_attempts). */
 @Data
 @Entity
 @Table(name = "registration_payment_attempts", indexes = @Index(name = "idx_payment_attempt_registration", columnList = "registration_id"))
@@ -40,6 +41,7 @@ public class RegistrationPaymentAttempt {
     }
     @PreUpdate void update() { updatedAt = OffsetDateTime.now(ZoneOffset.UTC); }
 
+    /** Id giao dịch SePay (đọc từ quan hệ, không nạp entity). */
     public Long sepayTransactionId() {
         return sepayTransaction == null ? null : sepayTransaction.getId();
     }

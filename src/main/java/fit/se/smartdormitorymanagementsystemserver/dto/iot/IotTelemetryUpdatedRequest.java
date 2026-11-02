@@ -12,5 +12,6 @@ import java.util.List;
 public record IotTelemetryUpdatedRequest(
         @NotEmpty @Size(max = 2000) List<@Valid Room> rooms) {
 
+    /** Phòng vừa có số đo giờ mới. */
     public record Room(@NotBlank String roomCode, @NotNull Instant recordedAt) {}
 }

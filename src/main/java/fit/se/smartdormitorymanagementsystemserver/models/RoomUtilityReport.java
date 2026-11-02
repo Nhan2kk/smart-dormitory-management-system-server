@@ -19,6 +19,7 @@ import lombok.ToString;
 @Table(
     name = "room_utility_report",
     uniqueConstraints = @UniqueConstraint(columnNames = {"bill_id", "reporter_id"}))
+/** Phản ánh điện nước giữa thành viên. */
 public class RoomUtilityReport {
   @Id
   @Column(length = 36)
@@ -103,22 +104,27 @@ public class RoomUtilityReport {
     return status == null ? UtilityReportStatus.PENDING : status;
   }
 
+    /** Id hóa đơn (đọc từ quan hệ, không nạp entity). */
     public String billId() {
         return bill == null ? null : bill.getId();
     }
 
+    /** Id phòng (đọc từ quan hệ, không nạp entity). */
     public String roomId() {
         return room == null ? null : room.getId();
     }
 
+    /** Id người phản ánh (đọc từ quan hệ, không nạp entity). */
     public String reporterId() {
         return reporter == null ? null : reporter.getId();
     }
 
+    /** Id sinh viên bị phản ánh (đọc từ quan hệ, không nạp entity). */
     public String accusedStudentId() {
         return accusedStudent == null ? null : accusedStudent.getId();
     }
 
+    /** Id người xét phản ánh (đọc từ quan hệ, không nạp entity). */
     public String reviewedById() {
         return reviewedBy == null ? null : reviewedBy.getId();
     }

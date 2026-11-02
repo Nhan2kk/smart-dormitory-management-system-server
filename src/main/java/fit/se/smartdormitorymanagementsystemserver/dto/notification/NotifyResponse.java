@@ -6,6 +6,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.NotifySourceType;
 import fit.se.smartdormitorymanagementsystemserver.models.notification.Notify;
 import java.time.Instant;
 
+/** Một thông báo trong hộp thư người dùng. */
 public record NotifyResponse(
         String id,
         String title,
@@ -22,6 +23,7 @@ public record NotifyResponse(
         Instant acknowledgedAt,
         Instant createdAt) {
 
+    /** Tạo dữ liệu trả về từ Notify. */
     public static NotifyResponse from(Notify value) {
         return new NotifyResponse(
                 value.getId(), value.getTitle(), value.getContent(), value.getKind(), value.getPriority(),

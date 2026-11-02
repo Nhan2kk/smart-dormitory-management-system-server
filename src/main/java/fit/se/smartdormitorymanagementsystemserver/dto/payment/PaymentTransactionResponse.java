@@ -18,6 +18,7 @@ public record PaymentTransactionResponse(
         String room,
         String building) {
 
+    /** Tạo giao dịch trả về từ một dòng sổ thu. */
     public static PaymentTransactionResponse from(PaymentLedgerEntry entry) {
         return new PaymentTransactionResponse(entry.id(), entry.sourceType(), entry.transactionCode(),
                 entry.referenceCode(), entry.paidAt(), entry.chargeType(), entry.amount(), entry.method(),

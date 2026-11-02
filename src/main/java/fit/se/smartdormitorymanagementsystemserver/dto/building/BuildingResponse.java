@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
+/** Tòa nhà kèm số tầng, số phòng và số phòng đang có người. */
 public record BuildingResponse(
         String id,
         String name,
@@ -20,10 +21,12 @@ public record BuildingResponse(
         /** Số giường còn trống (AVAILABLE, không tính phòng bảo trì) — gợi ý chỉ tiêu khi cấu hình đợt đăng ký. */
         long freeBeds) {
 
+    /** Tòa nhà kèm số tầng, số phòng, số phòng có người (chưa có thống kê giới tính và giường trống). */
     public static BuildingResponse from(Building building, int floors, int rooms, int occupiedRooms) {
         return from(building, floors, rooms, occupiedRooms, null, 0);
     }
 
+    /** Tòa nhà kèm đầy đủ số liệu: tầng, phòng, tỷ lệ lấp đầy, giới tính theo tầng, giường trống. */
     public static BuildingResponse from(
             Building building, int floors, int rooms, int occupiedRooms, String genderSummary, long freeBeds) {
         double occupancyRate = rooms == 0

@@ -5,6 +5,7 @@ import java.util.List;
 
 /** DTO thống kê điện nước theo hóa đơn điện nước phòng đã phát hành. */
 public final class UtilityReportDtos {
+  /** Lớp gom DTO, không tạo đối tượng. */
   private UtilityReportDtos() {}
 
   /** Năm cần thống kê (giờ Việt Nam). Bỏ trống thì lấy năm hiện tại. */
@@ -38,5 +39,6 @@ public final class UtilityReportDtos {
       String paymentStatus,
       boolean finalSettlement) {}
 
+  /** Báo cáo điện nước theo năm. */
   public record Response(int year, List<Integer> availableYears, List<Row> rows) {}
 }

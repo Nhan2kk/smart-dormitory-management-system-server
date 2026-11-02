@@ -30,6 +30,7 @@ public record AssetChecklistItemResponse(
         OffsetDateTime updatedAt,
         CheckInBaseline checkInBaseline) {
 
+    /** Tình trạng tài sản ghi lúc nhận phòng để so sánh khi trả/chuyển. */
     public record CheckInBaseline(
             String status,
             String issueType,
@@ -37,6 +38,7 @@ public record AssetChecklistItemResponse(
             List<AttachmentSummaryResponse> evidence,
             OffsetDateTime reportedAt) {}
 
+    /** Tạo mục kiểm tra từ tài sản và tình trạng lúc nhận phòng. */
     public static AssetChecklistItemResponse from(Asset asset, CheckInBaseline checkInBaseline) {
         AssetResponse base = AssetResponse.from(asset);
         return new AssetChecklistItemResponse(

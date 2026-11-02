@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.room;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
+/** Bộ lọc tìm phòng (tòa, tầng, trạng thái, giới tính, từ khóa, phân trang). */
 public record RoomSearchRequest(
         @Min(value = 0, message = "page phải từ 0") int page,
         @Min(value = 1, message = "size phải từ 1")

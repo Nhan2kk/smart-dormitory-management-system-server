@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/** Hồ sơ sinh viên kèm phòng, trạng thái cư trú và người liên hệ khẩn cấp. */
 public record StudentResponse(
         String id,
         String studentCode,
@@ -60,10 +61,12 @@ public record StudentResponse(
         OffsetDateTime updatedAt,
         List<StudentEmergencyContactResponse> emergencyContacts) {
 
+    /** Hồ sơ sinh viên không kèm người liên hệ khẩn cấp. */
     public static StudentResponse from(Student student) {
         return from(student, List.of());
     }
 
+    /** Hồ sơ sinh viên kèm người liên hệ khẩn cấp; trạng thái cư trú suy ra từ trạng thái sinh viên. */
     public static StudentResponse from(
             Student student, List<StudentEmergencyContact> emergencyContacts) {
         return from(student, emergencyContacts, null);
@@ -130,6 +133,7 @@ public record StudentResponse(
                         .toList());
     }
 
+    /** Chuẩn hóa giới tính về male/female. */
     private static String normalizeGender(String gender) {
         if (gender == null) {
             return "other";
@@ -141,6 +145,7 @@ public record StudentResponse(
         };
     }
 
+    /** Trạng thái cư trú hiển thị từ trạng thái sinh viên. */
     private static String resolveResidencyStatus(Student student) {
         if (student.getStatus() == StudentStatus.INACTIVE
                 || (student.getEndDate() != null && student.getEndDate().isBefore(LocalDate.now()))) {

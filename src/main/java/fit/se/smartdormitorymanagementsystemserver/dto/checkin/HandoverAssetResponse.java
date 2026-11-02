@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInAssetEvaluation;
 import java.util.List;
 
+/** Một tài sản trong biên bản bàn giao và kết quả kiểm tra. */
 public record HandoverAssetResponse(
         String id,
         String name,
@@ -15,6 +16,7 @@ public record HandoverAssetResponse(
         String issueType,
         List<AttachmentSummaryResponse> evidence) {
 
+    /** Tạo dữ liệu trả về từ entity. */
     public static HandoverAssetResponse from(
             CheckInAssetEvaluation evaluation, List<AttachmentSummaryResponse> evidence) {
         Asset asset = evaluation.getAsset();

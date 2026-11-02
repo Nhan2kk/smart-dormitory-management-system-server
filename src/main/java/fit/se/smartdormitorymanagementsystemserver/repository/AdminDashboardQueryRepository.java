@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Repository;
 
 /** Các truy vấn tổng hợp (đếm, cộng tiền) cho dashboard admin; chỉ đọc, không trả entity ra API. */
@@ -49,6 +50,7 @@ public class AdminDashboardQueryRepository {
 
     private final EntityManager entityManager;
 
+    /** Tạo repository truy vấn số liệu bảng điều khiển bằng EntityManager. */
     public AdminDashboardQueryRepository(EntityManager entityManager) {
         this.entityManager = entityManager;
     }
@@ -66,6 +68,7 @@ public class AdminDashboardQueryRepository {
         return counts;
     }
 
+    /** Số giường theo tòa: tổng, đang ở, trống, đang giữ, bảo trì. */
     public List<BuildingBedCount> countBedsByBuilding() {
         return entityManager.createQuery("""
                         select new fit.se.smartdormitorymanagementsystemserver.repository.AdminDashboardQueryRepository$BuildingBedCount(
@@ -113,7 +116,7 @@ public class AdminDashboardQueryRepository {
                 .setParameter("start", start)
                 .setParameter("end", end)
                 .getResultList();
-        return java.util.stream.Stream.concat(registrations.stream(), bills.stream()).toList();
+        return Stream.concat(registrations.stream(), bills.stream()).toList();
     }
 
     /** Tiền chờ thanh toán phát sinh trong kỳ: đơn đăng ký chưa trả + hóa đơn chưa tới hạn. */
@@ -151,14 +154,17 @@ public class AdminDashboardQueryRepository {
                 .getSingleResult();
     }
 
+    /** Số yêu cầu chuyển phòng chưa xử lý xong. */
     public long countOpenRoomTransfers() {
         return countByStatuses("RoomTransferRequest", OPEN_TRANSFER_STATUSES);
     }
 
+    /** Số yêu cầu trả phòng chưa xử lý xong. */
     public long countOpenRoomCheckouts() {
         return countByStatuses("RoomCheckoutRequest", OPEN_CHECKOUT_STATUSES);
     }
 
+    /** Số yêu cầu sửa chữa chưa hoàn tất. */
     public long countOpenMaintenanceRequests() {
         return countByStatuses("SupportMaintenanceRequest", OPEN_MAINTENANCE_STATUSES);
     }
@@ -175,6 +181,7 @@ public class AdminDashboardQueryRepository {
                 .getSingleResult();
     }
 
+    /** Số sự cố IoT chưa giải quyết. */
     public long countUnresolvedIncidents() {
         return entityManager.createQuery(
                         "select count(i) from IotIncident i where i.status <> :resolved", Long.class)
@@ -207,6 +214,7 @@ public class AdminDashboardQueryRepository {
                 .getResultList();
     }
 
+    /** Đếm bản ghi của một entity có trạng thái thuộc danh sách cho trước. */
     private long countByStatuses(String entity, Collection<? extends Enum<?>> statuses) {
         return entityManager.createQuery(
                         "select count(e) from " + entity + " e where e.status in :statuses", Long.class)

@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.common;
 import java.util.List;
 import org.springframework.data.domain.Page;
 
+/** Một trang kết quả kèm tổng số và thông tin phân trang. */
 public record PageResponse<T>(
         List<T> content,
         int page,
@@ -12,6 +13,7 @@ public record PageResponse<T>(
         boolean first,
         boolean last) {
 
+    /** Tạo trang kết quả từ Page của Spring Data. */
     public static <T> PageResponse<T> from(Page<T> result) {
         return new PageResponse<>(
                 result.getContent(),

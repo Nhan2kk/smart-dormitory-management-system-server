@@ -1,10 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
-import lombok.ToString;
-import java.util.ArrayList;
-import java.util.List;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.FetchType;
 import fit.se.smartdormitorymanagementsystemserver.enums.DormFinancialStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.StudentStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
@@ -12,16 +7,22 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.PrimaryKeyJoinColumn;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
+import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
+/** Sinh viên (bảng students). */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @Entity
@@ -156,61 +157,13 @@ public class Student extends User {
             columnDefinition = "TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP")
     private OffsetDateTime updatedAt;
 
-    public String getStudentCode() {
-        return studentCode;
-    }
-
-    public void setStudentCode(String studentCode) {
-        this.studentCode = studentCode;
-    }
-
-    public StudentStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(StudentStatus status) {
-        this.status = status;
-    }
-
-    public String getCccd() {
-        return cccd;
-    }
-
-    public void setCccd(String cccd) {
-        this.cccd = cccd;
-    }
-
-    public LocalDate getStartDate() {
-        return startDate;
-    }
-
-    public void setStartDate(LocalDate startDate) {
-        this.startDate = startDate;
-    }
-
-    public LocalDate getEndDate() {
-        return endDate;
-    }
-
-    public void setEndDate(LocalDate endDate) {
-        this.endDate = endDate;
-    }
-
-    public String getNotes() {
-        return notes;
-    }
-
-    public void setNotes(String notes) {
-        this.notes = notes;
-    }
-
-
     /** Inverse side of StudentEmergencyContact.student; ownership and writes remain on the child. */
     @OneToMany(mappedBy = "student", fetch = FetchType.LAZY)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private List<StudentEmergencyContact> emergencyContacts = new ArrayList<>();
 
+    /** Trước khi lưu lần đầu: gán vai trò STUDENT và thời điểm cập nhật. */
     @PrePersist
     void ensureStudentRole() {
         setRole(UserRole.STUDENT);
@@ -219,6 +172,7 @@ public class Student extends User {
         }
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void updateTimestamp() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);

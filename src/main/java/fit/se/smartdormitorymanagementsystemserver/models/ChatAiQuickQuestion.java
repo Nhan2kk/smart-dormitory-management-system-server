@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.Data;
 
+/** Câu hỏi gợi ý của chat AI. */
 @Data
 @Embeddable
 public class ChatAiQuickQuestion {

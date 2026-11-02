@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.enums;
 
 import java.util.List;
 
+/** Các bước xử lý yêu cầu chuyển phòng. */
 public enum RoomTransferStatus {
     /** Sinh viên mới gửi (kèm ngày đề xuất kiểm tra phòng cũ), chờ BQL tiếp nhận. */
     PENDING,

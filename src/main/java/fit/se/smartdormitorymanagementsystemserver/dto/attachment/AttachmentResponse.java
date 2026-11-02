@@ -2,9 +2,11 @@ package fit.se.smartdormitorymanagementsystemserver.dto.attachment;
 
 import fit.se.smartdormitorymanagementsystemserver.models.Attachment;
 
+/** Tệp đã tải lên: tên, kích thước, loại, đường dẫn. */
 public record AttachmentResponse(
         String id, String name, String size, String kind, String url, String contentType) {
 
+    /** Tạo dữ liệu trả về từ Attachment. */
     public static AttachmentResponse from(Attachment attachment, String url) {
         return new AttachmentResponse(
                 attachment.getId(),
@@ -15,6 +17,7 @@ public record AttachmentResponse(
                 attachment.getContentType());
     }
 
+    /** Kích thước tệp dạng dễ đọc (B, KB, MB). */
     private static String formatSize(long bytes) {
         if (bytes < 1024) {
             return bytes + " B";

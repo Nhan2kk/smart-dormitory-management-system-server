@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.enums;
 
+/** Trạng thái đơn đăng ký ở KTX. */
 public enum RegistrationStatus {
     PENDING_PAYMENT,
     PAID,

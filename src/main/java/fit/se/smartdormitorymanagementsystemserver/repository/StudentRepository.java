@@ -1,22 +1,27 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
-import java.util.Optional;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Truy cập dữ liệu sinh viên (PostgreSQL). */
 public interface StudentRepository
         extends JpaRepository<Student, String>, JpaSpecificationExecutor<Student> {
+    /** Bản ghi theo username. */
     Optional<Student> findByUsername(String username);
 
+    /** Các bản ghi theo building thuộc danh sách. */
     List<Student> findByBuildingIn(Collection<String> buildings);
 
+    /** Các bản ghi theo roomNumber thuộc danh sách. */
     List<Student> findByRoomNumberIn(Collection<String> roomNumbers);
 
+    /** Các bản ghi theo building và floor. */
     List<Student> findByBuildingAndFloor(String building, Integer floor);
 
     /** Mã sinh viên đã có trong hệ thống (so không phân biệt hoa thường) — dùng khi thêm/nhập. */

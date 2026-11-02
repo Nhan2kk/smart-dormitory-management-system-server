@@ -8,7 +8,9 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/** Các DTO của nhật ký hoàn tiền. */
 public final class RefundLogDtos {
+  /** Lớp gom DTO, không tạo đối tượng. */
   private RefundLogDtos() {}
 
   /**
@@ -21,6 +23,7 @@ public final class RefundLogDtos {
    */
   public record Search(String keyword, RefundSource source, LocalDate fromDate, LocalDate toDate) {}
 
+  /** Id bản ghi hoàn tiền. */
   public record Id(@NotBlank String id) {}
 
   /** Một dòng nhật ký hoàn tiền. */

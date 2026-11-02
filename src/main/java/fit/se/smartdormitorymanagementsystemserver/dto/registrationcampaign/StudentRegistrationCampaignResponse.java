@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/** Đợt đăng ký hiển thị cho sinh viên. */
 public record StudentRegistrationCampaignResponse(
         String id,
         String code,

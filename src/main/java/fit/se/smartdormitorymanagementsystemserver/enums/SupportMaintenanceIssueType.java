@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.enums;
 
+/** Loại sự cố cần sửa chữa (điện, nước, mạng, khóa cửa, thiết bị, khác). */
 public enum SupportMaintenanceIssueType {
     ELECTRICAL,
     PLUMBING,
@@ -8,6 +9,7 @@ public enum SupportMaintenanceIssueType {
     APPLIANCE,
     OTHER;
 
+    /** Giá trị gửi qua API (dạng camelCase). */
     public String toWireValue() {
         return switch (this) {
             case ELECTRICAL -> "electrical";
@@ -19,6 +21,7 @@ public enum SupportMaintenanceIssueType {
         };
     }
 
+    /** Giá trị enum từ chuỗi API; chuỗi không hợp lệ thì báo lỗi. */
     public static SupportMaintenanceIssueType fromWireValue(String value) {
         return switch (value.trim()) {
             case "electrical" -> ELECTRICAL;

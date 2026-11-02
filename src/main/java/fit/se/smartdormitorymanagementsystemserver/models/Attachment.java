@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Tệp đính kèm (bảng attachments). */
 @Data
 @Entity
 @Table(name = "attachments")
@@ -50,6 +51,7 @@ public class Attachment {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -58,6 +60,7 @@ public class Attachment {
         createdAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id người tải lên (đọc từ quan hệ, không nạp entity). */
     public String uploadedById() {
         return uploader == null ? null : uploader.getId();
     }

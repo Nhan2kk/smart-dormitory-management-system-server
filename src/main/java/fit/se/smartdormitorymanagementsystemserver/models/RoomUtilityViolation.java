@@ -20,6 +20,7 @@ import lombok.ToString;
     name = "room_utility_violation",
     uniqueConstraints = @UniqueConstraint(columnNames = {"billId", "studentId"}),
     indexes =
+/** Lỗi vi phạm đóng tiền điện nước. */
         @Index(name = "idx_room_utility_violation_repeat", columnList = "student_id,created_at"))
 public class RoomUtilityViolation {
   @Id
@@ -88,22 +89,27 @@ public class RoomUtilityViolation {
     return status == null ? ViolationStatus.ACTIVE : status;
   }
 
+    /** Id hóa đơn (đọc từ quan hệ, không nạp entity). */
     public String billId() {
         return bill == null ? null : bill.getId();
     }
 
+    /** Id phòng (đọc từ quan hệ, không nạp entity). */
     public String roomId() {
         return room == null ? null : room.getId();
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }
 
+    /** Id phản ánh (đọc từ quan hệ, không nạp entity). */
     public String reportId() {
         return report == null ? null : report.getId();
     }
 
+    /** Id người thu hồi (đọc từ quan hệ, không nạp entity). */
     public String revokedById() {
         return revokedBy == null ? null : revokedBy.getId();
     }

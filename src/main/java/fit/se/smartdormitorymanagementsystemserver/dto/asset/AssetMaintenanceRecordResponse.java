@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
+/** Một lần bảo trì tài sản. */
 public record AssetMaintenanceRecordResponse(
         String id,
         String assetId,
@@ -14,6 +15,7 @@ public record AssetMaintenanceRecordResponse(
         String performedBy,
         OffsetDateTime createdAt) {
 
+    /** Tạo dữ liệu trả về từ AssetMaintenanceRecord. */
     public static AssetMaintenanceRecordResponse from(AssetMaintenanceRecord record) {
         return new AssetMaintenanceRecordResponse(
                 record.getId(),

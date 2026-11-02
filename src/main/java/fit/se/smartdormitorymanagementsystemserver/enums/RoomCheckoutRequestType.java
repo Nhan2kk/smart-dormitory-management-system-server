@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.enums;
 
+/** Loại yêu cầu trả phòng: sinh viên tự gửi hay hệ thống tạo khi hết kỳ. */
 public enum RoomCheckoutRequestType {
     /** Sinh viên tự gửi yêu cầu trả phòng. */
     NORMAL,

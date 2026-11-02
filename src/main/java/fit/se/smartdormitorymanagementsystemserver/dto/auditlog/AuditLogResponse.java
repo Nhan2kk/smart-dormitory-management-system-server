@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.AuditLog;
 import java.time.Instant;
 import java.util.Map;
 
+/** Một dòng nhật ký thao tác. */
 public record AuditLogResponse(
         String id,
         String requestId,
@@ -27,6 +28,7 @@ public record AuditLogResponse(
         Map<String, Object> metadata,
         Instant occurredAt,
         int schemaVersion) {
+    /** Tạo dữ liệu trả về từ AuditLog. */
     public static AuditLogResponse from(AuditLog log) {
         return new AuditLogResponse(
                 log.getId(),

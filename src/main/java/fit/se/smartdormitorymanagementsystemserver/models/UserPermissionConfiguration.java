@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Cấu hình quyền riêng của tài khoản (bảng user_permission_configurations). */
 @Data
 @Entity
 @Table(name = "user_permission_configurations")
@@ -31,21 +32,25 @@ public class UserPermissionConfiguration {
     @Column(name = "configured_at", nullable = false)
     private OffsetDateTime configuredAt;
 
+    /** Trước khi lưu: ghi thời điểm cấu hình. */
     @PrePersist
     @PreUpdate
     void touch() {
         configuredAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Gán tài khoản và đồng bộ khóa chính (id tài khoản) của cấu hình. */
     public void setUser(User user) {
         this.user = user;
         this.userId = user == null ? null : user.getId();
     }
 
+    /** Id tài khoản (đọc từ quan hệ, không nạp entity). */
     public String userId() {
         return userId;
     }
 
+    /** Id người cấu hình (đọc từ quan hệ, không nạp entity). */
     public String configuredById() {
         return configuredBy == null ? null : configuredBy.getId();
     }

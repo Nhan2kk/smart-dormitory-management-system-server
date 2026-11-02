@@ -1,23 +1,36 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+/** Truy cập dữ liệu hóa đơn điện nước của phòng (PostgreSQL). */
 public interface RoomUtilityBillRepository extends JpaRepository<RoomUtilityBill, String> {
-  java.util.List<RoomUtilityBill> findByRoom_IdOrderByPeriodToDesc(String roomId);
+  /** Các bản ghi theo room.id, sắp theo periodTo giảm dần. */
+  List<RoomUtilityBill> findByRoom_IdOrderByPeriodToDesc(String roomId);
 
-  java.util.List<RoomUtilityBill> findByStatusInOrderByDueAtAsc(
-      java.util.Collection<String> statuses);
+  /** Các bản ghi theo status thuộc danh sách, sắp theo dueAt tăng dần. */
+  List<RoomUtilityBill> findByStatusInOrderByDueAtAsc(
+      Collection<String> statuses);
 
   /** Hóa đơn có mốc chốt cuối kỳ trong (from, to], dùng cho thống kê điện nước. */
-  java.util.List<RoomUtilityBill> findByPeriodToGreaterThanAndPeriodToLessThanEqualOrderByPeriodToAsc(
-      java.time.Instant from, java.time.Instant to);
+  List<RoomUtilityBill> findByPeriodToGreaterThanAndPeriodToLessThanEqualOrderByPeriodToAsc(
+      Instant from, Instant to);
 
-  @org.springframework.data.jpa.repository.Query("select min(b.periodTo) from RoomUtilityBill b")
-  java.util.Optional<java.time.Instant> findEarliestPeriodTo();
+  /** Mốc chốt sớm nhất trong các hóa đơn điện nước của phòng (đầu kỳ đầu tiên). */
+  @Query("select min(b.periodTo) from RoomUtilityBill b")
+  Optional<Instant> findEarliestPeriodTo();
 
-  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-  @org.springframework.data.jpa.repository.Query("select b from RoomUtilityBill b where b.id = :id")
-  java.util.Optional<RoomUtilityBill> findLockedById(
-      @org.springframework.data.repository.query.Param("id") String id);
+  /** Hóa đơn điện nước theo id, khóa ghi để thanh toán/đổi trạng thái không bị ghi đè. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select b from RoomUtilityBill b where b.id = :id")
+  Optional<RoomUtilityBill> findLockedById(
+      @Param("id") String id);
 }

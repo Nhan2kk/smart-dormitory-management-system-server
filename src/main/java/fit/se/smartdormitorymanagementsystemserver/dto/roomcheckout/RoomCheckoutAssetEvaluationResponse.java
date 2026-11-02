@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutAssetEvalu
 import java.math.BigDecimal;
 import java.util.List;
 
+/** Kết quả kiểm tra một tài sản khi trả phòng. */
 public record RoomCheckoutAssetEvaluationResponse(
         String assetId,
         String assetCode,
@@ -16,6 +17,7 @@ public record RoomCheckoutAssetEvaluationResponse(
         BigDecimal costAmount,
         String costResponsibility) {
 
+    /** Tạo dữ liệu trả về từ entity. */
     public static RoomCheckoutAssetEvaluationResponse from(
             RoomCheckoutAssetEvaluation evaluation, List<AttachmentSummaryResponse> evidence) {
         return new RoomCheckoutAssetEvaluationResponse(

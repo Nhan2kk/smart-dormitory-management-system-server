@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/** Thông tin nhân viên. */
 public record EmployeeResponse(
         String id,
         String employeeCode,
@@ -25,6 +26,7 @@ public record EmployeeResponse(
         List<EmployeeDtos.Building> buildings,
         OffsetDateTime lastLoginAt) {
 
+    /** Tạo dữ liệu trả về từ Employee. */
     public static EmployeeResponse from(Employee employee) {
         return new EmployeeResponse(
                 employee.getId(),

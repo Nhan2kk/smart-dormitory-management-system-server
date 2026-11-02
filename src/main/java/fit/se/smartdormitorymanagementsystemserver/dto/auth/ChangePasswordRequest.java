@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.auth;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+/** Mật khẩu hiện tại và mật khẩu mới. */
 public record ChangePasswordRequest(
         @NotBlank(message = "Mật khẩu hiện tại là bắt buộc") String currentPassword,
         @NotBlank(message = "Mật khẩu mới là bắt buộc")

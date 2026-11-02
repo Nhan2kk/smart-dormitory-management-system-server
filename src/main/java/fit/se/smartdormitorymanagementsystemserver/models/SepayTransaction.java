@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Giao dịch chuyển khoản SePay (bảng sepay_transactions). */
 @Data
 @Entity
 @Table(name = "sepay_transactions")
@@ -52,14 +53,17 @@ public class SepayTransaction {
     @Column(name = "resolution_note", columnDefinition = "TEXT") private String resolutionNote;
     @PrePersist void create() { if (receivedAt == null) receivedAt = OffsetDateTime.now(ZoneOffset.UTC); }
 
+    /** Id đơn đăng ký (đọc từ quan hệ, không nạp entity). */
     public String registrationId() {
         return registration == null ? null : registration.getId();
     }
 
+    /** Id hóa đơn (đọc từ quan hệ, không nạp entity). */
     public String billId() {
         return bill == null ? null : bill.getId();
     }
 
+    /** Id hóa đơn điện nước (đọc từ quan hệ, không nạp entity). */
     public String roomUtilityBillId() {
         return roomUtilityBill == null ? null : roomUtilityBill.getId();
     }

@@ -78,6 +78,7 @@ public class RoomUtilitySchedule {
 
   private Instant createdAt;
 
+    /** Id người tạo (đọc từ quan hệ, không nạp entity). */
     public String createdById() {
         return creator == null ? null : creator.getId();
     }

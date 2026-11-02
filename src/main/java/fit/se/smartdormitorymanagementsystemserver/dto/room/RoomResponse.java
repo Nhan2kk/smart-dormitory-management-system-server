@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import java.math.BigDecimal;
 import java.util.List;
 
+/** Phòng kèm số người ở và danh sách giường. */
 public record RoomResponse(
         String id,
         String code,
@@ -23,6 +24,7 @@ public record RoomResponse(
         /** Giới tính của tầng chứa phòng: "male" | "female" | null (không phân khu). */
         String gender) {
 
+    /** Tạo dữ liệu trả về từ Room. */
     public static RoomResponse from(Room room, int occupants, List<BedResponse> beds) {
         return new RoomResponse(
                 room.getId(),

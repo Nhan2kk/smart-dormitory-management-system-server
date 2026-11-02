@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Cấu hình nhắc hạn đợt đăng ký (bảng campaign_reminder_configurations). */
 @Data
 @Entity
 @Table(name = "campaign_reminder_configurations")
@@ -28,6 +29,7 @@ public class CampaignReminderConfiguration {
     @EqualsAndHashCode.Exclude
     private User updatedBy;
 
+    /** Id người cập nhật (đọc từ quan hệ, không nạp entity). */
     public String updatedById() {
         return updatedBy == null ? null : updatedBy.getId();
     }

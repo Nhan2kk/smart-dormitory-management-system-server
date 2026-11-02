@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/** Đợt đăng ký kèm thời gian, đối tượng, chỉ tiêu và thống kê. */
 public record RegistrationCampaignResponse(
         String id,
         String code,

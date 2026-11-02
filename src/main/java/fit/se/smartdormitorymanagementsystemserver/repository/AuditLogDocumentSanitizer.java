@@ -29,6 +29,7 @@ public class AuditLogDocumentSanitizer {
         return document;
     }
 
+    /** Chuyển giá trị thành Document chỉ gồm kiểu dữ liệu cơ bản (lưu được vào MongoDB). */
     private Document toPlainObject(Object value) {
         Object plain = toPlain(value);
         if (plain instanceof Map<?, ?> map) return new Document(castMap(map));
@@ -37,6 +38,7 @@ public class AuditLogDocumentSanitizer {
         return wrapped;
     }
 
+    /** Chuyển đệ quy map/list/giá trị về kiểu cơ bản; kiểu khác đổi thành chuỗi. */
     private Object toPlain(Object value) {
         if (value instanceof Map<?, ?> map) {
             var plain = new LinkedHashMap<String, Object>();
@@ -53,6 +55,7 @@ public class AuditLogDocumentSanitizer {
         return value;
     }
 
+    /** Ép map bất kỳ thành map khóa chuỗi. */
     @SuppressWarnings("unchecked")
     private Map<String, Object> castMap(Map<?, ?> map) {
         return (Map<String, Object>) map;

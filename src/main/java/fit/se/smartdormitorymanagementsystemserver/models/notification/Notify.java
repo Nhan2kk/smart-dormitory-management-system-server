@@ -17,6 +17,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
     @CompoundIndex(name = "notify_source_recipient_unique", def = "{'sourceType': 1, 'sourceId': 1, 'recipientId': 1}", unique = true),
     @CompoundIndex(name = "notify_inbox", def = "{'recipientId': 1, 'createdAt': -1}")
 })
+/** Thông báo gửi tới một người (collection notifies). */
 public class Notify {
     @Id
     private String id;

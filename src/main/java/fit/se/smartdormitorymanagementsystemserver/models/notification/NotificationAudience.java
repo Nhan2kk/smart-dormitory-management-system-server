@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Data;
 
+/** Đối tượng nhận thông báo. */
 @Data
 public class NotificationAudience {
     private NotificationAudienceType type;

@@ -14,6 +14,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** Sự cố IoT kèm trạng thái xử lý. */
 @Data
 @Builder
 @NoArgsConstructor
@@ -52,6 +53,7 @@ public class IotIncidentResponse {
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
+    /** Tạo dữ liệu trả về từ IotIncident. */
     public static IotIncidentResponse from(IotIncident entity) {
         if (entity == null) {
             return null;
@@ -94,6 +96,7 @@ public class IotIncidentResponse {
                 .build();
     }
 
+    /** Đọc danh sách chuỗi lưu dạng JSON; lỗi thì trả danh sách rỗng. */
     private static List<String> parseJsonList(String json) {
         if (json == null || json.isBlank()) {
             return Collections.emptyList();

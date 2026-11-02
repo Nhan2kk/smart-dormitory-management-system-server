@@ -19,6 +19,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Văn bản nội quy (bảng regulation_documents). */
 @Data
 @Entity
 @Table(name = "regulation_documents")
@@ -87,6 +88,7 @@ public class RegulationDocument {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) id = UUID.randomUUID().toString();
@@ -96,15 +98,18 @@ public class RegulationDocument {
         updatedAt = now;
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id người tạo (đọc từ quan hệ, không nạp entity). */
     public String createdById() {
         return creator == null ? null : creator.getId();
     }
 
+    /** Gán người tải văn bản lên. */
     public void setCreator(User actor) {
         this.creator = actor;
     }

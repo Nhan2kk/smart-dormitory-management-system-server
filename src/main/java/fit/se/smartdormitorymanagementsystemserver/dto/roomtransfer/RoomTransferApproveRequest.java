@@ -17,6 +17,7 @@ public record RoomTransferApproveRequest(
         /** Tuỳ chọn, tối đa 300 ký tự — mã giao dịch / hình thức hoàn trả. */
         String refundNote) {
 
+    /** Kết quả kiểm tra một tài sản phòng cũ khi duyệt chuyển phòng. */
     public record AssetInspectionItem(
             String assetId,
             /** "ok" hoặc "issue". */

@@ -11,8 +11,10 @@ import java.util.Set;
 
 /** Request/response của màn quản lý nhân viên. */
 public final class EmployeeDtos {
+    /** Lớp gom DTO, không tạo đối tượng. */
     private EmployeeDtos() {}
 
+    /** Bộ lọc tìm nhân viên (từ khóa, chức vụ, trạng thái, phân trang). */
     public record Search(
             @Min(0) Integer page,
             @Min(1) @Max(100) Integer size,
@@ -26,6 +28,7 @@ public final class EmployeeDtos {
             size = size == null ? 10 : size;
         }
 
+        /** Bộ lọc mặc định khi client không gửi body (trang đầu, kích thước mặc định). */
         public static Search defaults() {
             return new Search(null, null, null, null, null, null, null);
         }
@@ -47,6 +50,7 @@ public final class EmployeeDtos {
             @Size(min = 8, max = 72) String password,
             @Size(max = 100) Set<@NotBlank String> buildingIds) {}
 
+    /** Trạng thái làm việc mới của nhân viên. */
     public record Status(
             @NotBlank String id,
             @NotBlank @Pattern(regexp = "(?i)ACTIVE|ON_LEAVE|INACTIVE") String status,
@@ -55,9 +59,12 @@ public final class EmployeeDtos {
     /** {@code temporaryPassword} chỉ trả một lần khi hệ thống tự sinh mật khẩu. */
     public record Created(EmployeeResponse employee, String temporaryPassword) {}
 
+    /** Số nhân viên theo trạng thái. */
     public record Statistics(long total, long active, long onLeave, long inactive) {}
 
+    /** Tòa nhà nhân viên phụ trách. */
     public record Building(String id, String name) {}
 
+    /** Chi tiết nhân viên kèm quyền. */
     public record Detail(EmployeeResponse employee, Set<String> permissions) {}
 }

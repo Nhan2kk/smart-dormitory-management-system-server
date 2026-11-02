@@ -1,8 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.residency;
 
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
+/** Một hồ sơ cư trú (vào ở, chuyển phòng, trả phòng). */
 public record ResidencyRecordResponse(
         String id,
         String code,
@@ -31,10 +34,11 @@ public record ResidencyRecordResponse(
         /** Ngày hết hạn ở: ngày kết thúc kỳ (đơn theo kỳ) hoặc ngày thanh toán + thời hạn đăng ký (đơn cũ). */
         OffsetDateTime expectedEndDate,
         /** Ngày bắt đầu ở của lần ở (đơn theo kỳ). */
-        java.time.LocalDate stayStartDate,
+        LocalDate stayStartDate,
         /** Giá tháng đang áp dụng. */
-        java.math.BigDecimal monthlyPrice) {
+        BigDecimal monthlyPrice) {
 
+    /** Tạo dữ liệu trả về từ ResidencyRecord. */
     public static ResidencyRecordResponse from(ResidencyRecord record) {
         return from(record, null);
     }

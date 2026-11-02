@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.Data;
 
+/** Nguồn dữ liệu được bật cho chat AI. */
 @Data
 @Embeddable
 public class ChatAiDataSourceSetting {

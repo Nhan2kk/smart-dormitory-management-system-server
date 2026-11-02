@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 
+/** Bậc giá điện/nước (bảng utility_tariff_tier). */
 @Entity
 @Table(name = "utility_tariff_tier", uniqueConstraints = @UniqueConstraint(columnNames = {"tariff_id", "ordinal"}))
 @Getter @Setter

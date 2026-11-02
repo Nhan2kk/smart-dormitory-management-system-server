@@ -17,6 +17,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Lần bảo trì tài sản (bảng asset_maintenance_records). */
 @Data
 @Entity
 @Table(name = "asset_maintenance_records")
@@ -46,6 +47,7 @@ public class AssetMaintenanceRecord {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {

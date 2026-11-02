@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Asset;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
+/** Thông tin tài sản kèm phòng đang đặt. */
 public record AssetResponse(
         String id,
         String code,
@@ -24,6 +25,7 @@ public record AssetResponse(
         String updatedBy,
         OffsetDateTime updatedAt) {
 
+    /** Tạo dữ liệu trả về từ Asset. */
     public static AssetResponse from(Asset asset) {
         return new AssetResponse(
                 asset.getId(),

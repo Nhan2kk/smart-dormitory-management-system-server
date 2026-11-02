@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.enums;
 
+/** Các bước xử lý yêu cầu trả phòng. */
 public enum RoomCheckoutStatus {
     /** Sinh viên mới gửi, chờ BQL tiếp nhận. */
     PENDING,

@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Bàn giao trưởng phòng (bảng room_utility_handover). */
 @Data
 @Entity
 @Table(name = "room_utility_handover")
@@ -43,18 +44,22 @@ public class RoomUtilityHandover {
 
   private Instant createdAt;
 
+    /** Id phòng (đọc từ quan hệ, không nạp entity). */
     public String roomId() {
         return room == null ? null : room.getId();
     }
 
+    /** Id trưởng phòng trước đó (đọc từ quan hệ, không nạp entity). */
     public String previousRepresentativeId() {
         return previousRepresentative == null ? null : previousRepresentative.getId();
     }
 
+    /** Id trưởng phòng (đọc từ quan hệ, không nạp entity). */
     public String representativeId() {
         return representative == null ? null : representative.getId();
     }
 
+    /** Id người thực hiện (đọc từ quan hệ, không nạp entity). */
     public String actorId() {
         return actor == null ? null : actor.getId();
     }

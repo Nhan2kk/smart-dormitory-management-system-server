@@ -15,6 +15,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
+/** Sự cố IoT (bảng iot_incidents). */
 @Data
 @Builder
 @NoArgsConstructor
@@ -134,6 +135,7 @@ public class IotIncident {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
         if (id == null) {
@@ -154,23 +156,28 @@ public class IotIncident {
         }
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id phòng (đọc từ quan hệ, không nạp entity). */
     public String roomId() {
         return room == null ? null : room.getId();
     }
 
+    /** Id người tiếp nhận (đọc từ quan hệ, không nạp entity). */
     public String acknowledgedById() {
         return acknowledgedBy == null ? null : acknowledgedBy.getId();
     }
 
+    /** Id người giải quyết (đọc từ quan hệ, không nạp entity). */
     public String resolvedById() {
         return resolvedBy == null ? null : resolvedBy.getId();
     }
 
+    /** Id người kết luận (đọc từ quan hệ, không nạp entity). */
     public String verdictById() {
         return verdictBy == null ? null : verdictBy.getId();
     }

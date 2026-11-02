@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Bill;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
+/** Hóa đơn: loại, số tiền, trạng thái, nghiệp vụ phát sinh. */
 public record BillResponse(
         String id,
         String studentId,
@@ -23,6 +24,7 @@ public record BillResponse(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {
 
+    /** Tạo dữ liệu trả về từ Bill. */
     public static BillResponse from(Bill bill) {
         return new BillResponse(
                 bill.getId(),

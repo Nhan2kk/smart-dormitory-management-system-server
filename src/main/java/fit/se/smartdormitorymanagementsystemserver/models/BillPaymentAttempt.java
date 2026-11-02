@@ -41,6 +41,7 @@ public class BillPaymentAttempt {
     }
     @PreUpdate void update() { updatedAt = OffsetDateTime.now(ZoneOffset.UTC); }
 
+    /** Id giao dịch SePay (đọc từ quan hệ, không nạp entity). */
     public Long sepayTransactionId() {
         return sepayTransaction == null ? null : sepayTransaction.getId();
     }

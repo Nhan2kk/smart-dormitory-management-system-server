@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.notification.Notificat
 import java.time.Instant;
 import java.util.List;
 
+/** Thông báo chung kèm trạng thái. */
 public record AnnouncementResponse(
         String id,
         String code,
@@ -31,6 +32,7 @@ public record AnnouncementResponse(
         Instant createdAt,
         Instant updatedAt) {
 
+    /** Tạo dữ liệu trả về từ Announcement. */
     public static AnnouncementResponse from(Announcement value) {
         AudienceRequest audience = new AudienceRequest(
                 value.getAudience().getType(), value.getAudience().getTargetIds());

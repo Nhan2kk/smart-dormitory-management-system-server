@@ -22,6 +22,7 @@ import lombok.ToString;
 @Table(
         name = "registration_campaign_building_quotas",
         uniqueConstraints = @UniqueConstraint(columnNames = {"campaign_id", "building_id"}))
+/** Chỉ tiêu theo tòa của đợt đăng ký. */
 public class RegistrationCampaignBuildingQuota {
     @Id
     @Column(length = 36, nullable = false, updatable = false)
@@ -42,6 +43,7 @@ public class RegistrationCampaignBuildingQuota {
     @Column(nullable = false)
     private int quota;
 
+    /** Trước khi lưu lần đầu: sinh id. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {

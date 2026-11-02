@@ -15,6 +15,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Yêu cầu đặt lại mật khẩu (bảng password_reset_requests). */
 @Data
 @Entity
 @Table(name = "password_reset_requests")
@@ -52,6 +53,7 @@ public class PasswordResetRequest {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo. */
     @PrePersist
     void prePersist() {
         if (id == null || id.isBlank()) id = UUID.randomUUID().toString();

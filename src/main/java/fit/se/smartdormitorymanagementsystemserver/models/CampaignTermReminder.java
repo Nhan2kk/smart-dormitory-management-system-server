@@ -17,6 +17,7 @@ import lombok.ToString;
 @Table(
         name = "campaign_term_reminders",
         uniqueConstraints = @UniqueConstraint(columnNames = {"campaign_id", "kind", "milestone"}))
+/** Lần nhắc sắp hết kỳ ở của đợt đăng ký. */
 public class CampaignTermReminder {
     public static final String NEXT_CAMPAIGN = "NEXT_CAMPAIGN";
     public static final String TERM_END_NOTICE = "TERM_END_NOTICE";
@@ -40,6 +41,7 @@ public class CampaignTermReminder {
     @Column(name = "sent_at", nullable = false)
     private OffsetDateTime sentAt;
 
+    /** Trước khi lưu lần đầu: sinh id. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -50,6 +52,7 @@ public class CampaignTermReminder {
         }
     }
 
+    /** Id đợt đăng ký (đọc từ quan hệ, không nạp entity). */
     public String campaignId() {
         return campaign == null ? null : campaign.getId();
     }

@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** Số thiết bị IoT theo trạng thái. */
 @Data
 @Builder
 @NoArgsConstructor

@@ -1,24 +1,31 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+/** Truy cập dữ liệu hồ sơ cư trú (PostgreSQL). */
 public interface ResidencyRecordRepository
         extends JpaRepository<ResidencyRecord, String>, JpaSpecificationExecutor<ResidencyRecord> {
+    /** Bản ghi đầu tiên theo student.id, sắp theo effectiveDate giảm dần. */
     Optional<ResidencyRecord> findFirstByStudent_IdOrderByEffectiveDateDesc(String studentId);
 
+    /** Bản ghi đầu tiên theo code bắt đầu bằng, sắp theo code giảm dần. */
     Optional<ResidencyRecord> findTopByCodeStartingWithOrderByCodeDesc(String prefix);
 
-    @org.springframework.data.jpa.repository.Query("""
+    @Query("""
         SELECT DISTINCT r.student.id FROM ResidencyRecord r
         WHERE LOWER(r.room.code) = LOWER(:roomCode)
         AND r.recordType != fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType.CHECKOUT
         AND r.effectiveDate = (
             SELECT MAX(r2.effectiveDate) FROM ResidencyRecord r2 WHERE r2.student.id = r.student.id
+        /** Id sinh viên đang ở phòng (hồ sơ cư trú mới nhất của mỗi sinh viên thuộc phòng và chưa trả phòng). */
         )
     """)
-    java.util.List<String> findActiveStudentIdsByRoomCode(@org.springframework.data.repository.query.Param("roomCode") String roomCode);
+    List<String> findActiveStudentIdsByRoomCode(@Param("roomCode") String roomCode);
 }
 

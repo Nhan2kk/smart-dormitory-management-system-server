@@ -11,8 +11,10 @@ import java.util.List;
 public record RegistrationCampaignStatsResponse(
         QuotaUsage total, List<CohortUsage> cohorts, List<BuildingUsage> buildings) {
 
+    /** Chỉ tiêu, đã dùng, đang chờ và còn lại. */
     public record QuotaUsage(Integer quota, long used, long pending, Long remaining) {}
 
+    /** Số đăng ký theo khóa sinh viên. */
     public record CohortUsage(
             String cohort,
             /** Năm thứ mấy trong năm học hiện tại (1 = năm nhất); null với "ALL". */
@@ -21,6 +23,7 @@ public record RegistrationCampaignStatsResponse(
             OffsetDateTime registrationEnd,
             QuotaUsage usage) {}
 
+    /** Mức dùng chỉ tiêu theo tòa. */
     public record BuildingUsage(
             String buildingId,
             String buildingName,
@@ -29,5 +32,6 @@ public record RegistrationCampaignStatsResponse(
             long freeBeds,
             List<FloorUsage> floors) {}
 
+    /** Số giường trống theo tầng. */
     public record FloorUsage(String floorId, String floorName, String gender, long freeBeds) {}
 }

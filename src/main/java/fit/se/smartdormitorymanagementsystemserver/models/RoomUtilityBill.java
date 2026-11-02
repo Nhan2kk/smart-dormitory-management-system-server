@@ -28,6 +28,7 @@ import lombok.ToString;
       @Index(name = "idx_room_utility_due", columnList = "status,due_at"),
       @Index(name = "idx_room_utility_history", columnList = "room_id,period_to")
     })
+/** Hóa đơn điện nước của phòng. */
 public class RoomUtilityBill {
   /** Chưa đóng, chưa tới hạn. */
   public static final String STATUS_PENDING = "PENDING";
@@ -252,30 +253,37 @@ public class RoomUtilityBill {
     return value;
   }
 
+    /** Id phòng (đọc từ quan hệ, không nạp entity). */
     public String roomId() {
         return room == null ? null : room.getId();
     }
 
+    /** Id lịch chốt điện nước (đọc từ quan hệ, không nạp entity). */
     public String scheduleId() {
         return schedule == null ? null : schedule.getId();
     }
 
+    /** Id trưởng phòng (đọc từ quan hệ, không nạp entity). */
     public String representativeId() {
         return representative == null ? null : representative.getId();
     }
 
+    /** Id người thanh toán (đọc từ quan hệ, không nạp entity). */
     public String paidById() {
         return payer == null ? null : payer.getId();
     }
 
+    /** Id người xử lý tạm ngưng điện nước (đọc từ quan hệ, không nạp entity). */
     public String serviceActionById() {
         return serviceActionBy == null ? null : serviceActionBy.getId();
     }
 
+    /** Id người thu tiền mặt (đọc từ quan hệ, không nạp entity). */
     public String cashCollectedById() {
         return cashCollectedBy == null ? null : cashCollectedBy.getId();
     }
 
+    /** Id giao dịch SePay (đọc từ quan hệ, không nạp entity). */
     public Long sepayTransactionId() {
         return sepayTransaction == null ? null : sepayTransaction.getId();
     }

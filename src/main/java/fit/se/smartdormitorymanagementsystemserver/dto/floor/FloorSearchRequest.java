@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.floor;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
+/** Bộ lọc tìm tầng (tòa, trạng thái, giới tính, phân trang). */
 public record FloorSearchRequest(
         @Min(0) int page,
         @Min(1) @Max(100) int size,

@@ -7,6 +7,7 @@ import jakarta.persistence.PostUpdate;
 
 /** Mọi thay đổi bản ghi giường (đặt, huỷ, nhận/trả phòng, bảo trì…) đều được phát realtime sau khi commit. */
 public class BedChangeListener {
+    /** Sau khi giường được lưu/xóa: báo cache số giường trống tính lại. */
     @PostPersist
     @PostUpdate
     @PostRemove

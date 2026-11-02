@@ -25,6 +25,7 @@ import lombok.ToString;
       @Index(name = "idx_refund_log_refunded_at", columnList = "refunded_at"),
       @Index(name = "idx_refund_log_student", columnList = "student_id")
     })
+/** Nhật ký hoàn tiền. */
 public class RefundLog {
   @Id
   @Column(length = 36)
@@ -126,10 +127,12 @@ public class RefundLog {
 
   private OffsetDateTime createdAt;
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }
 
+    /** Id người hoàn tiền (đọc từ quan hệ, không nạp entity). */
     public String refundedById() {
         return refundedBy == null ? null : refundedBy.getId();
     }

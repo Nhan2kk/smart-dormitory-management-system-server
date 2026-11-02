@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
+/** Tầng kèm số phòng, tổng giường và giường đang có người. */
 public record FloorResponse(
         String id,
         String name,
@@ -19,6 +20,7 @@ public record FloorResponse(
         /** "male" | "female" | null (không phân khu giới tính). */
         String gender) {
 
+    /** Tạo dữ liệu trả về từ Floor. */
     public static FloorResponse from(Floor floor, int rooms, int totalBeds, int occupiedBeds) {
         double occupancyRate = totalBeds == 0
                 ? 0.0

@@ -22,5 +22,6 @@ public record RegistrationPricePreviewResponse(
         String explanation,
         LocalDate registrationDate) {
 
+    /** Đợt đăng ký và phòng cần xem trước giá. */
     public record Request(String campaignId, String roomId) {}
 }

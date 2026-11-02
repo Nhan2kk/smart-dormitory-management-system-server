@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Tài khoản điện nước của phòng (bảng room_utility_account). */
 @Data
 @Entity
 @Table(name = "room_utility_account")
@@ -56,27 +57,33 @@ public class RoomUtilityAccount {
   @Column(nullable = false)
   private Long version;
 
+    /** Gán phòng và đồng bộ khóa chính (id phòng) của tài khoản điện nước. */
     public void setRoom(Room room) {
         this.room = room;
         this.roomId = room == null ? null : room.getId();
     }
 
+    /** Id phòng (đọc từ quan hệ, không nạp entity). */
     public String roomId() {
         return roomId;
     }
 
+    /** Id trưởng phòng (đọc từ quan hệ, không nạp entity). */
     public String representativeId() {
         return representative == null ? null : representative.getId();
     }
 
+    /** Id người được đề nghị làm trưởng phòng (đọc từ quan hệ, không nạp entity). */
     public String proposedRepresentativeId() {
         return proposedRepresentative == null ? null : proposedRepresentative.getId();
     }
 
+    /** Id người đề nghị (đọc từ quan hệ, không nạp entity). */
     public String proposedById() {
         return proposedBy == null ? null : proposedBy.getId();
     }
 
+    /** Id người xác nhận công nợ (đọc từ quan hệ, không nạp entity). */
     public String debtConfirmedById() {
         return debtConfirmedBy == null ? null : debtConfirmedBy.getId();
     }

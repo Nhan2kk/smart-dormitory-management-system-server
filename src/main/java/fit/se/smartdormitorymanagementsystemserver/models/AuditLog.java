@@ -17,6 +17,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
     @CompoundIndex(name = "category_occurred_at_idx", def = "{'category': 1, 'occurredAt': -1}"),
     @CompoundIndex(name = "actor_occurred_at_idx", def = "{'actorId': 1, 'occurredAt': -1}")
 })
+/** Nhật ký thao tác (collection audit_logs). */
 public class AuditLog {
     public static final int CURRENT_SCHEMA_VERSION = 1;
 
@@ -76,6 +77,7 @@ public class AuditLog {
 
     private int schemaVersion;
 
+    /** Nhật ký mới: sinh id, ghi thời điểm và phiên bản cấu trúc hiện tại. */
     public AuditLog() {
         id = UUID.randomUUID().toString();
         occurredAt = Instant.now();

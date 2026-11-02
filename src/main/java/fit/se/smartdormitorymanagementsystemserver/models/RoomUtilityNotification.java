@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Thông báo điện nước chờ gửi (bảng room_utility_notification). */
 @Data
 @Entity
 @Table(name = "room_utility_notification")
@@ -36,6 +37,7 @@ public class RoomUtilityNotification {
   private Instant createdAt;
   private Instant deliveredAt;
 
+    /** Id hóa đơn (đọc từ quan hệ, không nạp entity). */
     public String billId() {
         return bill == null ? null : bill.getId();
     }

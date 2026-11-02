@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
+/** Yêu cầu chuyển phòng tạo ngay lúc nhận phòng. */
 public record CheckInRoomTransferCreateRequest(
         @NotBlank(message = "desiredBuildingId không được để trống") String desiredBuildingId,
         String desiredFloorId,

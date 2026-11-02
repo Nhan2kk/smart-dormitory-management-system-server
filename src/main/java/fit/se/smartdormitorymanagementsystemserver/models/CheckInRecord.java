@@ -14,6 +14,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Biên bản nhận phòng (bảng check_in_records). */
 @Data
 @Entity
 @Table(name = "check_in_records")
@@ -101,6 +102,7 @@ public class CheckInRecord {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -111,15 +113,18 @@ public class CheckInRecord {
         updatedAt = now;
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }
 
+    /** Id yêu cầu chuyển phòng (đọc từ quan hệ, không nạp entity). */
     public String roomTransferRequestId() {
         return roomTransferRequest == null ? null : roomTransferRequest.getId();
     }

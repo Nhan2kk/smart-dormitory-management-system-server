@@ -1,15 +1,23 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.registration;
 
 import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 
+/** Các DTO của màn hình chọn trưởng phòng. */
 public final class RegistrationRepresentativeDtos {
+  /** Lớp gom DTO, không tạo đối tượng. */
   private RegistrationRepresentativeDtos() {}
 
+  /** Một giá trị trong ô lọc. */
   public record Option(String value, String label) {}
 
-  public record FilterOptions(java.util.List<Option> campaigns, java.util.List<Option> rooms) {}
+  /** Giá trị cho ô lọc đợt đăng ký và phòng. */
+  public record FilterOptions(List<Option> campaigns, List<Option> rooms) {}
 
+  /** Bộ lọc danh sách phòng chọn trưởng phòng. */
   public record Search(
       @Min(0) int page,
       @Min(1) @Max(100) int size,
@@ -17,6 +25,7 @@ public final class RegistrationRepresentativeDtos {
       String campaign,
       String room) {}
 
+  /** Một phòng kèm thành viên và trưởng phòng hiện tại. */
   public record Row(
       String id,
       String studentId,
@@ -33,10 +42,10 @@ public final class RegistrationRepresentativeDtos {
       String representativeName,
       boolean currentResident,
       /** Kỳ lưu trú của đơn (null với đơn cũ 6/12 tháng). */
-      java.time.LocalDate stayStartDate,
-      java.time.LocalDate stayEndDate,
-      java.math.BigDecimal billedMonths,
-      java.math.BigDecimal totalMonths,
+      LocalDate stayStartDate,
+      LocalDate stayEndDate,
+      BigDecimal billedMonths,
+      BigDecimal totalMonths,
       /** Tới ngày bắt đầu ở nhưng giường còn người cũ. */
       boolean bedHandoverPending) {}
 }

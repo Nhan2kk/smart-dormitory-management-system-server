@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.building;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
+/** Bộ lọc tìm tòa nhà (từ khóa, trạng thái, giới tính, phân trang). */
 public record BuildingSearchRequest(
         @Min(0) int page,
         @Min(1) @Max(100) int size,

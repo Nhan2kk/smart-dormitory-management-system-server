@@ -13,6 +13,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Yêu cầu chuyển phòng (bảng room_transfer_requests). */
 @Data
 @Entity
 @Table(name = "room_transfer_requests")
@@ -233,6 +234,7 @@ public class RoomTransferRequest {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật, ghi thời điểm gửi. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -247,15 +249,18 @@ public class RoomTransferRequest {
         updatedAt = now;
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }
 
+    /** Id biên bản nhận phòng gốc (đọc từ quan hệ, không nạp entity). */
     public String originCheckInId() {
         return originCheckIn == null ? null : originCheckIn.getId();
     }

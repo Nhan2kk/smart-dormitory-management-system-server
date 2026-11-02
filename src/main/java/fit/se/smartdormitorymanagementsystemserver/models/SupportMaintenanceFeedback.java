@@ -52,6 +52,7 @@ public class SupportMaintenanceFeedback {
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private OffsetDateTime occurredAt;
 
+    /** Trước khi lưu lần đầu: sinh id. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 
+/** Yêu cầu trả phòng của sinh viên (ngày dự kiến, lý do). */
 public record RoomCheckoutRequestCreateRequest(
         @NotNull(message = "expectedCheckoutDate không được để trống") LocalDate expectedCheckoutDate,
         @NotNull(message = "preferredInspectionDate không được để trống") LocalDate preferredInspectionDate,

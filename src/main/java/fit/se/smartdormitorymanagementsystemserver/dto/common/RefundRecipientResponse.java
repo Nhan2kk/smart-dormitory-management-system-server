@@ -17,6 +17,7 @@ public record RefundRecipientResponse(
         String bankName,
         String bankBranch) {
 
+    /** Thông tin nhận hoàn tiền từ hồ sơ sinh viên. */
     public static RefundRecipientResponse from(Student student) {
         return new RefundRecipientResponse(
                 student.getId(),

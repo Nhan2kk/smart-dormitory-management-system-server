@@ -19,5 +19,6 @@ public record StudentCampaignOptionResponse(
         /** Tòa của đợt kèm chỗ còn lại (remaining null = không giới hạn theo tòa). */
         List<BuildingRemaining> buildings) {
 
+    /** Chỉ tiêu còn lại của một tòa cho sinh viên chọn. */
     public record BuildingRemaining(String buildingId, String buildingName, Integer quota, Long remaining) {}
 }

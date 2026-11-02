@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 
+/** Yêu cầu chuyển phòng của sinh viên (phòng mong muốn, lý do). */
 public record RoomTransferRequestCreateRequest(
         @NotBlank(message = "desiredBuildingId không được để trống") String desiredBuildingId,
         String desiredFloorId,

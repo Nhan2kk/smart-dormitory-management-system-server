@@ -8,6 +8,7 @@ import java.util.List;
  * {@code 2025-2026}; học kỳ là {@code semester_1} (tháng 8–12) hoặc {@code semester_2} (tháng 1–7).
  */
 public final class ReportDtos {
+  /** Lớp gom DTO, không tạo đối tượng. */
   private ReportDtos() {}
 
   /** Năm học cần thống kê; bỏ trống là năm học hiện tại. */
@@ -35,6 +36,7 @@ public final class ReportDtos {
       String status,
       List<MonthlyOccupants> monthly) {}
 
+  /** Báo cáo phòng theo năm học. */
   public record RoomsResponse(String academicYear, List<String> academicYears, List<RoomRow> rows) {}
 
   // ── Công suất phòng ───────────────────────────────────────────────────────────────
@@ -52,6 +54,7 @@ public final class ReportDtos {
       long totalBeds,
       long occupiedBeds) {}
 
+  /** Báo cáo tỷ lệ lấp đầy theo năm học. */
   public record OccupancyResponse(
       String academicYear,
       String previousAcademicYear,
@@ -73,6 +76,7 @@ public final class ReportDtos {
       String category,
       long amount) {}
 
+  /** Báo cáo doanh thu theo năm học. */
   public record RevenueResponse(
       String academicYear,
       String previousAcademicYear,
@@ -103,5 +107,6 @@ public final class ReportDtos {
       long overdueDays,
       String status) {}
 
+  /** Báo cáo công nợ theo năm học. */
   public record DebtResponse(String academicYear, List<String> academicYears, List<DebtRow> rows) {}
 }

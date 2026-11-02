@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 
+/** Vị trí (tòa, tầng, phòng, giường) trong yêu cầu chuyển phòng. */
 public record RoomTransferLocationResponse(
         String buildingId,
         String building,
@@ -15,6 +16,7 @@ public record RoomTransferLocationResponse(
         String bedId,
         String bed) {
 
+    /** Vị trí (tòa, tầng, phòng, giường) từ các entity. */
     public static RoomTransferLocationResponse of(Building building, Floor floor, Room room, Bed bed) {
         if (building == null && room == null) {
             return null;

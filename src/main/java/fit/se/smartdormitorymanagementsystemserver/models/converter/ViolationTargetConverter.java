@@ -11,11 +11,13 @@ import jakarta.persistence.Converter;
  */
 @Converter
 public class ViolationTargetConverter implements AttributeConverter<ViolationTarget, String> {
+  /** Lưu phạm vi ghi lỗi bằng tên enum. */
   @Override
   public String convertToDatabaseColumn(ViolationTarget value) {
     return value == null ? null : value.name();
   }
 
+  /** Đọc phạm vi ghi lỗi; giá trị cũ 'REPRESENTATIVE' được đổi thành REPORTED_MEMBERS. */
   @Override
   public ViolationTarget convertToEntityAttribute(String value) {
     if (value == null || value.isBlank()) return null;

@@ -23,6 +23,7 @@ public enum Gender {
         };
     }
 
+    /** Giá trị gửi qua API (chữ thường). */
     public String toWireValue() {
         return name().toLowerCase(Locale.ROOT);
     }

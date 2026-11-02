@@ -1,27 +1,28 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
-import java.util.ArrayList;
-import java.util.List;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.FetchType;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
+/** Tòa nhà (bảng buildings). */
 @Data
 @Entity
 @Table(name = "buildings")
@@ -58,6 +59,7 @@ public class Building {
     @EqualsAndHashCode.Exclude
     private List<Floor> floors = new ArrayList<>();
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
         if (id == null || id.isBlank()) {
@@ -68,6 +70,7 @@ public class Building {
         updatedAt = now;
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);

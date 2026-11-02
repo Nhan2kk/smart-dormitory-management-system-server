@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Lượt thanh toán hóa đơn điện nước (bảng room_utility_payment_attempt). */
 @Data
 @Entity
 @Table(name = "room_utility_payment_attempt")
@@ -43,14 +44,17 @@ public class RoomUtilityPaymentAttempt {
   @EqualsAndHashCode.Exclude
   private SepayTransaction transaction;
 
+    /** Id hóa đơn (đọc từ quan hệ, không nạp entity). */
     public String billId() {
         return bill == null ? null : bill.getId();
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }
 
+    /** Id giao dịch SePay (đọc từ quan hệ, không nạp entity). */
     public Long transactionId() {
         return transaction == null ? null : transaction.getId();
     }

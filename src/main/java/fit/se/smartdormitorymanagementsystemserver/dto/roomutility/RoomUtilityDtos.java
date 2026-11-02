@@ -8,16 +8,22 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+/** Các DTO của nghiệp vụ điện nước theo phòng. */
 public final class RoomUtilityDtos {
+  /** Lớp gom DTO, không tạo đối tượng. */
   private RoomUtilityDtos() {}
 
+  /** Trạng thái thanh toán hóa đơn điện nước. */
   public record PaymentStatus(
       String billStatus, String attemptStatus, Instant qrExpiresAt, Instant serverTime) {}
 
+  /** Id hóa đơn/đối tượng điện nước. */
   public record Id(@NotBlank String id) {}
 
+  /** Id phòng. */
   public record RoomId(@NotBlank String roomId) {}
 
+  /** Chỉ định/đề nghị trưởng phòng (phòng, sinh viên). */
   public record Assignment(
       @NotBlank String roomId,
       @NotBlank String studentId,
@@ -28,11 +34,13 @@ public final class RoomUtilityDtos {
       confirmReplacement = Boolean.TRUE.equals(confirmReplacement);
     }
 
+    /** Chỉ định không kèm ghi chú. */
     public Assignment(String roomId, String studentId) {
       this(roomId, studentId, false, null);
     }
   }
 
+  /** Xác nhận công nợ điện nước của phòng kèm ghi chú. */
   public record Confirmation(@NotBlank String roomId, @NotBlank String note) {}
 
   // ── Cấu hình lịch chốt và các mốc xử lý ─────────────────────────────────────────────
@@ -65,6 +73,7 @@ public final class RoomUtilityDtos {
       @NotNull @Valid ScheduleInput schedule,
       @Pattern(regexp = "^$|^\\d{4}-(0[1-9]|1[0-2])$") String month) {}
 
+  /** Lịch chốt điện nước (ngày/giờ chốt, hạn đóng, ân hạn, tự phát hành). */
   public record Schedule(
       String id,
       int closeDay,
@@ -116,6 +125,7 @@ public final class RoomUtilityDtos {
       @NotNull UtilityReportStatus decision,
       @NotBlank @Size(min = 5, max = 1000) String note) {}
 
+  /** Phản ánh của thành viên về việc đóng tiền điện nước. */
   public record Report(
       String id,
       String billId,
@@ -142,6 +152,7 @@ public final class RoomUtilityDtos {
 
   // ── Lỗi vi phạm ─────────────────────────────────────────────────────────────────────
 
+  /** Một lỗi vi phạm đóng tiền điện nước. */
   public record Violation(
       String id,
       String billId,
@@ -159,8 +170,10 @@ public final class RoomUtilityDtos {
       String revokedByName,
       String revokeReason) {}
 
+  /** Bộ lọc vi phạm theo phòng. */
   public record ViolationSearch(String roomId) {}
 
+  /** Thu hồi một lỗi vi phạm kèm lý do. */
   public record ViolationRevoke(@NotBlank String id, @NotBlank @Size(min = 10, max = 1000) String reason) {}
 
   // ── Tạm ngưng dịch vụ ───────────────────────────────────────────────────────────────
@@ -170,10 +183,13 @@ public final class RoomUtilityDtos {
 
   // ── Đề nghị kỷ luật ─────────────────────────────────────────────────────────────────
 
+  /** Bộ lọc đề xuất kỷ luật theo trạng thái. */
   public record DisciplineSearch(DisciplineStatus status) {}
 
+  /** Ghi nhận đã xử lý một đề xuất kỷ luật. */
   public record DisciplineHandle(@NotBlank String id, @NotBlank @Size(min = 5, max = 1000) String note) {}
 
+  /** Một đề xuất kỷ luật điện nước. */
   public record Discipline(
       String id,
       String billId,
@@ -203,8 +219,10 @@ public final class RoomUtilityDtos {
 
   // ── Phòng và hóa đơn ────────────────────────────────────────────────────────────────
 
+  /** Một thành viên của phòng. */
   public record Member(String id, String name) {}
 
+  /** Tài khoản điện nước của phòng: trưởng phòng, thành viên, mốc chốt, công nợ. */
   public record Account(
       String roomId,
       String roomCode,
@@ -216,6 +234,7 @@ public final class RoomUtilityDtos {
       Instant debtConfirmedAt,
       String debtResolution) {}
 
+  /** Khởi tạo mốc đầu kỳ điện nước cho phòng. */
   public record Initialize(@NotBlank String roomId, @NotNull Instant from) {}
 
   /** Khởi tạo mốc đầu kỳ cho nhiều phòng một lần. */
@@ -239,6 +258,7 @@ public final class RoomUtilityDtos {
       String issue,
       String message) {}
 
+  /** Chốt/phát hành hóa đơn tới mốc (có thể là quyết toán cuối). */
   public record Issue(@NotBlank String roomId, @NotNull Instant to, boolean finalSettlement) {}
 
   /**
@@ -255,6 +275,7 @@ public final class RoomUtilityDtos {
       List<RoomUtilityBillStage> stages,
       List<RoomServiceState> serviceStates,
       Boolean pendingReportsOnly) {
+    /** Bộ lọc theo phòng và chỉ lấy nợ quá hạn. */
     public Search(String roomId, boolean debtOnly) {
       this(roomId, debtOnly, null, null, null);
     }
@@ -267,6 +288,7 @@ public final class RoomUtilityDtos {
   public record ViolatedStudent(
       String id, String name, ViolationReason reason, ViolationStatus status) {}
 
+  /** Hóa đơn điện nước kèm giai đoạn, người phải đóng và phản ánh. */
   public record Bill(
       String id,
       String roomId,
@@ -331,6 +353,7 @@ public final class RoomUtilityDtos {
       String cashNote,
       List<AttachmentSummaryResponse> cashProofs) {}
 
+  /** Xem trước hóa đơn điện nước tới mốc chốt. */
   public record Preview(
       Account account,
       Instant from,
@@ -341,6 +364,7 @@ public final class RoomUtilityDtos {
       BigDecimal amount,
       String pricingSnapshot) {}
 
+  /** Một lần bàn giao trưởng phòng. */
   public record Handover(
       String id,
       String previousRepresentativeId,

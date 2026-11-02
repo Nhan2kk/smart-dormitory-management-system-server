@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/** Yêu cầu sửa chữa kèm trạng thái, chi phí và dòng thời gian xử lý. */
 public record SupportMaintenanceRequestResponse(
         String id,
         String studentId,
@@ -48,6 +49,7 @@ public record SupportMaintenanceRequestResponse(
         int reopenCount,
         List<RequestTimelineItem> history) {
 
+    /** Tạo dữ liệu trả về từ entity. */
     public static SupportMaintenanceRequestResponse from(
             SupportMaintenanceRequest request,
             List<AttachmentSummaryResponse> attachments,
@@ -94,6 +96,7 @@ public record SupportMaintenanceRequestResponse(
                 buildHistory(request));
     }
 
+    /** Dòng thời gian các bước xử lý của yêu cầu. */
     private static List<RequestTimelineItem> buildHistory(SupportMaintenanceRequest request) {
         List<RequestTimelineItem> history = new ArrayList<>();
         history.add(new RequestTimelineItem("submitted", request.getSubmittedAt(), null));

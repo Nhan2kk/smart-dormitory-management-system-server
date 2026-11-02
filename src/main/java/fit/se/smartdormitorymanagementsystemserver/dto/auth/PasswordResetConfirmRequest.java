@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+/** Mã xác nhận và mật khẩu mới khi đặt lại mật khẩu. */
 public record PasswordResetConfirmRequest(
         @NotBlank(message = "Mã yêu cầu là bắt buộc") String requestId,
         @NotBlank(message = "Mã xác thực là bắt buộc")

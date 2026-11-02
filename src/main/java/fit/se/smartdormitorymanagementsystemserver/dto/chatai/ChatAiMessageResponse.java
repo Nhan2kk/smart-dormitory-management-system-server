@@ -18,6 +18,7 @@ public record ChatAiMessageResponse(
         String dataScope,
         List<ChatAiDataBlock> dataBlocks) {
 
+    /** Câu trả lời không kèm khối dữ liệu. */
     public ChatAiMessageResponse(
             String interactionId,
             String conversationId,
@@ -28,6 +29,7 @@ public record ChatAiMessageResponse(
         this(interactionId, conversationId, answer, citations, grounded, outOfScopeAnswer, false, null, List.of());
     }
 
+    /** Trích dẫn nguồn (văn bản nội quy) của câu trả lời. */
     public record CitationResponse(
             String sourceId,
             String documentId,

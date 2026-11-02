@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
+/** Đơn đăng ký kèm trạng thái, giường giữ và hạn thanh toán. */
 public record RegistrationResponse(
         String id,
         String studentId,
@@ -43,6 +44,7 @@ public record RegistrationResponse(
         boolean bedHandoverPending,
         OffsetDateTime bedHandedOverAt) {
 
+    /** Tạo dữ liệu trả về từ Registration. */
     public static RegistrationResponse from(Registration registration) {
         return new RegistrationResponse(
                 registration.getId(),

@@ -22,6 +22,7 @@ import lombok.ToString;
 @Table(
     name = "room_utility_discipline_proposal",
     uniqueConstraints = @UniqueConstraint(columnNames = {"bill_id", "student_id", "reason"}))
+/** Đề xuất kỷ luật điện nước. */
 public class RoomUtilityDisciplineProposal {
   @Id
   @Column(length = 36)
@@ -74,18 +75,22 @@ public class RoomUtilityDisciplineProposal {
   @Column(columnDefinition = "TEXT")
   private String handledNote;
 
+    /** Id hóa đơn (đọc từ quan hệ, không nạp entity). */
     public String billId() {
         return bill == null ? null : bill.getId();
     }
 
+    /** Id phòng (đọc từ quan hệ, không nạp entity). */
     public String roomId() {
         return room == null ? null : room.getId();
     }
 
+    /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
     }
 
+    /** Id người xử lý (đọc từ quan hệ, không nạp entity). */
     public String handledById() {
         return handledBy == null ? null : handledBy.getId();
     }

@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.registration;
 
 import jakarta.validation.constraints.NotBlank;
 
+/** Đơn đăng ký ở KTX: đợt, giường chọn, thông tin liên hệ. */
 public record RegistrationRequest(
         @NotBlank(message = "campaignId không được để trống") String campaignId,
         @NotBlank(message = "buildingId không được để trống") String buildingId,

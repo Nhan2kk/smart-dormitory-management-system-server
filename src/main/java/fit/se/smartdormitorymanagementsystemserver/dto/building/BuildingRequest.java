@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 
+/** Thông tin tòa nhà khi thêm/sửa. */
 public record BuildingRequest(
         @NotBlank(message = "name không được để trống") String name,
         String status,

@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** Thông tin thiết bị IoT khi đăng ký/sửa. */
 @Data
 @Builder
 @NoArgsConstructor

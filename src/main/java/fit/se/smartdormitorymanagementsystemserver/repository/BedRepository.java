@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Truy cập dữ liệu giường (PostgreSQL). */
 public interface BedRepository extends JpaRepository<Bed, String> {
     /**
      * Số giường theo trạng thái của từng phòng, tính bằng một truy vấn gộp (không giới hạn số phòng).
@@ -21,28 +22,36 @@ public interface BedRepository extends JpaRepository<Bed, String> {
             + "group by room.id, room.code, building.name, floor.name, floor.gender, room.type, room.price")
     List<Object[]> countBedsByRoomWithStatus(@Param("status") BedStatus status);
 
-    java.util.List<Bed> findByStudent_IdAndStatus(String studentId, BedStatus status);
+    /** Các bản ghi theo student.id và status. */
+    List<Bed> findByStudent_IdAndStatus(String studentId, BedStatus status);
 
     /** Mã sinh viên đang ở KTX (giường có người), không trùng. */
     @Query("select distinct bed.student.id from Bed bed where bed.status = :status and bed.student.id is not null")
     List<String> findStudentIdsByStatus(@Param("status") BedStatus status);
 
+    /** Các bản ghi theo room.id, sắp theo code tăng dần. */
     List<Bed> findByRoom_IdOrderByCodeAsc(String roomId);
 
+    /** Đếm bản ghi theo room.id và status. */
     long countByRoom_IdAndStatus(String roomId, BedStatus status);
 
+    /** Đếm bản ghi theo room.id. */
     long countByRoom_Id(String roomId);
 
+    /** Đếm bản ghi theo room.id thuộc danh sách. */
     long countByRoom_IdIn(List<String> roomIds);
 
+    /** Đếm bản ghi theo status và room.id thuộc danh sách. */
     long countByStatusAndRoom_IdIn(BedStatus status, List<String> roomIds);
 
+    /** Số giường dùng được: thuộc tòa đang hoạt động và phòng không ở trạng thái bị loại trừ. */
     @Query("select count(bed) from Bed bed join bed.room room join room.building building "
             + "where building.status = :buildingStatus and room.status <> :excludedRoomStatus")
     long countUsableBeds(
             @Param("buildingStatus") BuildingStatus buildingStatus,
             @Param("excludedRoomStatus") RoomStatus excludedRoomStatus);
 
+    /** Số giường dùng được trong các tòa cho trước. */
     @Query("select count(bed) from Bed bed join bed.room room join room.building building "
             + "where building.status = :buildingStatus and room.status <> :excludedRoomStatus "
             + "and building.id in :buildingIds")
@@ -73,16 +82,19 @@ public interface BedRepository extends JpaRepository<Bed, String> {
 
     // Người đang ở = giường có trạng thái OCCUPIED và đã gán sinh viên (cập nhật khi nhận phòng,
     // chuyển phòng, trả phòng). Dùng để gửi thông báo đúng người đang ở tòa/tầng/phòng.
+    /** Id sinh viên đang ở (giường theo trạng thái) trong các tòa cho trước. */
     @Query("select distinct bed.student.id from Bed bed join bed.room room "
             + "where bed.status = :status and bed.student.id is not null and room.building.id in :ids")
     List<String> findStudentIdsInBuildings(
             @Param("status") BedStatus status, @Param("ids") Collection<String> ids);
 
+    /** Id sinh viên đang ở trên các tầng cho trước. */
     @Query("select distinct bed.student.id from Bed bed join bed.room room "
             + "where bed.status = :status and bed.student.id is not null and room.floor.id in :ids")
     List<String> findStudentIdsOnFloors(
             @Param("status") BedStatus status, @Param("ids") Collection<String> ids);
 
+    /** Id sinh viên đang ở trong các phòng cho trước. */
     @Query("select distinct bed.student.id from Bed bed "
             + "where bed.status = :status and bed.student.id is not null and bed.room.id in :ids")
     List<String> findStudentIdsInRooms(

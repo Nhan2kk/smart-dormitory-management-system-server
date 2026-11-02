@@ -18,6 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
+/** Người liên hệ khẩn cấp của sinh viên (bảng student_emergency_contacts). */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -52,6 +53,7 @@ public class StudentEmergencyContact {
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
+    /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void prePersist() {
         if (id == null || id.isBlank()) {
@@ -66,6 +68,7 @@ public class StudentEmergencyContact {
         }
     }
 
+    /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void preUpdate() {
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);

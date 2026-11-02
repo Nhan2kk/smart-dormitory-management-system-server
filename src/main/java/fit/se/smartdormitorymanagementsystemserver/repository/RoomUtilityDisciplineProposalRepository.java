@@ -5,8 +5,10 @@ import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityDisciplineP
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+/** Truy cập dữ liệu đề xuất kỷ luật điện nước (PostgreSQL). */
 public interface RoomUtilityDisciplineProposalRepository
     extends JpaRepository<RoomUtilityDisciplineProposal, String> {
+  /** Các bản ghi theo , sắp theo createdAt giảm dần. */
   List<RoomUtilityDisciplineProposal> findAllByOrderByCreatedAtDesc();
 
   /** Đề nghị theo phòng (studentId null) của một hóa đơn đã có chưa. */
