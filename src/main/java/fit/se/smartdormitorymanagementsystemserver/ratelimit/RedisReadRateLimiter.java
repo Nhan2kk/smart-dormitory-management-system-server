@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.observability.ObservabilityEv
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +16,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+/** Đếm lượt gọi theo cửa sổ trượt trong Redis (script Lua nguyên tử); Redis lỗi thì cho qua. */
 @Service
 public class RedisReadRateLimiter {
     private static final Logger LOGGER = LoggerFactory.getLogger(RedisReadRateLimiter.class);
@@ -30,6 +32,7 @@ public class RedisReadRateLimiter {
     private final ObservabilityEventWriter events;
     private final AtomicBoolean unavailable = new AtomicBoolean();
 
+    /** Tạo bộ đếm dùng Redis, cấu hình, bộ đo metric và bộ ghi sự kiện. */
     public RedisReadRateLimiter(
             StringRedisTemplate redis, ReadRateLimitProperties properties, MeterRegistry metrics,
             ObservabilityEventWriter events) {
@@ -71,10 +74,11 @@ public class RedisReadRateLimiter {
                     "READ_RATE_LIMIT_UNAVAILABLE", null);
         } finally {
             metrics.timer("read_rate_limit.duration", "api", apiKey, "method", method)
-                    .record(System.nanoTime() - startedAt, java.util.concurrent.TimeUnit.NANOSECONDS);
+                    .record(System.nanoTime() - startedAt, TimeUnit.NANOSECONDS);
         }
     }
 
+    /** Tăng metric số request theo API, phương thức và kết quả (cho qua/chặn/lỗi). */
     private void count(String apiKey, String method, String outcome) {
         metrics.counter("read_rate_limit.requests", "api", apiKey, "method", method, "outcome", outcome)
                 .increment();

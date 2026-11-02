@@ -19,11 +19,13 @@ public class SchemaMigrations implements InitializingBean {
     private final DataSource dataSource;
     private final List<Resource> scripts;
 
+    /** Tạo bộ chạy migration với datasource và danh sách script. */
     public SchemaMigrations(DataSource dataSource, List<Resource> scripts) {
         this.dataSource = dataSource;
         this.scripts = List.copyOf(scripts);
     }
 
+    /** Chạy lần lượt từng script migration (idempotent) khi bean được khởi tạo. */
     @Override
     public void afterPropertiesSet() {
         for (Resource script : scripts) {

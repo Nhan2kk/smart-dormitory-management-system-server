@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** API hồ sơ cá nhân của sinh viên. */
 @RestController
 @RequestMapping("/student/profile")
 @PreAuthorize("hasRole('STUDENT') and hasAuthority('sinh_vien.xem')")
@@ -16,6 +17,7 @@ public class StudentProfileController {
     private final CurrentUserService currentUserService;
     private final StudentService studentService;
 
+    /** Tạo controller dùng service người dùng hiện tại và service sinh viên. */
     public StudentProfileController(CurrentUserService currentUserService, StudentService studentService) {
         this.currentUserService = currentUserService;
         this.studentService = studentService;

@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.refund.RefundLogDtos.*;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.refund.RefundLogService;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 public class RefundLogController {
   private final RefundLogService service;
 
+  /** Tạo controller dùng service nhật ký hoàn tiền. */
   public RefundLogController(RefundLogService service) {
     this.service = service;
   }

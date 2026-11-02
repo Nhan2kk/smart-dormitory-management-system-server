@@ -1,6 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.NextCampaignSuggestionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignDetailsRequest;
@@ -9,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.Regi
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignStatsResponse;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.RegistrationCampaignService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,16 +19,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** API quản lý đợt đăng ký ở KTX. */
 @RestController
 @RequestMapping("/management/registration-campaigns")
 @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('dot_dang_ky.quan_ly'))")
 public class RegistrationCampaignController {
     private final RegistrationCampaignService service;
 
+    /** Tạo controller dùng service đợt đăng ký. */
     public RegistrationCampaignController(RegistrationCampaignService service) {
         this.service = service;
     }
 
+    /** Tìm đợt đăng ký theo trạng thái, thời gian, từ khóa; phân trang. */
     @ReadRateLimit(key = "registrationCampaign.search")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<RegistrationCampaignResponse>> search(
@@ -36,6 +39,7 @@ public class RegistrationCampaignController {
         return ResponseEntity.ok(service.search(request));
     }
 
+    /** Chi tiết một đợt đăng ký; thiếu mã đợt trả 400. */
     @PostMapping("/details")
     public ResponseEntity<RegistrationCampaignResponse> details(
             @RequestBody RegistrationCampaignDetailsRequest request) {
@@ -45,12 +49,14 @@ public class RegistrationCampaignController {
         return ResponseEntity.ok(service.details(request.id()));
     }
 
+    /** Tạo đợt đăng ký (thời gian, đối tượng, chỉ tiêu theo tòa). */
     @PostMapping
     public ResponseEntity<RegistrationCampaignResponse> create(
             @RequestBody RegistrationCampaignSaveRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
 
+    /** Cập nhật đợt đăng ký chưa kết thúc. */
     @PostMapping("/{id}/update")
     public ResponseEntity<RegistrationCampaignResponse> update(
             @PathVariable String id, @RequestBody RegistrationCampaignSaveRequest request) {
@@ -69,11 +75,13 @@ public class RegistrationCampaignController {
         return ResponseEntity.ok(service.nextSuggestion(id));
     }
 
+    /** Đóng đợt đăng ký sớm. */
     @PostMapping("/{id}/close")
     public ResponseEntity<RegistrationCampaignResponse> closeEarly(@PathVariable String id) {
         return ResponseEntity.ok(service.closeEarly(id));
     }
 
+    /** Hủy đợt đăng ký. */
     @PostMapping("/{id}/cancel")
     public ResponseEntity<RegistrationCampaignResponse> cancel(@PathVariable String id) {
         return ResponseEntity.ok(service.cancel(id));

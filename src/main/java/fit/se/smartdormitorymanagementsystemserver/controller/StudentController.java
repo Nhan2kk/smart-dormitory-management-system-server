@@ -1,6 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentCreateRequest;
@@ -11,6 +10,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentStatisticsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentTemplateRequest;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.StudentService;
 import fit.se.smartdormitorymanagementsystemserver.service.excel.StudentExcelWriter;
 import jakarta.validation.Valid;
@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** API quản lý sinh viên: tra cứu, thống kê, xuất/nhập Excel. */
 @RestController
 @RequestMapping("/management/students")
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('sinh_vien.xem')")
@@ -38,6 +39,7 @@ public class StudentController {
     private final StudentService studentService;
     private final StudentExcelWriter excelWriter;
 
+    /** Tạo controller dùng service sinh viên và bộ ghi Excel. */
     public StudentController(
             StudentService studentService,
             StudentExcelWriter excelWriter) {
@@ -76,6 +78,7 @@ public class StudentController {
                 excelWriter.exportList(studentService.findAllForExport(request), request.accentColor()));
     }
 
+    /** Phản hồi tải file Excel với tên file cho trình duyệt. */
     private static ResponseEntity<byte[]> excelFile(String filename, byte[] content) {
         return ResponseEntity.ok()
                 .contentType(XLSX)
@@ -83,16 +86,19 @@ public class StudentController {
                 .body(content);
     }
 
+    /** Thống kê sinh viên theo trạng thái, giới tính, khóa. */
     @PostMapping("/statistics")
     public ResponseEntity<StudentStatisticsResponse> getStatistics() {
         return ResponseEntity.ok(studentService.getStudentStatistics());
     }
 
+    /** Chi tiết một sinh viên. */
     @PostMapping("/detail")
     public ResponseEntity<StudentResponse> getStudentById(@Valid @RequestBody IdRequest request) {
         return ResponseEntity.ok(studentService.getStudentById(request.id()));
     }
 
+    /** Tìm sinh viên theo từ khóa, trạng thái, giới tính, khóa, phòng; phân trang. */
     @ReadRateLimit(key = "student.searchStudents")
     @PostMapping({"/searchRequest", "/search"})
     public ResponseEntity<PageResponse<StudentResponse>> searchStudents(

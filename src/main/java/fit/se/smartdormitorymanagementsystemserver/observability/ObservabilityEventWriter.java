@@ -5,6 +5,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
@@ -28,6 +29,7 @@ public class ObservabilityEventWriter {
     private ScheduledExecutorService executor;
     private volatile boolean storeFailure;
 
+    /** Tạo bộ ghi sự kiện dùng cấu hình, kho MongoDB (nếu bật) và bộ đo metric. */
     public ObservabilityEventWriter(ObservabilityProperties properties,
             Optional<ObservabilityMongoStore> store, MeterRegistry metrics) {
         this.properties = properties;
@@ -36,6 +38,7 @@ public class ObservabilityEventWriter {
         this.queue = new ArrayBlockingQueue<>(properties.getQueueCapacity());
     }
 
+    /** Bắt đầu luồng nền định kỳ gom sự kiện trong hàng đợi và ghi vào MongoDB. */
     @PostConstruct
     void start() {
         if (!properties.isEnabled() || store.isEmpty()) return;
@@ -47,6 +50,7 @@ public class ObservabilityEventWriter {
         executor.scheduleWithFixedDelay(this::flush, 0, properties.getFlushIntervalMillis(), TimeUnit.MILLISECONDS);
     }
 
+    /** Ghi sự kiện một request bị chặn vì vượt giới hạn (id người dùng được băm). */
     public void blocked(String userId, String method, String apiKey, String route,
             long retryAfterSeconds, String requestId) {
         if (!properties.isEnabled()) return;
@@ -62,6 +66,7 @@ public class ObservabilityEventWriter {
         enqueue(event);
     }
 
+    /** Ghi sự kiện Redis mất/khôi phục kết nối (chỉ khi trạng thái thay đổi). */
     public void redisAvailability(boolean up, String apiKey, String method) {
         String state = up ? "UP" : "DOWN";
         String previous = redisState.getAndSet(state);
@@ -74,6 +79,7 @@ public class ObservabilityEventWriter {
         enqueue(event);
     }
 
+    /** Tài liệu sự kiện cơ bản: loại, thời điểm, API, phương thức, môi trường. */
     private Document event(String type, String apiKey, String method, Instant now) {
         return new Document("eventType", type)
                 .append("occurredAt", Date.from(now)).append("lastOccurredAt", Date.from(now))
@@ -84,10 +90,12 @@ public class ObservabilityEventWriter {
                 .append("httpMethod", ObservabilitySanitizer.text(method, 20)).append("count", 1L);
     }
 
+    /** Đưa sự kiện vào hàng đợi; đầy thì bỏ và đếm số bị bỏ. */
     private void enqueue(Document event) {
         if (!queue.offer(event)) drop(1);
     }
 
+    /** Đếm số sự kiện bị bỏ (hàng đợi đầy hoặc ghi lỗi). */
     private void drop(long count) {
         dropped.addAndGet(count);
         metrics.counter("observability.events.dropped").increment(count);
@@ -121,18 +129,22 @@ public class ObservabilityEventWriter {
         }
     }
 
+    /** Số sự kiện đang chờ ghi. */
     public int queuedEvents() { return queue.size(); }
+    /** Tổng số sự kiện đã bị bỏ. */
     public long droppedEvents() { return dropped.get(); }
 
+    /** Dừng luồng ghi nền khi tắt ứng dụng. */
     @PreDestroy
     void stop() {
         if (executor != null) executor.shutdownNow();
     }
 
+    /** Băm SHA-256 để không lưu id người dùng dạng gốc. */
     private static String hash(String value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

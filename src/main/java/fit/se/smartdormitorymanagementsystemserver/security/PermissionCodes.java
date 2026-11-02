@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.security;
 
 /** Stable authority codes shared by endpoint policies and the access-control API. */
 public final class PermissionCodes {
+    /** Lớp hằng số, không tạo đối tượng. */
     private PermissionCodes() {}
 
     public static final String DASHBOARD_READ = "bang_dieu_khien.xem";

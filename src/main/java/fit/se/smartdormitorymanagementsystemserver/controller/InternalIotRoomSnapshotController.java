@@ -12,18 +12,21 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Kênh nội bộ để IoT Service lấy số người đang ở của các phòng. */
 @RestController
 @RequestMapping("/internal/iot/rooms")
 public class InternalIotRoomSnapshotController {
     private final IotDeviceService service;
     private final String serviceToken;
 
+    /** Tạo controller dùng service thiết bị IoT và service token nội bộ. */
     public InternalIotRoomSnapshotController(IotDeviceService service,
             @Value("${app.iot.service-token:}") String serviceToken) {
         this.service = service;
         this.serviceToken = serviceToken;
     }
 
+    /** Ảnh chụp phòng (sức chứa, trạng thái, số người ở, có thiết bị hay không); sai token trả 401. */
     @PostMapping("/snapshot")
     public IotRoomSnapshotResponse snapshot(
             @RequestHeader(value = "X-Service-Token", required = false) String incomingToken) {

@@ -17,6 +17,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+/** Đọc sự kiện giới hạn tần suất, log Redis và tình trạng các nguồn giám sát. */
 @Service
 public class ObservabilityService {
     private static final Set<String> EVENT_TYPES = Set.of("BLOCKED", "REDIS_UNAVAILABLE", "REDIS_RECOVERED");
@@ -28,6 +29,7 @@ public class ObservabilityService {
     private final StringRedisTemplate redis;
     private final HttpClient collectorClient = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build();
 
+    /** Tạo service dùng kho MongoDB, cấu hình, bộ ghi sự kiện và Redis. */
     public ObservabilityService(Optional<ObservabilityMongoStore> store, ObservabilityProperties properties,
             ReadRateLimitProperties rateLimit, ObservabilityEventWriter writer, StringRedisTemplate redis) {
         this.store = store;
@@ -37,6 +39,7 @@ public class ObservabilityService {
         this.redis = redis;
     }
 
+    /** Sự kiện giới hạn tần suất theo bộ lọc (thời gian, loại, API), phân trang. */
     public PageResponse<RateLimitEvent> events(Search input) {
         var query = query(input, false);
         var source = requiredStore();
@@ -47,6 +50,7 @@ public class ObservabilityService {
         } catch (RuntimeException failure) { throw storageUnavailable(); }
     }
 
+    /** Log Redis theo bộ lọc (thời gian, mức log, từ khóa), phân trang. */
     public PageResponse<RedisLog> redisLogs(Search input) {
         var query = query(input, true);
         var source = requiredStore();
@@ -57,6 +61,7 @@ public class ObservabilityService {
         } catch (RuntimeException failure) { throw storageUnavailable(); }
     }
 
+    /** Tình trạng Redis, kho MongoDB, bộ thu log và hàng đợi sự kiện. */
     public Status status() {
         Instant now = Instant.now();
         if (!properties.isEnabled()) {
@@ -92,6 +97,7 @@ public class ObservabilityService {
                 store.map(ObservabilityMongoStore::indexesReady).orElse(false), writer.queuedEvents(), writer.droppedEvents(), lastEvent, lastLog);
     }
 
+    /** Tình trạng bộ thu log Fluentd qua endpoint giám sát của nó. */
     private SourceStatus collectorStatus(Instant now) {
         String url = properties.getCollectorStatusUrl();
         if (url == null || url.isBlank()) return new SourceStatus("NOT_CONFIGURED", now, "Chưa cấu hình bộ thu log Redis.");
@@ -115,6 +121,7 @@ public class ObservabilityService {
         }
     }
 
+    /** Kiểm tra và dựng bộ lọc MongoDB từ yêu cầu tìm kiếm (giới hạn khoảng thời gian, kích thước trang). */
     private QuerySpec query(Search input, boolean logs) {
         Search request = input == null ? Search.defaults() : input;
         Instant now = Instant.now();
@@ -145,16 +152,19 @@ public class ObservabilityService {
         return new QuerySpec(and(filters), page, size);
     }
 
+    /** Thêm điều kiện bằng nếu giá trị có. */
     private void addExact(List<Bson> filters, String field, String value) {
         if (value != null && !value.isBlank()) filters.add(eq(field, value.trim()));
     }
 
+    /** Thêm điều kiện theo giá trị trong danh sách cho phép; sai giá trị trả 400. */
     private void addEnum(List<Bson> filters, String field, String value, Set<String> allowed) {
         if (value == null || value.isBlank()) return;
         if (!allowed.contains(value)) throw new ApiException(HttpStatus.BAD_REQUEST, "Loại log hoặc mức log không hợp lệ.");
         filters.add(eq(field, value));
     }
 
+    /** Chuyển bản ghi MongoDB thành sự kiện trả về (đã làm sạch chuỗi). */
     private RateLimitEvent event(Document row) {
         return new RateLimitEvent(id(row), instant(row, "occurredAt"), instant(row, "lastOccurredAt"),
                 text(row, "environment", 100), text(row, "instance", 100), text(row, "eventType", 40),
@@ -163,29 +173,38 @@ public class ObservabilityService {
                 text(row, "requestId", 100), text(row, "message", 4000));
     }
 
+    /** Chuyển bản ghi MongoDB thành log Redis trả về (đã làm sạch chuỗi). */
     private RedisLog redisLog(Document row) {
         return new RedisLog(id(row), instant(row, "occurredAt"), text(row, "environment", 100),
                 text(row, "instance", 100), text(row, "level", 20), text(row, "source", 20), text(row, "message", 4000));
     }
 
+    /** Id bản ghi dạng chuỗi. */
     private String id(Document row) { return Objects.toString(row.get("_id"), ""); }
+    /** Trường chuỗi đã làm sạch và cắt độ dài. */
     private String text(Document row, String field, int max) { return ObservabilitySanitizer.text(Objects.toString(row.get(field), null), max); }
+    /** Trường số; không phải số thì 0. */
     private long number(Document row, String field) { return row.get(field) instanceof Number value ? value.longValue() : 0; }
+    /** Trường thời gian; không phải ngày thì null. */
     private Instant instant(Document row, String field) { return row.get(field) instanceof Date value ? value.toInstant() : null; }
 
+    /** Đóng gói kết quả thành trang. */
     private <T> PageResponse<T> page(List<T> content, QuerySpec query, long total) {
         int pages = (int) Math.ceil(total / (double) query.size());
         return new PageResponse<>(content, query.page(), query.size(), total, pages, query.page() == 0, query.page() + 1 >= pages);
     }
 
+    /** Kho MongoDB giám sát; giám sát tắt hoặc chưa kết nối thì trả 503. */
     private ObservabilityMongoStore requiredStore() {
         if (!properties.isEnabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Giám sát đang tắt.", "OBSERVABILITY_DISABLED", null);
         return store.orElseThrow(this::storageUnavailable);
     }
 
+    /** Lỗi 503 khi không đọc được kho lịch sử log. */
     private ApiException storageUnavailable() {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Tạm thời không thể đọc lịch sử log.", "OBSERVABILITY_STORAGE_UNAVAILABLE", null);
     }
 
+    /** Bộ lọc và phân trang đã kiểm tra. */
     private record QuerySpec(Bson filter, int page, int size) {}
 }

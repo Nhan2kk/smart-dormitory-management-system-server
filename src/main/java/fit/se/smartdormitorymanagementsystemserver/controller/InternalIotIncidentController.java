@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Kênh nội bộ để IoT Service gửi sự cố (xác thực bằng service token). */
 @Slf4j
 @RestController
 @RequestMapping("/internal/iot/incidents")
@@ -27,6 +28,7 @@ public class InternalIotIncidentController {
     @Value("${app.iot.service-token:}")
     private String serviceToken;
 
+    /** Nhận một sự cố từ IoT Service, tạo/gộp sự cố và thông báo cho BQL; sai token trả 401. */
     @PostMapping
     public ResponseEntity<IotIncidentResponse> ingestIncident(
             @RequestHeader(value = "X-Service-Token", required = false) String incomingToken,

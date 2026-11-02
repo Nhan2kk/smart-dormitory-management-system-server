@@ -19,38 +19,45 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** API xác thực: đăng nhập, làm mới token, đăng xuất, đổi và đặt lại mật khẩu. */
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
 
+    /** Tạo controller dùng service xác thực và đặt lại mật khẩu. */
     public AuthController(AuthService authService, PasswordResetService passwordResetService) {
         this.authService = authService;
         this.passwordResetService = passwordResetService;
     }
 
+    /** Đăng nhập bằng tên đăng nhập/mật khẩu, trả access token và refresh token. */
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody AuthLoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
     }
 
+    /** Cấp access token mới từ refresh token còn hiệu lực. */
     @PostMapping("/refresh")
     public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody AuthRefreshRequest request) {
         return ResponseEntity.ok(authService.refresh(request));
     }
 
+    /** Đăng xuất: thu hồi refresh token. */
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@Valid @RequestBody AuthLogoutRequest request) {
         authService.logout(request);
         return ResponseEntity.ok().build();
     }
 
+    /** Thông tin tài khoản đang đăng nhập (vai trò, quyền). */
     @PostMapping("/session")
     public ResponseEntity<AuthUserResponse> getSession(Principal principal) {
         return ResponseEntity.ok(authService.getSession(principal.getName()));
     }
 
+    /** Đổi mật khẩu của tài khoản đang đăng nhập. */
     @PostMapping("/change-password")
     public ResponseEntity<Void> changePassword(
             Principal principal, @Valid @RequestBody ChangePasswordRequest request) {
@@ -58,12 +65,14 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Bắt đầu quên mật khẩu: gửi mã xác nhận qua email. */
     @PostMapping("/password-reset/request")
     public ResponseEntity<PasswordResetStartResponse> startPasswordReset(
             @Valid @RequestBody PasswordResetStartRequest request) {
         return ResponseEntity.ok(passwordResetService.start(request));
     }
 
+    /** Xác nhận mã và đặt mật khẩu mới. */
     @PostMapping("/password-reset/confirm")
     public ResponseEntity<Void> confirmPasswordReset(
             @Valid @RequestBody PasswordResetConfirmRequest request) {

@@ -1,14 +1,14 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
-import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentDetailsRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.iot.IotIncidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.iot.ResolveIncidentRequest;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentSeverity;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
 import fit.se.smartdormitorymanagementsystemserver.service.IotIncidentService;
 import jakarta.validation.Valid;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** API xử lý sự cố IoT (quá tải, rò rỉ...) cho ban quản lý. */
 @RestController
 @RequestMapping("/management/iot-incidents")
 @RequiredArgsConstructor
@@ -36,6 +37,7 @@ public class IotIncidentManagementController {
     private final IotIncidentService iotIncidentService;
     private final CurrentUserService currentUserService;
 
+    /** Tìm sự cố theo phòng, trạng thái, mức độ; nhận bộ lọc từ body hoặc tham số, phân trang. */
     @ReadRateLimit(key = "iotIncidentManagement.searchIncidentsPost")
     @PostMapping({"/search", "/list"})
     @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('iot.xem', 'ai.xem'))")
@@ -73,6 +75,7 @@ public class IotIncidentManagementController {
         return ResponseEntity.ok(iotIncidentService.searchIncidents(targetRoomCode, targetStatus, targetSeverity, pageable));
     }
 
+    /** Chi tiết một sự cố. */
     @PostMapping("/details")
     @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('iot.xem', 'ai.xem'))")
     public ResponseEntity<IotIncidentResponse> getIncidentDetailPost(
@@ -80,6 +83,7 @@ public class IotIncidentManagementController {
         return ResponseEntity.ok(iotIncidentService.getIncidentById(request.id()));
     }
 
+    /** Xác nhận đã tiếp nhận sự cố (ghi người tiếp nhận). */
     @PostMapping("/{id}/acknowledge")
     @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('iot.quan_ly'))")
     public ResponseEntity<IotIncidentResponse> acknowledgeIncident(@PathVariable String id) {
@@ -87,6 +91,7 @@ public class IotIncidentManagementController {
         return ResponseEntity.ok(iotIncidentService.acknowledgeIncident(id, currentUser));
     }
 
+    /** Đóng sự cố kèm kết luận đúng/sai cảnh báo để đo độ chính xác của AI. */
     @PostMapping("/{id}/resolve")
     @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('iot.quan_ly'))")
     public ResponseEntity<IotIncidentResponse> resolveIncident(
@@ -96,6 +101,7 @@ public class IotIncidentManagementController {
         return ResponseEntity.ok(iotIncidentService.resolveIncident(id, request, currentUser));
     }
 
+    /** Trang kết quả sự cố mới nhất trước; trang âm hoặc kích thước ngoài 1–100 bị từ chối. */
     private Pageable incidentPage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Trang hoặc số dòng sự cố IoT không hợp lệ");

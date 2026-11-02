@@ -8,10 +8,12 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/** Cấu hình tài liệu Swagger/OpenAPI của server. */
 @Configuration
 public class OpenApiConfig {
     private static final String BEARER_AUTH = "bearerAuth";
 
+    /** Thông tin API và cơ chế xác thực Bearer JWT hiển thị trên Swagger UI. */
     @Bean
     OpenAPI serverOpenApi() {
         return new OpenAPI()

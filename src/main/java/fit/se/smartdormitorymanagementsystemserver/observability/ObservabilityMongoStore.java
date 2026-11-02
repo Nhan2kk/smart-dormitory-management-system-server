@@ -22,6 +22,7 @@ public class ObservabilityMongoStore implements AutoCloseable {
     private final MongoDatabase database;
     private volatile boolean indexesReady;
 
+    /** Kết nối MongoDB theo URI; URI phải có tên database. */
     public ObservabilityMongoStore(String uri) {
         var connection = new ConnectionString(uri);
         if (connection.getDatabase() == null || connection.getDatabase().isBlank()) {
@@ -37,6 +38,7 @@ public class ObservabilityMongoStore implements AutoCloseable {
         database = client.getDatabase(connection.getDatabase());
     }
 
+    /** Tạo index thời gian/môi trường và TTL cho hai collection giám sát (chạy một lần). */
     public synchronized void ensureIndexes() {
         if (indexesReady) return;
         for (String name : List.of(EVENTS, REDIS_LOGS)) {
@@ -55,9 +57,12 @@ public class ObservabilityMongoStore implements AutoCloseable {
         indexesReady = true;
     }
 
+    /** Đã tạo index xong chưa. */
     public boolean indexesReady() { return indexesReady; }
+    /** Kiểm tra kết nối MongoDB. */
     public void ping() { database.runCommand(new Document("ping", 1)); }
 
+    /** Ghi gộp sự kiện: cùng khóa thì cộng dồn số lần và cập nhật lần gần nhất (upsert). */
     public void writeAggregates(List<Document> documents) {
         var writes = new ArrayList<WriteModel<Document>>();
         for (Document document : documents) {
@@ -76,6 +81,7 @@ public class ObservabilityMongoStore implements AutoCloseable {
         if (!writes.isEmpty()) database.getCollection(EVENTS).bulkWrite(writes, new BulkWriteOptions().ordered(false));
     }
 
+    /** Tìm bản ghi trong collection giám sát theo bộ lọc, mới nhất trước, phân trang. */
     public List<Document> search(String collection, Bson filter, int page, int size) {
         checkCollection(collection);
         return database.getCollection(collection).find(filter)
@@ -83,21 +89,28 @@ public class ObservabilityMongoStore implements AutoCloseable {
                 .maxTime(1500, TimeUnit.MILLISECONDS).into(new ArrayList<>());
     }
 
+    /** Đếm bản ghi theo bộ lọc (giới hạn thời gian chờ). */
     public long count(String collection, Bson filter) {
         checkCollection(collection);
         return database.getCollection(collection).countDocuments(filter,
                 new CountOptions().maxTime(1500, TimeUnit.MILLISECONDS));
     }
 
+    /** Thời điểm bản ghi mới nhất của môi trường kể từ mốc cắt; null nếu không có. */
     public Instant latest(String collection, String environment, Instant cutoff) {
         var rows = search(collection, Filters.and(Filters.eq("environment", environment),
                 Filters.gte("occurredAt", Date.from(cutoff))), 0, 1);
         return rows.isEmpty() ? null : rows.getFirst().getDate("occurredAt").toInstant();
     }
 
+    /** Chỉ cho đọc hai collection giám sát đã biết. */
     private void checkCollection(String collection) {
         if (!EVENTS.equals(collection) && !REDIS_LOGS.equals(collection)) throw new IllegalArgumentException("Unknown log source");
     }
 
-    @Override public void close() { client.close(); }
+    /** Đóng kết nối MongoDB. */
+    @Override
+    public void close() {
+        client.close();
+    }
 }

@@ -4,10 +4,14 @@ import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+/** Danh mục quyền của hệ thống và quyền mặc định/được phép gán theo vai trò. */
 public final class PermissionCatalog {
+    /** Lớp tiện ích, không tạo đối tượng. */
     private PermissionCatalog() {}
 
+    /** Một quyền: mã, nhóm, tên hiển thị và mô tả. */
     public record Definition(String code, String group, String name, String description) {}
 
     public static final List<Definition> ALL = List.of(
@@ -51,7 +55,7 @@ public final class PermissionCatalog {
 
     public static final Set<String> ALL_CODES = ALL.stream()
             .map(Definition::code)
-            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            .collect(Collectors.toUnmodifiableSet());
 
     /** Safe operational baseline; sensitive configuration remains administrator-only. */
     public static final Set<String> DEFAULT_EMPLOYEE_CODES = Set.of(
@@ -97,8 +101,9 @@ public final class PermissionCatalog {
     public static final Set<String> EMPLOYEE_ASSIGNABLE_CODES = ALL.stream()
             .map(Definition::code)
             .filter(code -> !PermissionCodes.ACCESS_CONTROL_MANAGE.equals(code))
-            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            .collect(Collectors.toUnmodifiableSet());
 
+    /** Các mã quyền được phép gán cho một vai trò. */
     public static Set<String> assignableCodes(UserRole role) {
         return switch (role) {
             case ADMIN -> ALL_CODES;
@@ -116,6 +121,7 @@ public final class PermissionCatalog {
         };
     }
 
+    /** Sắp các mã quyền theo thứ tự trong danh mục (bỏ mã không tồn tại). */
     public static Set<String> orderedCodes(Set<String> codes) {
         LinkedHashSet<String> ordered = new LinkedHashSet<>();
         ALL.forEach(permission -> {
@@ -126,6 +132,7 @@ public final class PermissionCatalog {
         return ordered;
     }
 
+    /** Quyền có mô tả trùng tên hiển thị. */
     private static Definition permission(String code, String group, String name) {
         return new Definition(code, group, name, name);
     }

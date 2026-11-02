@@ -1,19 +1,17 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
-import fit.se.smartdormitorymanagementsystemserver.service.UtilityTelemetryClient;
-import fit.se.smartdormitorymanagementsystemserver.service.UtilityTariffService;
 import fit.se.smartdormitorymanagementsystemserver.models.UtilityTariffVersion;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
+import fit.se.smartdormitorymanagementsystemserver.service.UtilityTariffService;
+import fit.se.smartdormitorymanagementsystemserver.service.UtilityTelemetryClient;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,7 +22,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
+/** API điện nước toàn KTX cho ban quản lý: lấy số đo từ IoT Service và tính tiền theo biểu giá. */
 @RestController
 @RequestMapping("/management/utilities")
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.xem')")
@@ -35,12 +38,14 @@ public class UtilityManagementController {
     private final UtilityTariffService pricing;
     private final ObjectMapper mapper;
 
+    /** Tạo controller dùng client IoT, service biểu giá và JSON mapper. */
     public UtilityManagementController(UtilityTelemetryClient telemetryClient, UtilityTariffService pricing, ObjectMapper mapper) {
         this.telemetryClient = telemetryClient;
         this.pricing = pricing;
         this.mapper = mapper;
     }
 
+    /** Tổng điện nước, số phòng, số bất thường kèm trạng thái giá (đủ số đo/chưa có giá). */
     @PostMapping({"/summary", ""})
     public ResponseEntity<String> getSummary(
             @RequestBody(required = false) Map<String, Object> body,
@@ -65,6 +70,7 @@ public class UtilityManagementController {
         return json(summary);
     }
 
+    /** Xu hướng theo tháng, theo tòa và top phòng dùng nhiều. */
     @ReadRateLimit(key = "utilityManagement.getAnalytics")
     @PostMapping("/analytics")
     public ResponseEntity<String> getAnalytics(
@@ -76,6 +82,7 @@ public class UtilityManagementController {
         return forwardPostRequest("analytics", payload);
     }
 
+    /** Điện nước từng phòng kèm tiền điện, tiền nước theo biểu giá, có sắp xếp. */
     @ReadRateLimit(key = "utilityManagement.getRooms")
     @PostMapping({"/rooms", "/rooms/list"})
     public ResponseEntity<String> getRooms(
@@ -145,6 +152,7 @@ public class UtilityManagementController {
         return descending && !handlesDirection ? base.reversed() : base;
     }
 
+    /** So sánh theo một trường số, phòng thiếu giá trị luôn xếp cuối. */
     private Comparator<JsonNode> nullableDecimal(String field, boolean descending) {
         Comparator<BigDecimal> order = descending ? Comparator.reverseOrder() : Comparator.naturalOrder();
         return Comparator.comparing(
@@ -152,6 +160,7 @@ public class UtilityManagementController {
                 Comparator.nullsLast(order));
     }
 
+    /** Số đo hiện tại và 24 giờ gần nhất của một phòng; thiếu mã phòng trả 400. */
     @PostMapping({"/rooms/{roomCode}/details", "/rooms/details"})
     public ResponseEntity<String> getRoomDetails(
             @PathVariable(required = false) String roomCode,
@@ -164,6 +173,7 @@ public class UtilityManagementController {
         return forwardPostRequest("rooms/details", payload);
     }
 
+    /** Tạo hóa đơn điện nước theo tháng và tòa (chức năng cũ, giữ để tương thích). */
     @PostMapping("/bills/generate")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.quan_ly') or hasAuthority('hoa_don.quan_ly')")
     public ResponseEntity<Map<String, Object>> generateUtilityBills(
@@ -177,9 +187,10 @@ public class UtilityManagementController {
         ));
     }
 
+    /** Gộp bộ lọc từ body và tham số (tòa, tháng, năm, trạng thái, từ khóa) để gửi IoT Service. */
     private Map<String, Object> buildFilterPayload(
             Map<String, Object> body, String building, Integer month, Integer year, String status, String keyword) {
-        Map<String, Object> payload = new java.util.HashMap<>();
+        Map<String, Object> payload = new HashMap<>();
         if (body != null) {
             payload.putAll(body);
         }
@@ -191,17 +202,19 @@ public class UtilityManagementController {
         return payload;
     }
 
+    /** Gọi IoT Service và trả nguyên JSON. */
     private ResponseEntity<String> forwardPostRequest(String endpoint, Map<String, Object> payload) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(telemetryClient.post(endpoint, payload));
     }
 
+    /** Danh sách phòng từ IoT Service được tính thêm tiền điện, tiền nước. */
     private ArrayNode pricedRooms(Map<String, Object> payload) {
         JsonNode parsed = read(telemetryClient.post("rooms", payload));
         if (!(parsed instanceof ArrayNode rooms)) throw new IllegalStateException("IoT rooms response is not an array");
-        int month = number(payload.get("month"), java.time.LocalDate.now().getMonthValue());
-        int year = number(payload.get("year"), java.time.LocalDate.now().getYear());
+        int month = number(payload.get("month"), LocalDate.now().getMonthValue());
+        int year = number(payload.get("year"), LocalDate.now().getYear());
         YearMonth period = YearMonth.of(year, month);
         UtilityTariffVersion electricity = pricing.tariffForMonth("ELECTRICITY", period);
         UtilityTariffVersion water = pricing.tariffForMonth("WATER", period);
@@ -223,8 +236,8 @@ public class UtilityManagementController {
     }
     /** Trạng thái giá của cả tháng (chưa xét số đo). */
     private String tariffStatus(Map<String, Object> payload) {
-        int month = number(payload.get("month"), java.time.LocalDate.now().getMonthValue());
-        int year = number(payload.get("year"), java.time.LocalDate.now().getYear());
+        int month = number(payload.get("month"), LocalDate.now().getMonthValue());
+        int year = number(payload.get("year"), LocalDate.now().getYear());
         YearMonth period = YearMonth.of(year, month);
         return priceStatus(pricing.tariffForMonth("ELECTRICITY", period), pricing.tariffForMonth("WATER", period), true);
     }
@@ -239,17 +252,28 @@ public class UtilityManagementController {
         if (water == null) return "MISSING_WATER_TARIFF";
         return hasCost ? PRICE_CONFIGURED : MISSING_READINGS;
     }
+    /** Số nguyên từ giá trị bất kỳ; sai định dạng thì dùng giá trị mặc định. */
     private int number(Object value, int fallback) {
         if (value == null) return fallback;
         try { return Integer.parseInt(value.toString()); } catch (NumberFormatException exception) { return fallback; }
     }
-    private BigDecimal decimal(JsonNode node) { return node == null || node.isNull() ? null : node.decimalValue(); }
-    private JsonNode read(String raw) { return mapper.readTree(raw); }
+    /** Số thập phân từ JSON; {@code null} nếu thiếu. */
+    private BigDecimal decimal(JsonNode node) {
+        return node == null || node.isNull() ? null : node.decimalValue();
+    }
+
+    /** Đọc chuỗi JSON. */
+    private JsonNode read(String raw) {
+        return mapper.readTree(raw);
+    }
+
+    /** Đọc chuỗi JSON phải là object. */
     private ObjectNode readObject(String raw) {
         JsonNode parsed = read(raw);
         if (!(parsed instanceof ObjectNode object)) throw new IllegalStateException("IoT summary response is not an object");
         return object;
     }
+    /** Trả một nút JSON với content type application/json. */
     private ResponseEntity<String> json(JsonNode node) {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(mapper.writeValueAsString(node));
     }

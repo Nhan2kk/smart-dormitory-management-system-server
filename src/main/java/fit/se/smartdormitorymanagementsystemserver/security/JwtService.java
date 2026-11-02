@@ -17,6 +17,7 @@ import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+/** Tạo và kiểm tra JWT (access token) và thời hạn refresh token theo loại client. */
 @Service
 public class JwtService {
     private final SecretKey signingKey;
@@ -24,6 +25,7 @@ public class JwtService {
     private final long refreshTokenHours;
     private final long mobileRefreshTokenHours;
 
+    /** Khởi tạo khóa ký (chuỗi thường hoặc {@code base64:...}) và thời hạn token từ cấu hình. */
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.access-token-minutes}") long accessTokenMinutes,
@@ -38,6 +40,7 @@ public class JwtService {
         this.mobileRefreshTokenHours = mobileRefreshTokenHours;
     }
 
+    /** Tạo access token chứa tên đăng nhập, id, vai trò; hết hạn sau số phút cấu hình. */
     public String generateAccessToken(User user) {
         Instant now = Instant.now();
         Instant expiresAt = now.plusSeconds(accessTokenMinutes * 60);
@@ -54,6 +57,7 @@ public class JwtService {
                 .compact();
     }
 
+    /** Token đúng chữ ký và chưa hết hạn. */
     public boolean isAccessTokenValid(String token) {
         try {
             Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token);
@@ -63,14 +67,17 @@ public class JwtService {
         }
     }
 
+    /** Tên đăng nhập trong token. */
     public String extractUsername(String token) {
         return parseClaims(token).getSubject();
     }
 
+    /** Id người dùng trong token. */
     public String extractUserId(String token) {
         return parseClaims(token).get("userId", String.class);
     }
 
+    /** Thời hạn access token tính bằng giây. */
     public long getAccessTokenExpiresInSeconds() {
         return accessTokenMinutes * 60;
     }
@@ -80,14 +87,17 @@ public class JwtService {
         return client == AuthClient.MOBILE ? mobileRefreshTokenHours : refreshTokenHours;
     }
 
+    /** Thời hạn refresh token (giây) theo loại client (web/mobile). */
     public long getRefreshTokenExpiresInSeconds(AuthClient client) {
         return getRefreshTokenHours(client) * 3600;
     }
 
+    /** Thời điểm hết hạn của refresh token cấp ngay lúc này. */
     public OffsetDateTime getRefreshTokenExpiresAt(AuthClient client) {
         return OffsetDateTime.now(ZoneOffset.UTC).plusHours(getRefreshTokenHours(client));
     }
 
+    /** Giải mã và kiểm tra chữ ký token, trả các claim. */
     private Claims parseClaims(String token) {
         return Jwts.parser()
                 .verifyWith(signingKey)

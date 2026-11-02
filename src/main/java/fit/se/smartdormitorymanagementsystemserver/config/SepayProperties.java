@@ -5,6 +5,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+/** Cấu hình thanh toán chuyển khoản qua SePay ({@code app.payment.sepay.*}). */
 @Data
 @Component
 @ConfigurationProperties(prefix = "app.payment.sepay")
@@ -21,6 +22,7 @@ public class SepayProperties {
     private long expiryGraceMinutes = 5;
     private String qrImageBaseUrl = "https://vietqr.app/img";
 
+    /** Khi bật SePay phải có đủ khóa webhook, số tài khoản, mã ngân hàng và chủ tài khoản. */
     @PostConstruct
     void validate() {
         if (enabled && (blank(webhookSecret) || blank(bankAccountNumber) || blank(bankCode)
@@ -33,6 +35,7 @@ public class SepayProperties {
         }
     }
 
+    /** Chuỗi rỗng hoặc chỉ có khoảng trắng. */
     private boolean blank(String value) {
         return value == null || value.isBlank();
     }

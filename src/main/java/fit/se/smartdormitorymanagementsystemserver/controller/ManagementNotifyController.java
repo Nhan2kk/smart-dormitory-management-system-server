@@ -1,12 +1,12 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudiencePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudienceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.DirectNotifyRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetOption;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotifyDispatchResponse;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.NotificationTargetDirectory;
 import fit.se.smartdormitorymanagementsystemserver.service.NotifyService;
 import jakarta.validation.Valid;
@@ -19,17 +19,20 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** API gửi thông báo trực tiếp tới người dùng hoặc nhóm người dùng. */
 @RestController
 @RequestMapping("/management/notifications")
 public class ManagementNotifyController {
     private final NotifyService notifyService;
     private final NotificationTargetDirectory targetDirectory;
 
+    /** Tạo controller dùng service thông báo và danh bạ đối tượng nhận. */
     public ManagementNotifyController(NotifyService notifyService, NotificationTargetDirectory targetDirectory) {
         this.notifyService = notifyService;
         this.targetDirectory = targetDirectory;
     }
 
+    /** Gửi thông báo trực tiếp tới các người nhận đã chọn. */
     @PostMapping
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.gui')")
     public ResponseEntity<NotifyDispatchResponse> createDirect(

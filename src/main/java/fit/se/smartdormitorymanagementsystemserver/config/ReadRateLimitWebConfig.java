@@ -12,21 +12,25 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+/** Đăng ký bộ giới hạn tần suất đọc và kiểm tra khóa {@code @ReadRateLimit} không bị trùng. */
 @Configuration(proxyBeanMethods = false)
 public class ReadRateLimitWebConfig implements WebMvcConfigurer, SmartInitializingSingleton {
     private final ReadRateLimitInterceptor interceptor;
     private final ApplicationContext context;
 
+    /** Tạo cấu hình dùng interceptor giới hạn tần suất và application context. */
     public ReadRateLimitWebConfig(ReadRateLimitInterceptor interceptor, ApplicationContext context) {
         this.interceptor = interceptor;
         this.context = context;
     }
 
+    /** Gắn interceptor giới hạn tần suất vào mọi request. */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(interceptor);
     }
 
+    /** Khi khởi động: báo lỗi nếu hai API dùng cùng khóa {@code @ReadRateLimit} (tránh dùng chung hạn mức). */
     @Override
     public void afterSingletonsInstantiated() {
         Map<String, Method> keys = new HashMap<>();

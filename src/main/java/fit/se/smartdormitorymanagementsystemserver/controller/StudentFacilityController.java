@@ -1,6 +1,5 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
@@ -8,12 +7,13 @@ import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.BuildingService;
 import fit.se.smartdormitorymanagementsystemserver.service.FloorService;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,6 +28,7 @@ public class StudentFacilityController {
     private final FloorService floorService;
     private final RoomService roomService;
 
+    /** Tạo controller dùng các service tòa, tầng, phòng. */
     public StudentFacilityController(
             BuildingService buildingService,
             FloorService floorService,
@@ -37,6 +38,7 @@ public class StudentFacilityController {
         this.roomService = roomService;
     }
 
+    /** Tòa nhà để sinh viên chọn khi đăng ký/chuyển phòng. */
     @ReadRateLimit(key = "studentFacility.getBuildings")
     @PostMapping("/buildings/searchRequest")
     public ResponseEntity<PageResponse<BuildingResponse>> getBuildings(
@@ -46,6 +48,7 @@ public class StudentFacilityController {
                 request.sortBy(), request.sortDirection()));
     }
 
+    /** Tầng của tòa để sinh viên chọn. */
     @ReadRateLimit(key = "studentFacility.getFloors")
     @PostMapping("/floors/searchRequest")
     public ResponseEntity<PageResponse<FloorResponse>> getFloors(
@@ -55,6 +58,7 @@ public class StudentFacilityController {
                 request.keyword(), request.sortBy(), request.sortDirection()));
     }
 
+    /** Phòng còn chỗ để sinh viên chọn. */
     @ReadRateLimit(key = "studentFacility.getRooms")
     @PostMapping("/rooms/searchRequest")
     public ResponseEntity<PageResponse<RoomResponse>> getRooms(

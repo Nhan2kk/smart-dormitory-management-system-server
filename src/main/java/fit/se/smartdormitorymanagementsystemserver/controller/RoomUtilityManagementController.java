@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityDisciplineService;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityReportService;
@@ -22,33 +22,39 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize(
     "(hasRole('ADMIN') or hasRole('EMPLOYEE')) and (hasRole('ADMIN') or"
         + " hasAuthority('hoa_don.quan_ly') or hasAuthority('iot.quan_ly'))")
+/** API điện nước theo phòng cho ban quản lý: đại diện, chốt kỳ, hóa đơn, vi phạm. */
 public class RoomUtilityManagementController {
   private final RoomUtilityService service;
   private final RoomUtilityReportService reports;
   private final RoomUtilityViolationService violations;
   private final RoomUtilityDisciplineService discipline;
 
+  /** Tài khoản điện nước của các phòng (đại diện, mốc chốt, công nợ). */
   @ReadRateLimit(key = "roomUtilityManagement.rooms")
   @PostMapping("/rooms")
   public List<Account> rooms() {
     return service.roomAccounts();
   }
 
+  /** Tài khoản điện nước của một phòng. */
   @PostMapping("/detail")
   public Account detail(@Valid @RequestBody RoomId r) {
     return service.detail(r.roomId());
   }
 
+  /** Chỉ định trưởng phòng đóng tiền điện nước. */
   @PostMapping("/assign")
   public Account assign(@Valid @RequestBody Assignment r) {
     return service.assign(r);
   }
 
+  /** Xác nhận công nợ điện nước của phòng. */
   @PostMapping("/confirm-debt")
   public Account confirm(@Valid @RequestBody Confirmation r) {
     return service.confirmDebt(r);
   }
 
+  /** Khởi tạo mốc đầu kỳ điện nước cho phòng. */
   @PostMapping("/initialize")
   public Account initialize(@Valid @RequestBody Initialize r) {
     return service.initialize(r);
@@ -67,17 +73,20 @@ public class RoomUtilityManagementController {
     return service.closingStatuses();
   }
 
+  /** Lịch sử bàn giao người đại diện của phòng. */
   @ReadRateLimit(key = "roomUtilityManagement.history")
   @PostMapping("/history")
   public List<Handover> history(@Valid @RequestBody RoomId r) {
     return service.history(r.roomId());
   }
 
+  /** Xem trước hóa đơn điện nước tới mốc chốt (sản lượng, tiền, hạn đóng). */
   @PostMapping("/preview")
   public Preview preview(@Valid @RequestBody Issue r) {
     return service.preview(r);
   }
 
+  /** Phát hành hóa đơn điện nước tới mốc chốt. */
   @PostMapping("/issue")
   public Bill issue(@Valid @RequestBody Issue r) {
     return service.issue(r);
@@ -126,6 +135,7 @@ public class RoomUtilityManagementController {
 
   // ── Lỗi vi phạm ─────────────────────────────────────────────────────────────────────
 
+  /** Các vi phạm đóng tiền điện nước (quá hạn) theo bộ lọc. */
   @ReadRateLimit(key = "roomUtilityManagement.violations")
   @PostMapping("/violations")
   public List<Violation> violations(@RequestBody(required = false) ViolationSearch r) {
@@ -160,6 +170,7 @@ public class RoomUtilityManagementController {
 
   // ── Đề nghị kỷ luật ─────────────────────────────────────────────────────────────────
 
+  /** Đề xuất kỷ luật do vi phạm đóng tiền nhiều lần. */
   @ReadRateLimit(key = "roomUtilityManagement.disciplineProposals")
   @PostMapping("/discipline-proposals")
   public List<Discipline> disciplineProposals(@RequestBody(required = false) DisciplineSearch r) {

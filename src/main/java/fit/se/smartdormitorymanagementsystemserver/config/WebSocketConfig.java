@@ -12,17 +12,18 @@ import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
-import org.springframework.messaging.simp.stomp.StompCommand;
-import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
-import org.springframework.security.core.Authentication;
 
+/** Cấu hình WebSocket STOMP cho thông báo realtime, xác thực bằng JWT. */
 @Configuration
 @EnableWebSocketMessageBroker
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
@@ -30,6 +31,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final UserRepository userRepository;
     private final String[] allowedOrigins;
 
+    /** Tạo cấu hình dùng dịch vụ JWT, kho người dùng và danh sách origin được phép. */
     public WebSocketConfig(
             JwtService jwtService,
             UserRepository userRepository,
@@ -42,6 +44,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .toArray(String[]::new);
     }
 
+    /** Broker trong bộ nhớ cho {@code /queue} (riêng từng người) và {@code /topic} (chung); prefix gửi {@code /app}. */
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
         registry.enableSimpleBroker("/queue", "/topic");
@@ -49,14 +52,17 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.setUserDestinationPrefix("/user");
     }
 
+    /** Endpoint kết nối {@code /ws}, chỉ nhận origin được cấu hình. */
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws").setAllowedOrigins(allowedOrigins);
     }
 
+    /** Kiểm tra JWT khi CONNECT và quyền khi SUBSCRIBE cho mọi frame từ client. */
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(new ChannelInterceptor() {
+            /** CONNECT: xác thực token; SUBSCRIBE: kiểm tra được phép nghe kênh đó. */
             @Override
             public Message<?> preSend(Message<?> message, MessageChannel channel) {
                 StompHeaderAccessor accessor =
@@ -73,6 +79,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         });
     }
 
+    /** Chỉ người đã xác thực được subscribe, và chỉ vào kênh mà vai trò/quyền của họ được phép. */
     private void authorizeSubscription(StompHeaderAccessor accessor) {
         if (!(accessor.getUser() instanceof Authentication authentication)
                 || !authentication.isAuthenticated()) {
@@ -101,6 +108,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         throw new IllegalArgumentException("Không có quyền theo dõi kênh WebSocket này");
     }
 
+    /** Đọc header {@code Authorization: Bearer} của frame CONNECT, xác thực token và gắn người dùng vào phiên. */
     private void authenticate(StompHeaderAccessor accessor) {
         String header = accessor.getFirstNativeHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {

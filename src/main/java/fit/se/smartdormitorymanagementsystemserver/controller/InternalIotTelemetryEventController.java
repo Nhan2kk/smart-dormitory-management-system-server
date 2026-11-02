@@ -22,12 +22,16 @@ public class InternalIotTelemetryEventController {
     private final IotRealtimePublisher publisher;
     private final String serviceToken;
 
+    /** Tạo controller dùng bộ phát realtime và service token nội bộ. */
     public InternalIotTelemetryEventController(
             IotRealtimePublisher publisher, @Value("${app.iot.service-token:}") String serviceToken) {
         this.publisher = publisher;
         this.serviceToken = serviceToken;
     }
 
+    /**
+     * IoT Service báo các phòng vừa có số đo giờ mới; Backend đẩy WebSocket để web/mobile tải lại. Sai token trả 401.
+     */
     @PostMapping("/updated")
     public ResponseEntity<Void> telemetryUpdated(
             @RequestHeader(value = "X-Service-Token", required = false) String incomingToken,

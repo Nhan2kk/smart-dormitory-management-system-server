@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityScheduleService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize(
     "(hasRole('ADMIN') or hasRole('EMPLOYEE')) and (hasRole('ADMIN') or"
         + " hasAuthority('gia_dien_nuoc.quan_ly'))")
+/** API cấu hình lịch chốt điện nước (ngày, giờ chốt, hạn đóng, tự phát hành). */
 public class RoomUtilityScheduleController {
   private final RoomUtilityScheduleService service;
 

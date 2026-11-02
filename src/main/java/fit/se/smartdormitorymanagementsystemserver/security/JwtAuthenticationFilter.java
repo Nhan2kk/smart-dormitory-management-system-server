@@ -16,12 +16,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/** Bộ lọc xác thực request bằng access token JWT trong header Authorization. */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final PermissionService permissionService;
 
+    /** Tạo bộ lọc dùng dịch vụ JWT, kho người dùng và dịch vụ quyền. */
     public JwtAuthenticationFilter(
             JwtService jwtService,
             UserRepository userRepository,
@@ -31,6 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.permissionService = permissionService;
     }
 
+    /** Token hợp lệ và tài khoản còn hoạt động thì gắn người dùng kèm vai trò, quyền vào SecurityContext. */
     @Override
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -51,6 +54,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    /** Gắn người dùng vào SecurityContext với authority {@code ROLE_<vai trò>} và các mã quyền. */
     private void setAuthentication(User user) {
         var authorities = new ArrayList<SimpleGrantedAuthority>();
         authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole()));

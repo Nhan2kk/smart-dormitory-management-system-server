@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** API sinh viên xem hồ sơ cư trú của mình. */
 @RestController
 @RequestMapping("/student/residency-records")
 @PreAuthorize("hasRole('STUDENT') and hasAuthority('ho_so_cu_tru.xem')")
@@ -16,6 +17,7 @@ public class StudentResidencyRecordController {
     private final CurrentUserService currentUserService;
     private final ResidencyRecordService residencyRecordService;
 
+    /** Tạo controller dùng service người dùng hiện tại và hồ sơ cư trú. */
     public StudentResidencyRecordController(
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService) {

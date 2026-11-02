@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
+/** Cấu hình giám sát ({@code app.observability.*}): môi trường, thời gian lưu, địa chỉ bộ thu log. */
 @Data
 @Component
 @Validated

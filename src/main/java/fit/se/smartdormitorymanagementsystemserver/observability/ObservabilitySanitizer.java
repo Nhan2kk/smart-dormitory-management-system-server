@@ -9,8 +9,10 @@ public final class ObservabilitySanitizer {
     private static final Pattern SECRET = Pattern.compile(
             "(?i)((?:password|passwd|token|secret|authorization|api[_-]?key)\\s*[=:]\\s*)(?:\"[^\"]*\"|'[^']*'|[^\\s,;]+)");
 
+    /** Lớp tiện ích, không tạo đối tượng. */
     private ObservabilitySanitizer() {}
 
+    /** Cắt độ dài, bỏ ký tự điều khiển và che chuỗi kết nối/mật khẩu/token trong log. */
     public static String text(String value, int maxLength) {
         if (value == null) return null;
         // Bound regex work even if the upstream collector sends a very long line.

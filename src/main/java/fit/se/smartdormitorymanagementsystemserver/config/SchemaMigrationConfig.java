@@ -19,6 +19,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 public class SchemaMigrationConfig {
     static final String BEAN_NAME = "schemaMigrations";
 
+    /** Danh sách script SQL migration (sắp theo tên file) chạy trước khi Hibernate kiểm tra schema. */
     @Bean(name = BEAN_NAME)
     SchemaMigrations schemaMigrations(
             DataSource dataSource,

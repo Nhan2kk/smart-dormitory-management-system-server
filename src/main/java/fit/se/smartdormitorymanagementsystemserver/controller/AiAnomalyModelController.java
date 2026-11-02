@@ -1,12 +1,12 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
-import fit.se.smartdormitorymanagementsystemserver.service.IotIncidentService;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.AiAnomalyModelClient;
 import fit.se.smartdormitorymanagementsystemserver.service.AuditLogService;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
+import fit.se.smartdormitorymanagementsystemserver.service.IotIncidentService;
 import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -35,18 +35,21 @@ public class AiAnomalyModelController {
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
 
+    /** Trạng thái mô hình AI phát hiện bất thường đang dùng (phiên bản, thời điểm huấn luyện). */
     @PostMapping("/status")
     @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
     public ResponseEntity<JsonNode> getStatus() {
         return ResponseEntity.ok(aiAnomalyModelClient.getStatus());
     }
 
+    /** Kết quả đánh giá độ chính xác của mô hình hiện tại. */
     @PostMapping("/evaluation")
     @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
     public ResponseEntity<JsonNode> getEvaluation() {
         return ResponseEntity.ok(aiAnomalyModelClient.getEvaluation());
     }
 
+    /** Danh sách lượt huấn luyện lại gần nhất (mặc định 50, theo {@code limit}). */
     @ReadRateLimit(key = "aiAnomalyModel.listJobs")
     @PostMapping("/jobs")
     @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
@@ -55,6 +58,7 @@ public class AiAnomalyModelController {
         return ResponseEntity.ok(aiAnomalyModelClient.listJobs(limit));
     }
 
+    /** Chi tiết một lượt huấn luyện theo {@code id}; id rỗng hoặc dài quá 100 ký tự bị từ chối. */
     @PostMapping("/jobs/details")
     @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
     public ResponseEntity<JsonNode> getJob(@RequestBody JsonNode request) {
@@ -106,6 +110,7 @@ public class AiAnomalyModelController {
                 .body(aiAnomalyModelClient.downloadTestSet(set));
     }
 
+    /** Tên bộ dữ liệu kiểm thử trong request, chỉ chấp nhận tên đúng định dạng cho phép. */
     private static String testSetName(JsonNode request) {
         String set = request == null ? "" : request.path("set").asText("").trim();
         if (!TEST_SET_NAME.matcher(set).matches()) {
@@ -121,6 +126,7 @@ public class AiAnomalyModelController {
         return ResponseEntity.ok(iotIncidentService.realAccuracy());
     }
 
+    /** Yêu cầu AI service huấn luyện lại mô hình, ghi nhận người thực hiện. */
     @PostMapping("/retrain")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.quan_ly')")
     public ResponseEntity<JsonNode> retrain() {

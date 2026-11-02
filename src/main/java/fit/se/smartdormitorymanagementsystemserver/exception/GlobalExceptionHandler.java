@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.exception;
 
-import jakarta.servlet.http.HttpServletRequest;
 import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimitExceededException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.OffsetDateTime;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -17,16 +17,19 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+/** Chuyển mọi ngoại lệ thành phản hồi lỗi JSON thống nhất. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    /** Body không đọc được (JSON sai, định dạng thời gian sai): 400. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadableBody(
             HttpMessageNotReadableException exception, HttpServletRequest request) {
         return buildResponse(HttpStatus.BAD_REQUEST, "Dữ liệu hoặc định dạng thời gian không hợp lệ", request.getRequestURI());
     }
 
+    /** Vượt giới hạn tần suất đọc: 429 kèm header Retry-After. */
     @ExceptionHandler(ReadRateLimitExceededException.class)
     public ResponseEntity<ApiErrorResponse> handleReadRateLimit(
             ReadRateLimitExceededException exception, HttpServletRequest request) {
@@ -37,6 +40,7 @@ public class GlobalExceptionHandler {
                 .body(response.getBody());
     }
 
+    /** Lỗi nghiệp vụ: trả đúng mã HTTP, mã lỗi và chi tiết của ApiException. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(
             ApiException exception, HttpServletRequest request) {
@@ -46,6 +50,7 @@ public class GlobalExceptionHandler {
                 exception.getActionPath(), exception.getDetails()));
     }
 
+    /** Dữ liệu không qua kiểm tra hợp lệ: 400 với danh sách trường lỗi. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleValidationException(
             MethodArgumentNotValidException exception, HttpServletRequest request) {
@@ -63,12 +68,14 @@ public class GlobalExceptionHandler {
                 request.getRequestURI(), "DATA_CONFLICT", null);
     }
 
+    /** Không đủ quyền: 403. */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiErrorResponse> handleAccessDenied(
             AccessDeniedException exception, HttpServletRequest request) {
         return buildResponse(HttpStatus.FORBIDDEN, "Không có quyền truy cập", request.getRequestURI());
     }
 
+    /** Đường dẫn API không tồn tại: 404. */
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNoResourceFound(
             NoResourceFoundException exception, HttpServletRequest request) {
@@ -83,6 +90,7 @@ public class GlobalExceptionHandler {
                 "API không hỗ trợ phương thức " + exception.getMethod(), request.getRequestURI());
     }
 
+    /** Lỗi chưa xử lý: ghi log đầy đủ, trả 500 không lộ chi tiết. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnhandledException(
             Exception exception, HttpServletRequest request) {
@@ -90,11 +98,13 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Lỗi hệ thống", request.getRequestURI());
     }
 
+    /** Phản hồi lỗi không có mã lỗi. */
     private ResponseEntity<ApiErrorResponse> buildResponse(
             HttpStatus status, String message, String path) {
         return buildResponse(status, message, path, null, null);
     }
 
+    /** Phản hồi lỗi kèm mã lỗi và đường dẫn xử lý tiếp. */
     private ResponseEntity<ApiErrorResponse> buildResponse(
             HttpStatus status, String message, String path, String code, String actionPath) {
         return ResponseEntity.status(status)

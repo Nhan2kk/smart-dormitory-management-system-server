@@ -1,11 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.ReportDtos.AcademicYearRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.ReportDtos.DebtResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.ReportDtos.OccupancyResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.ReportDtos.RevenueResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.report.ReportDtos.RoomsResponse;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.report.FinanceReportService;
 import fit.se.smartdormitorymanagementsystemserver.service.report.OccupancyReportService;
 import lombok.RequiredArgsConstructor;

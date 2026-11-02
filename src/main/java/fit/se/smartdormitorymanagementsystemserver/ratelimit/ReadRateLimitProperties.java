@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
+/** Cấu hình giới hạn tần suất đọc ({@code app.rate-limit.*}). */
 @Data
 @Component
 @Validated

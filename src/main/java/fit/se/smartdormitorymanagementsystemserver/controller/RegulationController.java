@@ -1,16 +1,18 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationCategoryRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationCategoryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationDocumentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationUpdateRequest;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.RegulationService;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.concurrent.Callable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,16 +26,19 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+/** API quản lý văn bản nội quy (tài liệu nguồn của trợ lý AI). */
 @RestController
 @RequestMapping("/management/regulations")
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.xem')")
 public class RegulationController {
     private final RegulationService service;
 
+    /** Tạo controller dùng service nội quy. */
     public RegulationController(RegulationService service) {
         this.service = service;
     }
 
+    /** Tìm văn bản nội quy theo từ khóa, danh mục, trạng thái; phân trang. */
     @ReadRateLimit(key = "regulation.list")
     @PostMapping("/search")
     public PageResponse<RegulationDocumentResponse> list(@RequestBody(required = false) RegulationSearchRequest request) {
@@ -41,11 +46,13 @@ public class RegulationController {
         return service.list(filter.page(), filter.size(), filter.keyword(), filter.categoryId(), filter.status());
     }
 
+    /** Chi tiết một văn bản nội quy. */
     @PostMapping("/detail")
     public RegulationDocumentResponse get(@Valid @RequestBody IdRequest request) {
         return service.get(request.id());
     }
 
+    /** Tải lên một văn bản nội quy và gửi sang AI để lập chỉ mục (mặc định công bố ngay). */
     @PostMapping(consumes = "multipart/form-data")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public ResponseEntity<RegulationDocumentResponse> upload(
@@ -57,15 +64,17 @@ public class RegulationController {
                 .body(service.upload(file, title, categoryId, published == null || Boolean.parseBoolean(published)));
     }
 
+    /** Tải lên nhiều văn bản cùng lúc; trả kết quả từng tệp, xử lý bất đồng bộ. */
     @PostMapping(value = "/batch", consumes = "multipart/form-data")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
-    public java.util.concurrent.Callable<java.util.List<fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationBatchUploadResult>> uploadBatch(
-            @RequestPart("files") java.util.List<MultipartFile> files,
+    public Callable<List<RegulationBatchUploadResult>> uploadBatch(
+            @RequestPart("files") List<MultipartFile> files,
             @RequestPart String title, @RequestPart String categoryId,
             @RequestPart(required = false) String published) {
         return () -> service.uploadBatch(files, title, categoryId, published == null || Boolean.parseBoolean(published));
     }
 
+    /** Sửa tiêu đề, danh mục hoặc trạng thái công bố của văn bản. */
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public RegulationDocumentResponse update(
@@ -73,6 +82,7 @@ public class RegulationController {
         return service.update(id, request);
     }
 
+    /** Xóa văn bản nội quy (kèm chỉ mục ở AI). */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public ResponseEntity<Void> delete(@PathVariable String id) {
@@ -80,12 +90,14 @@ public class RegulationController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Danh mục nội quy. */
     @ReadRateLimit(key = "regulation.categories")
     @PostMapping("/categories/search")
     public List<RegulationCategoryResponse> categories() {
         return service.categories();
     }
 
+    /** Thêm danh mục nội quy. */
     @PostMapping("/categories")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public ResponseEntity<RegulationCategoryResponse> createCategory(
@@ -93,6 +105,7 @@ public class RegulationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createCategory(request));
     }
 
+    /** Xóa danh mục nội quy chưa có văn bản. */
     @DeleteMapping("/categories/{id}")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('noi_quy.quan_ly')")
     public ResponseEntity<Void> deleteCategory(@PathVariable String id) {

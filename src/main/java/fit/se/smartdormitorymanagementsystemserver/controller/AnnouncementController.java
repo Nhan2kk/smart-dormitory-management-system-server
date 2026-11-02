@@ -1,12 +1,12 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
-import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementDeliveryStatsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementRecipientResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementRequest;
-import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementDeliveryStatsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AnnouncementResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotifyDeliveryResponse;
+import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.AnnouncementRecipientDirectory;
 import fit.se.smartdormitorymanagementsystemserver.service.AnnouncementService;
 import jakarta.validation.Valid;
@@ -20,18 +20,21 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** API quản lý thông báo chung gửi tới sinh viên/nhân viên. */
 @RestController
 @RequestMapping("/management/announcements")
 public class AnnouncementController {
     private final AnnouncementService announcementService;
     private final AnnouncementRecipientDirectory recipientDirectory;
 
+    /** Tạo controller dùng service thông báo và danh bạ người nhận. */
     public AnnouncementController(
             AnnouncementService announcementService, AnnouncementRecipientDirectory recipientDirectory) {
         this.announcementService = announcementService;
         this.recipientDirectory = recipientDirectory;
     }
 
+    /** Danh sách thông báo phân trang, lọc theo trạng thái. */
     @ReadRateLimit(key = "announcement.getAll")
     @PostMapping("/search")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
@@ -42,18 +45,21 @@ public class AnnouncementController {
         return ResponseEntity.ok(announcementService.getAll(page, size, status));
     }
 
+    /** Chi tiết một thông báo. */
     @PostMapping("/{id}/detail")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
     public ResponseEntity<AnnouncementResponse> getById(@PathVariable String id) {
         return ResponseEntity.ok(announcementService.getById(id));
     }
 
+    /** Thống kê gửi của thông báo: số người nhận, đã đọc, chưa đọc. */
     @PostMapping("/{id}/delivery-stats")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
     public ResponseEntity<AnnouncementDeliveryStatsResponse> getDeliveryStats(@PathVariable String id) {
         return ResponseEntity.ok(announcementService.getDeliveryStats(id));
     }
 
+    /** Danh sách người nhận của thông báo kèm trạng thái đọc, phân trang. */
     @ReadRateLimit(key = "announcement.getDeliveries")
     @PostMapping("/{id}/deliveries")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
@@ -75,12 +81,14 @@ public class AnnouncementController {
         return ResponseEntity.ok(recipientDirectory.getRecipients(id, page, size));
     }
 
+    /** Tạo thông báo nháp. */
     @PostMapping("/create")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.gui')")
     public ResponseEntity<AnnouncementResponse> create(@Valid @RequestBody AnnouncementRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(announcementService.create(request));
     }
 
+    /** Sửa nội dung, đối tượng nhận của thông báo chưa phát hành. */
     @PostMapping("/{id}/update")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
     public ResponseEntity<AnnouncementResponse> update(
@@ -88,12 +96,14 @@ public class AnnouncementController {
         return ResponseEntity.ok(announcementService.update(id, request));
     }
 
+    /** Phát hành thông báo: gửi tới mọi người nhận thuộc đối tượng đã chọn. */
     @PostMapping("/{id}/publish")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.gui')")
     public ResponseEntity<AnnouncementResponse> publish(@PathVariable String id) {
         return ResponseEntity.ok(announcementService.publish(id));
     }
 
+    /** Hủy thông báo. */
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
     public ResponseEntity<AnnouncementResponse> cancel(@PathVariable String id) {

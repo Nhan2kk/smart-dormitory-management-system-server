@@ -20,10 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentRegulationController {
     private final RegulationService service;
 
+    /** Tạo controller dùng service nội quy. */
     public StudentRegulationController(RegulationService service) {
         this.service = service;
     }
 
+    /** Văn bản nội quy đã công bố cho sinh viên, phân trang. */
     @ReadRateLimit(key = "studentRegulation.list")
     @PostMapping("/search")
     public PageResponse<StudentRegulationResponse> list(
