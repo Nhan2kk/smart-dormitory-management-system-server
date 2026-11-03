@@ -20,7 +20,7 @@ import lombok.ToString;
 @Data
 @Entity
 @org.hibernate.annotations.BatchSize(size = 50)
-@Table(name = "registrations")
+@Table(name = "registrations", indexes = @Index(name = "idx_registration_processor", columnList = "processed_by_user_id"))
 public class Registration {
     /** Khóa chính đồng thời là "mã yêu cầu" hiển thị cho người dùng (vd REG-A1B2C3D4E5), theo đề
      * xuất tại STUDENT_FLOWS_FE_INTEGRATION.md mục 2.4 — đơn giản hoá bằng cách không tách riêng
@@ -122,8 +122,18 @@ public class Registration {
     @Column(name = "processed_note", columnDefinition = "TEXT")
     private String processedNote;
 
+    /** Username at processing time, preserved for existing API responses and legacy records. */
     @Column(name = "processed_by", length = 100)
+    @lombok.Setter(lombok.AccessLevel.NONE)
     private String processedBy;
+
+    /** Most recent primary processor; null for pending, automated or unlinked legacy records. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "processed_by_user_id", foreignKey = @ForeignKey(name = "fk_registration_processor_user"))
+    @lombok.Setter(lombok.AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User processedByUser;
 
     @Column(name = "processed_at")
     private OffsetDateTime processedAt;
@@ -177,5 +187,21 @@ public class Registration {
 
     private void syncLegacyLocation() {
         legacyRoomId = getRoom() == null ? null : getRoom().getId();
+    }
+
+    /** Records the stable account identity and the existing username snapshot together. */
+    public void recordProcessing(User actor) {
+        RequestProcessingActor.requireStaff(actor);
+        processedByUser = actor;
+        processedBy = actor.getUsername();
+    }
+
+    /** Automated approval has a source label, never a fabricated staff account. */
+    public void recordAutomatedProcessing(String source) {
+        if (!"sepay".equals(source) && !"system".equals(source)) {
+            throw new IllegalArgumentException("Nguồn xử lý tự động không hợp lệ");
+        }
+        processedByUser = null;
+        processedBy = source;
     }
 }

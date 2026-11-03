@@ -1,0 +1,567 @@
+[
+  {
+    "field": "building",
+    "entity": "Asset",
+    "target": "Building"
+  },
+  {
+    "field": "floor",
+    "entity": "Asset",
+    "target": "Floor"
+  },
+  {
+    "field": "room",
+    "entity": "Asset",
+    "target": "Room"
+  },
+  {
+    "field": "asset",
+    "entity": "AssetMaintenanceRecord",
+    "target": "Asset"
+  },
+  {
+    "field": "uploader",
+    "entity": "Attachment",
+    "target": "User"
+  },
+  {
+    "field": "room",
+    "entity": "Bed",
+    "target": "Room"
+  },
+  {
+    "field": "student",
+    "entity": "Bed",
+    "target": "Student"
+  },
+  {
+    "field": "student",
+    "entity": "Bill",
+    "target": "Student"
+  },
+  {
+    "field": "bill",
+    "entity": "BillPaymentAttempt",
+    "target": "Bill"
+  },
+  {
+    "field": "sepayTransaction",
+    "entity": "BillPaymentAttempt",
+    "target": "SepayTransaction"
+  },
+  {
+    "field": "updatedBy",
+    "entity": "CampaignReminderConfiguration",
+    "target": "User"
+  },
+  {
+    "field": "campaign",
+    "entity": "CampaignTermReminder",
+    "target": "RegistrationCampaign"
+  },
+  {
+    "field": "updatedBy",
+    "entity": "ChatAiConfiguration",
+    "target": "User"
+  },
+  {
+    "field": "asset",
+    "entity": "CheckInAssetEvaluation",
+    "target": "Asset"
+  },
+  {
+    "field": "checkInRecord",
+    "entity": "CheckInAssetEvaluation",
+    "target": "CheckInRecord"
+  },
+  {
+    "field": "bed",
+    "entity": "CheckInRecord",
+    "target": "Bed"
+  },
+  {
+    "field": "registration",
+    "entity": "CheckInRecord",
+    "target": "Registration"
+  },
+  {
+    "field": "roomTransferRequest",
+    "entity": "CheckInRecord",
+    "target": "RoomTransferRequest"
+  },
+  {
+    "field": "buildings",
+    "entity": "Employee",
+    "target": "Building"
+  },
+  {
+    "field": "building",
+    "entity": "Floor",
+    "target": "Building"
+  },
+  {
+    "field": "room",
+    "entity": "IotDevice",
+    "target": "Room"
+  },
+  {
+    "field": "acknowledgedBy",
+    "entity": "IotIncident",
+    "target": "User"
+  },
+  {
+    "field": "resolvedBy",
+    "entity": "IotIncident",
+    "target": "User"
+  },
+  {
+    "field": "room",
+    "entity": "IotIncident",
+    "target": "Room"
+  },
+  {
+    "field": "verdictBy",
+    "entity": "IotIncident",
+    "target": "User"
+  },
+  {
+    "field": "user",
+    "entity": "PasswordResetRequest",
+    "target": "User"
+  },
+  {
+    "field": "user",
+    "entity": "RefreshToken",
+    "target": "User"
+  },
+  {
+    "field": "refundedBy",
+    "entity": "RefundLog",
+    "target": "User"
+  },
+  {
+    "field": "student",
+    "entity": "RefundLog",
+    "target": "Student"
+  },
+  {
+    "field": "bed",
+    "entity": "Registration",
+    "target": "Bed"
+  },
+  {
+    "field": "campaign",
+    "entity": "Registration",
+    "target": "RegistrationCampaign"
+  },
+  {
+    "entity": "Registration",
+    "field": "processedByUser",
+    "target": "User"
+  },
+  {
+    "field": "student",
+    "entity": "Registration",
+    "target": "Student"
+  },
+  {
+    "field": "selectedBuildings",
+    "entity": "RegistrationCampaign",
+    "target": "Building"
+  },
+  {
+    "field": "campaign",
+    "entity": "RegistrationCampaignAudience",
+    "target": "RegistrationCampaign"
+  },
+  {
+    "field": "building",
+    "entity": "RegistrationCampaignBuildingQuota",
+    "target": "Building"
+  },
+  {
+    "field": "campaign",
+    "entity": "RegistrationCampaignBuildingQuota",
+    "target": "RegistrationCampaign"
+  },
+  {
+    "field": "registration",
+    "entity": "RegistrationPaymentAttempt",
+    "target": "Registration"
+  },
+  {
+    "field": "sepayTransaction",
+    "entity": "RegistrationPaymentAttempt",
+    "target": "SepayTransaction"
+  },
+  {
+    "field": "category",
+    "entity": "RegulationDocument",
+    "target": "RegulationCategory"
+  },
+  {
+    "field": "creator",
+    "entity": "RegulationDocument",
+    "target": "User"
+  },
+  {
+    "field": "bed",
+    "entity": "ResidencyRecord",
+    "target": "Bed"
+  },
+  {
+    "field": "oldBed",
+    "entity": "ResidencyRecord",
+    "target": "Bed"
+  },
+  {
+    "field": "registration",
+    "entity": "ResidencyRecord",
+    "target": "Registration"
+  },
+  {
+    "field": "roomCheckoutRequest",
+    "entity": "ResidencyRecord",
+    "target": "RoomCheckoutRequest"
+  },
+  {
+    "field": "roomTransferRequest",
+    "entity": "ResidencyRecord",
+    "target": "RoomTransferRequest"
+  },
+  {
+    "field": "student",
+    "entity": "ResidencyRecord",
+    "target": "Student"
+  },
+  {
+    "field": "configuration",
+    "entity": "RolePermission",
+    "target": "PermissionConfiguration"
+  },
+  {
+    "field": "grantedBy",
+    "entity": "RolePermission",
+    "target": "User"
+  },
+  {
+    "field": "floor",
+    "entity": "Room",
+    "target": "Floor"
+  },
+  {
+    "field": "asset",
+    "entity": "RoomCheckoutAssetEvaluation",
+    "target": "Asset"
+  },
+  {
+    "field": "roomCheckoutRequest",
+    "entity": "RoomCheckoutAssetEvaluation",
+    "target": "RoomCheckoutRequest"
+  },
+  {
+    "field": "bed",
+    "entity": "RoomCheckoutRequest",
+    "target": "Bed"
+  },
+  {
+    "entity": "RoomCheckoutRequest",
+    "field": "processedByUser",
+    "target": "User"
+  },
+  {
+    "field": "student",
+    "entity": "RoomCheckoutRequest",
+    "target": "Student"
+  },
+  {
+    "field": "asset",
+    "entity": "RoomTransferAssetEvaluation",
+    "target": "Asset"
+  },
+  {
+    "field": "roomTransferRequest",
+    "entity": "RoomTransferAssetEvaluation",
+    "target": "RoomTransferRequest"
+  },
+  {
+    "field": "currentBed",
+    "entity": "RoomTransferRequest",
+    "target": "Bed"
+  },
+  {
+    "field": "desiredBed",
+    "entity": "RoomTransferRequest",
+    "target": "Bed"
+  },
+  {
+    "field": "originCheckIn",
+    "entity": "RoomTransferRequest",
+    "target": "CheckInRecord"
+  },
+  {
+    "entity": "RoomTransferRequest",
+    "field": "processedByUser",
+    "target": "User"
+  },
+  {
+    "field": "student",
+    "entity": "RoomTransferRequest",
+    "target": "Student"
+  },
+  {
+    "field": "debtConfirmedBy",
+    "entity": "RoomUtilityAccount",
+    "target": "User"
+  },
+  {
+    "field": "proposedBy",
+    "entity": "RoomUtilityAccount",
+    "target": "User"
+  },
+  {
+    "field": "proposedRepresentative",
+    "entity": "RoomUtilityAccount",
+    "target": "Student"
+  },
+  {
+    "field": "representative",
+    "entity": "RoomUtilityAccount",
+    "target": "Student"
+  },
+  {
+    "field": "room",
+    "entity": "RoomUtilityAccount",
+    "target": "Room"
+  },
+  {
+    "field": "cashCollectedBy",
+    "entity": "RoomUtilityBill",
+    "target": "User"
+  },
+  {
+    "field": "payer",
+    "entity": "RoomUtilityBill",
+    "target": "Student"
+  },
+  {
+    "field": "representative",
+    "entity": "RoomUtilityBill",
+    "target": "Student"
+  },
+  {
+    "field": "room",
+    "entity": "RoomUtilityBill",
+    "target": "Room"
+  },
+  {
+    "field": "schedule",
+    "entity": "RoomUtilityBill",
+    "target": "RoomUtilitySchedule"
+  },
+  {
+    "field": "sepayTransaction",
+    "entity": "RoomUtilityBill",
+    "target": "SepayTransaction"
+  },
+  {
+    "field": "serviceActionBy",
+    "entity": "RoomUtilityBill",
+    "target": "User"
+  },
+  {
+    "field": "bill",
+    "entity": "RoomUtilityDisciplineProposal",
+    "target": "RoomUtilityBill"
+  },
+  {
+    "field": "handledBy",
+    "entity": "RoomUtilityDisciplineProposal",
+    "target": "User"
+  },
+  {
+    "field": "student",
+    "entity": "RoomUtilityDisciplineProposal",
+    "target": "Student"
+  },
+  {
+    "field": "actor",
+    "entity": "RoomUtilityHandover",
+    "target": "User"
+  },
+  {
+    "field": "previousRepresentative",
+    "entity": "RoomUtilityHandover",
+    "target": "Student"
+  },
+  {
+    "field": "representative",
+    "entity": "RoomUtilityHandover",
+    "target": "Student"
+  },
+  {
+    "field": "room",
+    "entity": "RoomUtilityHandover",
+    "target": "Room"
+  },
+  {
+    "field": "bill",
+    "entity": "RoomUtilityNotification",
+    "target": "RoomUtilityBill"
+  },
+  {
+    "field": "bill",
+    "entity": "RoomUtilityPaymentAttempt",
+    "target": "RoomUtilityBill"
+  },
+  {
+    "field": "student",
+    "entity": "RoomUtilityPaymentAttempt",
+    "target": "Student"
+  },
+  {
+    "field": "transaction",
+    "entity": "RoomUtilityPaymentAttempt",
+    "target": "SepayTransaction"
+  },
+  {
+    "field": "accusedStudent",
+    "entity": "RoomUtilityReport",
+    "target": "Student"
+  },
+  {
+    "field": "bill",
+    "entity": "RoomUtilityReport",
+    "target": "RoomUtilityBill"
+  },
+  {
+    "field": "reporter",
+    "entity": "RoomUtilityReport",
+    "target": "Student"
+  },
+  {
+    "field": "representative",
+    "entity": "RoomUtilityReport",
+    "target": "Student"
+  },
+  {
+    "field": "reviewedBy",
+    "entity": "RoomUtilityReport",
+    "target": "User"
+  },
+  {
+    "field": "creator",
+    "entity": "RoomUtilitySchedule",
+    "target": "User"
+  },
+  {
+    "field": "bill",
+    "entity": "RoomUtilityViolation",
+    "target": "RoomUtilityBill"
+  },
+  {
+    "field": "report",
+    "entity": "RoomUtilityViolation",
+    "target": "RoomUtilityReport"
+  },
+  {
+    "field": "revokedBy",
+    "entity": "RoomUtilityViolation",
+    "target": "User"
+  },
+  {
+    "field": "student",
+    "entity": "RoomUtilityViolation",
+    "target": "Student"
+  },
+  {
+    "field": "bill",
+    "entity": "SepayTransaction",
+    "target": "Bill"
+  },
+  {
+    "field": "registration",
+    "entity": "SepayTransaction",
+    "target": "Registration"
+  },
+  {
+    "field": "roomUtilityBill",
+    "entity": "SepayTransaction",
+    "target": "RoomUtilityBill"
+  },
+  {
+    "field": "student",
+    "entity": "StudentEmergencyContact",
+    "target": "Student"
+  },
+  {
+    "field": "request",
+    "entity": "SupportMaintenanceFeedback",
+    "target": "SupportMaintenanceRequest"
+  },
+  {
+    "field": "bill",
+    "entity": "SupportMaintenanceRequest",
+    "target": "Bill"
+  },
+  {
+    "field": "building",
+    "entity": "SupportMaintenanceRequest",
+    "target": "Building"
+  },
+  {
+    "field": "originCheckInAsset",
+    "entity": "SupportMaintenanceRequest",
+    "target": "Asset"
+  },
+  {
+    "entity": "SupportMaintenanceRequest",
+    "field": "processedByUser",
+    "target": "User"
+  },
+  {
+    "field": "room",
+    "entity": "SupportMaintenanceRequest",
+    "target": "Room"
+  },
+  {
+    "field": "student",
+    "entity": "SupportMaintenanceRequest",
+    "target": "Student"
+  },
+  {
+    "field": "grantedBy",
+    "entity": "UserPermission",
+    "target": "User"
+  },
+  {
+    "field": "user",
+    "entity": "UserPermission",
+    "target": "User"
+  },
+  {
+    "field": "configuredBy",
+    "entity": "UserPermissionConfiguration",
+    "target": "User"
+  },
+  {
+    "field": "user",
+    "entity": "UserPermissionConfiguration",
+    "target": "User"
+  },
+  {
+    "field": "tariff",
+    "entity": "UtilityTariffTier",
+    "target": "UtilityTariffVersion"
+  },
+  {
+    "field": "activator",
+    "entity": "UtilityTariffVersion",
+    "target": "User"
+  },
+  {
+    "field": "creator",
+    "entity": "UtilityTariffVersion",
+    "target": "User"
+  }
+]

@@ -20,7 +20,7 @@ import lombok.ToString;
 /** Yêu cầu chuyển phòng (bảng room_transfer_requests). */
 @Data
 @Entity
-@Table(name = "room_transfer_requests")
+@Table(name = "room_transfer_requests", indexes = @Index(name = "idx_transfer_processor", columnList = "processed_by_user_id"))
 public class RoomTransferRequest {
     @Id
     @Column(length = 40, nullable = false, updatable = false)
@@ -118,8 +118,18 @@ public class RoomTransferRequest {
     @Column(name = "processed_note", columnDefinition = "TEXT")
     private String processedNote;
 
+    /** Username at processing time, preserved for existing API responses and legacy records. */
     @Column(name = "processed_by", length = 100)
+    @lombok.Setter(lombok.AccessLevel.NONE)
     private String processedBy;
+
+    /** Most recent primary processor; null for pending, automated or unlinked legacy records. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "processed_by_user_id", foreignKey = @ForeignKey(name = "fk_transfer_processor_user"))
+    @lombok.Setter(lombok.AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User processedByUser;
 
     @Column(name = "processed_at")
     private OffsetDateTime processedAt;
@@ -290,5 +300,12 @@ public class RoomTransferRequest {
     private void syncLegacyLocation() {
         legacyCurrentRoomId = getCurrentRoom() == null ? null : getCurrentRoom().getId();
         legacyDesiredRoomId = getDesiredRoom() == null ? null : getDesiredRoom().getId();
+    }
+
+    /** Records the stable account identity and the existing username snapshot together. */
+    public void recordProcessing(User actor) {
+        RequestProcessingActor.requireStaff(actor);
+        processedByUser = actor;
+        processedBy = actor.getUsername();
     }
 }

@@ -20,7 +20,7 @@ import lombok.ToString;
 /** Yêu cầu sửa chữa/bảo trì (bảng support_maintenance_requests). */
 @Data
 @Entity
-@Table(name = "support_maintenance_requests")
+@Table(name = "support_maintenance_requests", indexes = @Index(name = "idx_maintenance_processor", columnList = "processed_by_user_id"))
 public class SupportMaintenanceRequest {
     @Id
     @Column(length = 40, nullable = false, updatable = false)
@@ -97,8 +97,18 @@ public class SupportMaintenanceRequest {
     @Column(name = "processed_note", columnDefinition = "TEXT")
     private String processedNote;
 
+    /** Username at processing time, preserved for existing API responses and legacy records. */
     @Column(name = "processed_by", length = 100)
+    @lombok.Setter(lombok.AccessLevel.NONE)
     private String processedBy;
+
+    /** Most recent primary processor; null for pending, automated or unlinked legacy records. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "processed_by_user_id", foreignKey = @ForeignKey(name = "fk_maintenance_processor_user"))
+    @lombok.Setter(lombok.AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User processedByUser;
 
     @Column(name = "processed_at")
     private OffsetDateTime processedAt;
@@ -195,5 +205,12 @@ public class SupportMaintenanceRequest {
     /** Id tài sản trong biên bản nhận phòng (đọc từ quan hệ, không nạp entity). */
     public String originCheckInAssetId() {
         return originCheckInAsset == null ? null : originCheckInAsset.getId();
+    }
+
+    /** Records the stable account identity and the existing username snapshot together. */
+    public void recordProcessing(User actor) {
+        RequestProcessingActor.requireStaff(actor);
+        processedByUser = actor;
+        processedBy = actor.getUsername();
     }
 }

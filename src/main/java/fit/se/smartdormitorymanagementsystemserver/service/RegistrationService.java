@@ -443,7 +443,7 @@ public class RegistrationService {
         RegistrationStatus beforeStatus = registration.getStatus();
         registration.setStatus(RegistrationStatus.PAID);
         registration.setPaidAt(attempt.getPaidAt());
-        Registration saved = finalizeApproval(registration, "SePay " + attempt.getPaymentCode(), "sepay");
+        Registration saved = finalizeApproval(registration, "SePay " + attempt.getPaymentCode(), null);
         auditRegistration(
                 "THANH_TOAN_DANG_KY_KTX",
                 "Thanh toán đăng ký ký túc xá",
@@ -532,7 +532,7 @@ public class RegistrationService {
             throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể duyệt đăng ký đã thanh toán");
         }
         RegistrationStatus beforeStatus = registration.getStatus();
-        Registration saved = finalizeApproval(registration, note, actor.getUsername());
+        Registration saved = finalizeApproval(registration, note, actor);
         auditRegistration(
                 "DUYET_DANG_KY_KTX",
                 "Duyệt đăng ký ký túc xá",
@@ -547,9 +547,9 @@ public class RegistrationService {
     /** Hoàn tất đăng ký ngay khi thanh toán thành công — không còn cần nhân viên xét duyệt: gán
      * giường, cập nhật hồ sơ sinh viên, sinh hồ sơ lưu trú và biên bản nhận phòng để sinh viên vào
      * thẳng /student/check-in. */
-    private Registration finalizeApproval(Registration registration, String note, String processedBy) {
+    private Registration finalizeApproval(Registration registration, String note, User processor) {
         if (registration.hasStayTerm()) {
-            return finalizeTermApproval(registration, note, processedBy);
+            return finalizeTermApproval(registration, note, processor);
         }
         Bed bed = registration.getBed();
         bed.setStatus(BedStatus.OCCUPIED);
@@ -565,7 +565,11 @@ public class RegistrationService {
 
         registration.setStatus(RegistrationStatus.APPROVED);
         registration.setProcessedNote(note);
-        registration.setProcessedBy(processedBy);
+        if (processor == null) {
+            registration.recordAutomatedProcessing("sepay");
+        } else {
+            registration.recordProcessing(processor);
+        }
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
         notifyStudent(saved, "APPROVED", "Đăng ký KTX đã được duyệt",
@@ -592,10 +596,14 @@ public class RegistrationService {
      * (bàn giao do {@link StayTermScheduler}). Đã tới ngày bắt đầu ở thì bàn giao ngay. Gia hạn cùng giường không tạo
      * biên bản nhận phòng mới.
      */
-    private Registration finalizeTermApproval(Registration registration, String note, String processedBy) {
+    private Registration finalizeTermApproval(Registration registration, String note, User processor) {
         registration.setStatus(RegistrationStatus.APPROVED);
         registration.setProcessedNote(note);
-        registration.setProcessedBy(processedBy);
+        if (processor == null) {
+            registration.recordAutomatedProcessing("sepay");
+        } else {
+            registration.recordProcessing(processor);
+        }
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
         boolean sameBedRenewal = isSameBedRenewal(saved);
@@ -641,7 +649,7 @@ public class RegistrationService {
         registration.setStatus(RegistrationStatus.REJECTED);
         expirePaymentAttempts(registration);
         registration.setProcessedNote(note);
-        registration.setProcessedBy(actor.getUsername());
+        registration.recordProcessing(actor);
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
         notifyStudent(saved, "REJECTED", "Đăng ký KTX bị từ chối",

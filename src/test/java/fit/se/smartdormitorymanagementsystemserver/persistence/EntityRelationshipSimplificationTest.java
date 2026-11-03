@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.persistence;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
@@ -114,7 +115,7 @@ class EntityRelationshipSimplificationTest {
                 .filter(field -> !field.isAnnotationPresent(jakarta.persistence.OneToMany.class)
                         || field.getAnnotation(jakarta.persistence.OneToMany.class).mappedBy().isEmpty())
                 .count();
-        assertEquals(109, owningAssociations);
+        assertEquals(113, owningAssociations);
         var inventory = new java.util.ArrayList<Map<String, String>>();
         for (var entity : em.getMetamodel().getEntities()) {
             for (var field : entity.getJavaType().getDeclaredFields()) {
@@ -130,6 +131,10 @@ class EntityRelationshipSimplificationTest {
             }
         }
         inventory.sort(java.util.Comparator.comparing(row -> row.get("entity") + "." + row.get("field")));
+        try (var input = getClass().getResourceAsStream("/entity-relation-target-associations.json")) {
+            assertEquals(new tools.jackson.databind.ObjectMapper().readValue(input, List.class), inventory,
+                    "Keep every approved relationship and add only the four primary processor roles");
+        }
         Files.createDirectories(Path.of("target/entity-refactor"));
         new tools.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter()
                 .writeValue(Path.of("target/entity-refactor/final-associations.json").toFile(), inventory);
@@ -643,6 +648,174 @@ class EntityRelationshipSimplificationTest {
     }
 
     @Test
+    void processorRelationsAreOptionalLazyAndDoNotCascadeUserLifecycle() throws Exception {
+        for (var type : List.of(Registration.class, RoomTransferRequest.class, RoomCheckoutRequest.class, SupportMaintenanceRequest.class)) {
+            var field = type.getDeclaredField("processedByUser");
+            var relation = field.getAnnotation(jakarta.persistence.ManyToOne.class);
+            assertNotNull(relation); assertEquals(User.class, field.getType());
+            assertTrue(relation.optional()); assertEquals(jakarta.persistence.FetchType.LAZY, relation.fetch());
+            assertEquals(0, relation.cascade().length);
+            assertEquals("processed_by_user_id", field.getAnnotation(jakarta.persistence.JoinColumn.class).name());
+            assertThrows(NoSuchMethodException.class, () -> type.getDeclaredMethod("setProcessedByUser", User.class));
+            assertThrows(NoSuchMethodException.class, () -> type.getDeclaredMethod("setProcessedBy", String.class));
+        }
+    }
+
+    @Test
+    void everyInverseRelationshipPointsToAnExistingOwningAssociation() throws Exception {
+        int inverses = 0;
+        for (var entity : em.getMetamodel().getEntities()) {
+            for (var field : entity.getJavaType().getDeclaredFields()) {
+                String mappedBy = field.isAnnotationPresent(jakarta.persistence.OneToMany.class)
+                        ? field.getAnnotation(jakarta.persistence.OneToMany.class).mappedBy()
+                        : field.isAnnotationPresent(jakarta.persistence.ManyToMany.class)
+                        ? field.getAnnotation(jakarta.persistence.ManyToMany.class).mappedBy() : "";
+                if (mappedBy.isEmpty()) continue;
+                var target = (Class<?>) ((java.lang.reflect.ParameterizedType) field.getGenericType()).getActualTypeArguments()[0];
+                var owner = em.getMetamodel().entity(target).getAttribute(mappedBy);
+                assertTrue(owner.isAssociation(), entity.getName() + "." + field.getName());
+                assertTrue(owner.getJavaType().isAssignableFrom(entity.getJavaType()), mappedBy);
+                inverses++;
+            }
+        }
+        assertEquals(10, inverses);
+    }
+
+    @Test
+    void processingKeepsStableUserIdentityUsernameHistoryAndLegacyNullability() {
+        Student owner = student(); Employee staff = employee();
+        Bed current = bed(room(floor(building("A")))), desired = bed(room(floor(building("B"))));
+        var registration = registration(owner, current);
+        var transfer = transfer(owner, current, desired); var checkout = checkout(owner, current); var maintenance = maintenance(owner, current.getRoom());
+        String originalUsername = staff.getUsername();
+        registration.recordProcessing(staff); transfer.recordProcessing(staff); checkout.recordProcessing(staff); maintenance.recordProcessing(staff); em.flush();
+        staff.setUsername("renamed-" + UUID.randomUUID()); staff.setActive(false); staff.setDeletedAt(java.time.OffsetDateTime.now()); em.flush(); em.clear();
+        var loaded = em.find(Registration.class, registration.getId());
+        assertFalse(Hibernate.isInitialized(loaded.getProcessedByUser()));
+        loaded.toString(); assertFalse(Hibernate.isInitialized(loaded.getProcessedByUser()));
+        assertEquals(staff.getId(), loaded.getProcessedByUser().getId()); assertEquals(originalUsername, loaded.getProcessedBy());
+        var loadedTransfer = em.find(RoomTransferRequest.class, transfer.getId());
+        var loadedCheckout = em.find(RoomCheckoutRequest.class, checkout.getId());
+        var loadedMaintenance = em.find(SupportMaintenanceRequest.class, maintenance.getId());
+        assertEquals(staff.getId(), loadedTransfer.getProcessedByUser().getId()); assertEquals(originalUsername, loadedTransfer.getProcessedBy());
+        assertEquals(staff.getId(), loadedCheckout.getProcessedByUser().getId()); assertEquals(originalUsername, loadedCheckout.getProcessedBy());
+        assertEquals(staff.getId(), loadedMaintenance.getProcessedByUser().getId()); assertEquals(originalUsername, loadedMaintenance.getProcessedBy());
+        assertEquals(1L, em.createQuery("select count(r) from RoomTransferRequest r where r.processedByUser.id=:actor", Long.class)
+                .setParameter("actor", staff.getId()).getSingleResult());
+        for (var type : List.of(Registration.class, RoomTransferRequest.class, RoomCheckoutRequest.class, SupportMaintenanceRequest.class)) {
+            assertThrows(IllegalArgumentException.class, () -> {
+                try { type.getMethod("recordProcessing", User.class).invoke(type.getConstructor().newInstance(), owner); }
+                catch (java.lang.reflect.InvocationTargetException failure) { throw (IllegalArgumentException) failure.getCause(); }
+            });
+        }
+        // Existing username-only rows must remain readable without guessing who owned that username.
+        var legacy = registration(em.find(Student.class, owner.getId()), em.find(Bed.class, current.getId())); em.flush();
+        em.createNativeQuery("update registrations set processed_by='legacy-name' where id=:id").setParameter("id", legacy.getId()).executeUpdate();
+        em.clear(); legacy = em.find(Registration.class, legacy.getId());
+        assertNull(legacy.getProcessedByUser()); assertEquals("legacy-name", legacy.getProcessedBy());
+        em.remove(loadedMaintenance = em.find(SupportMaintenanceRequest.class, maintenance.getId())); em.flush();
+        assertNotNull(em.find(User.class, staff.getId()), "Deleting a request must never delete its processor account");
+    }
+
+    @Test
+    void staffAndAdminProcessAllFourRequestApisWithoutChangingJson() throws Exception {
+        Employee staff = employee(); User admin = admin(); Student owner = student();
+        Bed first = bed(room(floor(building("A")))), second = bed(room(floor(building("B"))));
+        var registration = registration(owner, first); var transfer = transfer(owner, first, second);
+        var checkout = checkout(owner, first); var maintenance = maintenance(owner, first.getRoom()); em.flush();
+        var current = mock(CurrentUserService.class); when(current.getCurrentUser()).thenReturn(staff);
+        var registrationApi = api(new fit.se.smartdormitorymanagementsystemserver.controller.RegistrationController(
+                testService(fit.se.smartdormitorymanagementsystemserver.service.RegistrationService.class, Map.of(CurrentUserService.class, current))));
+        var transferApi = api(new fit.se.smartdormitorymanagementsystemserver.controller.RoomTransferRequestController(
+                testService(fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestService.class, Map.of(CurrentUserService.class, current))));
+        var checkoutApi = api(new fit.se.smartdormitorymanagementsystemserver.controller.RoomCheckoutRequestController(
+                testService(fit.se.smartdormitorymanagementsystemserver.service.RoomCheckoutRequestService.class, Map.of(CurrentUserService.class, current))));
+        var maintenanceApi = api(new fit.se.smartdormitorymanagementsystemserver.controller.SupportMaintenanceRequestController(
+                testService(fit.se.smartdormitorymanagementsystemserver.service.SupportMaintenanceRequestService.class, Map.of(CurrentUserService.class, current))));
+        authenticate("ROLE_EMPLOYEE", "dang_ky.xu_ly", "chuyen_phong.xu_ly", "tra_phong.xu_ly", "bao_tri.xu_ly");
+        var endpoints = List.of("/management/registrations/" + registration.getId() + "/reject",
+                "/management/room-transfer-requests/" + transfer.getId() + "/reject",
+                "/management/room-checkout-requests/" + checkout.getId() + "/reject",
+                "/management/maintenance-requests/" + maintenance.getId() + "/reject");
+        var apis = List.of(registrationApi, transferApi, checkoutApi, maintenanceApi);
+        for (int i=0; i<apis.size(); i++) {
+            apis.get(i).perform(put(endpoints.get(i)).contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"Test rejection\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.processedBy").value(staff.getUsername()))
+                    .andExpect(jsonPath("$.status").value("rejected")).andExpect(jsonPath("$.processedByUser").doesNotExist());
+        }
+        em.flush(); em.clear();
+        assertEquals(staff.getId(), em.find(Registration.class, registration.getId()).getProcessedByUser().getId());
+        assertEquals(staff.getId(), em.find(RoomTransferRequest.class, transfer.getId()).getProcessedByUser().getId());
+        assertEquals(staff.getId(), em.find(RoomCheckoutRequest.class, checkout.getId()).getProcessedByUser().getId());
+        assertEquals(staff.getId(), em.find(SupportMaintenanceRequest.class, maintenance.getId()).getProcessedByUser().getId());
+        when(current.getCurrentUser()).thenReturn(admin);
+        var pending = maintenance(em.find(Student.class, owner.getId()), em.find(Room.class, first.getRoom().getId())); em.flush();
+        authenticate("ROLE_ADMIN");
+        maintenanceApi.perform(put("/management/maintenance-requests/" + pending.getId() + "/receive").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.processedBy").value(admin.getUsername()))
+                .andExpect(jsonPath("$.status").value("received")); em.flush();
+        assertEquals(admin.getId(), pending.getProcessedByUser().getId());
+        authenticate("ROLE_EMPLOYEE", "bao_tri.xem");
+        maintenanceApi.perform(put("/management/maintenance-requests/" + pending.getId() + "/reject").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        authenticate("ROLE_STUDENT");
+        for (int i=0; i<apis.size(); i++) {
+            apis.get(i).perform(put(endpoints.get(i)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden());
+        }
+        authenticate("ROLE_ADMIN");
+        maintenanceApi.perform(put("/management/maintenance-requests/missing/reject").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void verifiedSepayApprovalRecordsAutomationWithoutInventingAUser() throws Exception {
+        var owner = student(); var bed = bed(room(floor(building("A")))); var registration = registration(owner, bed);
+        registration.setStatus(RegistrationStatus.PENDING_PAYMENT); bed.setStudent(owner); bed.setStatus(BedStatus.RESERVED);
+        var attempt = new RegistrationPaymentAttempt(); attempt.setRegistration(registration); attempt.setPaymentCode("TEST-" + UUID.randomUUID().toString().substring(0,8));
+        attempt.setAmountVnd(2400000); attempt.setQrExpiresAt(java.time.OffsetDateTime.now().plusMinutes(30));
+        attempt.setPaidAt(java.time.OffsetDateTime.now()); attempt.setStatus(PaymentAttemptStatus.PAID); em.persist(attempt); em.flush();
+        var service = testService(fit.se.smartdormitorymanagementsystemserver.service.RegistrationService.class, Map.of(
+                fit.se.smartdormitorymanagementsystemserver.service.ResidencyRecordService.class, residencyService(),
+                fit.se.smartdormitorymanagementsystemserver.service.CheckInRecordFactory.class, checkInFactory()));
+        service.confirmPaidBySepay(registration, attempt, 101L); em.flush(); em.clear();
+        var loaded = em.find(Registration.class, registration.getId());
+        assertEquals("sepay", loaded.getProcessedBy()); assertNull(loaded.getProcessedByUser());
+        assertEquals(RegistrationStatus.APPROVED, loaded.getStatus()); assertEquals(new BigDecimal("2400000.00"), loaded.getTotalAmount());
+    }
+
+    private Employee employee() {
+        var employee = new Employee(); employee.setUsername("staff-" + UUID.randomUUID()); employee.setFullName("Test employee");
+        employee.setPasswordHash("test-only"); employee.setRole(UserRole.EMPLOYEE); employee.setEmployeeCode("NV-" + UUID.randomUUID().toString().substring(0,8));
+        employee.setPosition("Manager"); em.persist(employee); return employee;
+    }
+
+    private User admin() {
+        var admin = new User(); admin.setUsername("admin-" + UUID.randomUUID()); admin.setFullName("Test admin");
+        admin.setPasswordHash("test-only"); admin.setRole(UserRole.ADMIN); em.persist(admin); return admin;
+    }
+
+    private RoomTransferRequest transfer(Student owner, Bed first, Bed second) {
+        var transfer = new RoomTransferRequest(); transfer.setStudent(owner); transfer.setCurrentBed(first);
+        transfer.setCurrentBuilding(first.getRoom().getBuilding()); transfer.setCurrentFloor(first.getRoom().getFloor());
+        transfer.setDesiredBed(second); transfer.setDesiredBuilding(second.getRoom().getBuilding()); transfer.setDesiredFloor(second.getRoom().getFloor());
+        transfer.setReason("Test transfer"); em.persist(transfer); return transfer;
+    }
+
+    private RoomCheckoutRequest checkout(Student owner, Bed bed) {
+        var checkout = new RoomCheckoutRequest(); checkout.setStudent(owner); checkout.setBed(bed);
+        checkout.setBuilding(bed.getRoom().getBuilding()); checkout.setFloor(bed.getRoom().getFloor());
+        checkout.setReason("Test checkout"); checkout.setExpectedCheckoutDate(java.time.LocalDate.now().plusDays(10)); em.persist(checkout); return checkout;
+    }
+
+    private SupportMaintenanceRequest maintenance(Student owner, Room room) {
+        var maintenance = new SupportMaintenanceRequest(); maintenance.setStudent(owner); maintenance.setBuilding(room.getBuilding()); maintenance.setRoom(room);
+        maintenance.setTitle("Test maintenance"); maintenance.setDescription("Test description"); maintenance.setIssueLocation(IssueLocation.ROOM);
+        maintenance.setIssueType(SupportMaintenanceIssueType.OTHER); maintenance.setPriority(SupportMaintenancePriority.values()[0]);
+        em.persist(maintenance); return maintenance;
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void responseFieldNamesStillMatchTheMainBranchContract() throws Exception {
         try (var input = getClass().getResourceAsStream("/entity-relation-api-contract.json")) {
@@ -659,7 +832,8 @@ class EntityRelationshipSimplificationTest {
         Student student = student(); Bed first = bed(room(floor(building("A")))), second = bed(room(floor(building("B"))));
         Registration registration = registration(student, first); registration.setPricingPeriod(PricingPeriod.values()[0]);
         first.setStudent(student); first.setStatus(BedStatus.RESERVED); em.flush();
-        var current = mock(CurrentUserService.class); when(current.getCurrentUser()).thenReturn(student); when(current.getCurrentStudent()).thenReturn(student);
+        var processor = employee();
+        var current = mock(CurrentUserService.class); when(current.getCurrentUser()).thenReturn(processor); when(current.getCurrentStudent()).thenReturn(student);
         var records = residencyService(); var factory = checkInFactory();
         var utilities = mock(RoomUtilityService.class); when(utilities.canDepart(anyString(), anyString())).thenReturn(true);
         Map<Class<?>, Object> dependencies = Map.of(CurrentUserService.class, current,
@@ -668,6 +842,7 @@ class EntityRelationshipSimplificationTest {
                 RoomUtilityService.class, utilities);
         var registrationService = testService(fit.se.smartdormitorymanagementsystemserver.service.RegistrationService.class, dependencies);
         assertEquals("approved", registrationService.approve(registration.getId(), "Test approval").status()); em.flush();
+        assertEquals(processor.getId(), registration.getProcessedByUser().getId());
         var repos = new JpaRepositoryFactory(em);
         var checkIns = repos.getRepository(CheckInRecordRepository.class);
         var checkIn = checkIns.findFirstByRegistration_Student_IdAndStatusOrderByCreatedAtDesc(student.getId(), CheckInStatus.PENDING).orElseThrow();
@@ -678,10 +853,11 @@ class EntityRelationshipSimplificationTest {
         var transfer = new RoomTransferRequest(); transfer.setStudent(student); transfer.setCurrentBed(first);
         transfer.setCurrentBuilding(first.getRoom().getBuilding()); transfer.setCurrentFloor(first.getRoom().getFloor());
         transfer.setDesiredBed(second); transfer.setDesiredBuilding(second.getRoom().getBuilding()); transfer.setDesiredFloor(second.getRoom().getFloor());
-        transfer.setReason("Test transfer"); transfer.setStatus(RoomTransferStatus.AWAITING_SETTLEMENT); em.persist(transfer); em.flush();
+        transfer.setReason("Test transfer"); transfer.setStatus(RoomTransferStatus.INSPECTED); em.persist(transfer); em.flush();
         var transfers = testService(fit.se.smartdormitorymanagementsystemserver.service.RoomTransferRequestService.class, dependencies);
         org.springframework.test.util.ReflectionTestUtils.setField(transfers, "roomUtilities", utilities);
-        assertEquals("approved", transfers.getById(transfer.getId()).status()); em.flush();
+        assertEquals("approved", transfers.approve(transfer.getId(), null).status()); em.flush();
+        assertEquals(processor.getId(), transfer.getProcessedByUser().getId());
         assertEquals(BedStatus.AVAILABLE, first.getStatus()); assertNull(first.getStudent());
         assertEquals(BedStatus.OCCUPIED, second.getStatus()); assertEquals(student.getId(), second.studentId());
         assertEquals(second.getRoom().getCode(), student.getRoomNumber());
@@ -697,6 +873,7 @@ class EntityRelationshipSimplificationTest {
         var checkouts = testService(fit.se.smartdormitorymanagementsystemserver.service.RoomCheckoutRequestService.class, dependencies);
         org.springframework.test.util.ReflectionTestUtils.setField(checkouts, "roomUtilities", utilities);
         assertEquals("approved", checkouts.approve(checkout.getId(), null).status()); em.flush();
+        assertEquals(processor.getId(), checkout.getProcessedByUser().getId());
         assertEquals(BedStatus.AVAILABLE, second.getStatus()); assertNull(second.getStudent());
         assertEquals(StudentStatus.INACTIVE, student.getStatus()); assertNull(student.getRoomNumber());
         assertEquals(CheckInStatus.CANCELLED, transferred.getStatus()); assertEquals(RegistrationStatus.COMPLETED, registration.getStatus());

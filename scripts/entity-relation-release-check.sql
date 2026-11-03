@@ -133,3 +133,6 @@ BEGIN
 END
 $validation$;
 ROLLBACK;
+
+-- Stable processor identities are an additive follow-up to the 24 relationship removals.
+\ir request-processor-audit.sql

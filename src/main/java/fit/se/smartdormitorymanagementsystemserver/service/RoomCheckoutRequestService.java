@@ -543,7 +543,7 @@ public class RoomCheckoutRequestService {
         if (approveNote != null && !approveNote.isBlank()) {
             request.setProcessedNote(approveNote);
         }
-        request.setProcessedBy(actor.getUsername());
+        request.recordProcessing(actor);
         request.setProcessedAt(now);
         if (refundPayout.signum() > 0) {
             request.getRefundProofAttachmentIds().addAll(refundProofIds);
@@ -1047,7 +1047,7 @@ public class RoomCheckoutRequestService {
     /** Ghi người xử lý, ghi chú và thời điểm xử lý. */
     private void applyProcessing(RoomCheckoutRequest request, String note) {
         request.setProcessedNote(note);
-        request.setProcessedBy(currentUserService.getCurrentUser().getUsername());
+        request.recordProcessing(currentUserService.getCurrentUser());
         request.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
     }
 

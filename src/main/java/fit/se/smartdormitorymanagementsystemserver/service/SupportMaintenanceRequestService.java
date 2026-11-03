@@ -399,7 +399,7 @@ public class SupportMaintenanceRequestService {
     /** Ghi người xử lý, ghi chú và thời điểm xử lý. */
     private void applyProcessing(SupportMaintenanceRequest request, String note) {
         request.setProcessedNote(note);
-        request.setProcessedBy(currentUserService.getCurrentUser().getUsername());
+        request.recordProcessing(currentUserService.getCurrentUser());
         request.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
     }
 

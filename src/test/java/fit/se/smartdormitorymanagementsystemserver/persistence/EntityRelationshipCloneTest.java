@@ -15,7 +15,7 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 @EnabledIfSystemProperty(named = "entity.clone.jdbc.url", matches = "jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/entity_phase_two_clone_[0-9]+")
 class EntityRelationshipCloneTest {
     @Test
-    void existingSchemaAndRowsRemainCompatibleWithoutMigration() {
+    void migratedSchemaAndExistingRowsRemainCompatible() {
         var factory = new LocalContainerEntityManagerFactoryBean();
         String url = System.getProperty("entity.clone.jdbc.url");
         var properties = new java.util.Properties();
@@ -46,6 +46,10 @@ class EntityRelationshipCloneTest {
                 for (var record : em.createQuery("from CheckInRecord", CheckInRecord.class).getResultList()) {
                     assertEquals(column(em, "check_in_records", "student_id", record.getId()), record.studentId());
                     assertEquals(column(em, "check_in_records", "room_id", record.getId()), record.getRoom().getId());
+                }
+                for (String entity : java.util.List.of("Registration", "RoomTransferRequest", "RoomCheckoutRequest", "SupportMaintenanceRequest")) {
+                    em.createQuery("select r.id, r.processedBy, processor.id from " + entity
+                            + " r left join r.processedByUser processor", Object[].class).getResultList();
                 }
                 em.getTransaction().rollback();
             } finally {

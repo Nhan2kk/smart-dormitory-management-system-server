@@ -3,12 +3,12 @@
   "branch": "refactor/simplify-entity-relations",
   "baseCommit": "1f02665",
   "phaseOneCommit": "fa0a3da",
-  "sourcePlanSHA256": "61c96b88d03087ada09829582545c56a8cff9626a5a1e528896bb3065c8b805a",
+  "sourcePlanSHA256": "7809de9c20f701aef084a7e371f74410f407ac0315cb496c05c0c1a4fdd0c250",
   "entityCount": 53,
   "baselineUniqueRelationships": 135,
-  "owningAssociationCount": 109,
+  "owningAssociationCount": 113,
   "inheritanceRelationshipCount": 2,
-  "implementedUniqueRelationships": 111,
+  "implementedUniqueRelationships": 115,
   "removedAssociations": [
     {
       "entity": "CheckInRecord",
@@ -184,15 +184,18 @@
   "physicalForeignKeysPreserved": true,
   "figmaModifiedThisImplementation": false,
   "verification": {
-    "h2Tests": 19,
-    "postgresqlTests": 20,
+    "h2Tests": 24,
+    "postgresqlTests": 25,
     "postgresqlVersion": "18.3",
     "cloneDdlMode": "validate",
     "cloneReadOnly": true,
     "releaseGuardPassed": true,
     "approvedTargetMatchesCompiledModel": true,
-    "apiResponseRecordsUnchanged": 6,
-    "externalServicesE2E": false
+    "apiResponseRecordsUnchanged": 7,
+    "externalServicesE2E": false,
+    "inverseMappingsValidated": 10,
+    "migrationRepeatRuns": 2,
+    "sourceDatabaseModified": false
   },
   "associations": [
     {
@@ -351,6 +354,11 @@
       "target": "RegistrationCampaign"
     },
     {
+      "field": "processedByUser",
+      "entity": "Registration",
+      "target": "User"
+    },
+    {
       "field": "student",
       "entity": "Registration",
       "target": "Student"
@@ -456,6 +464,11 @@
       "target": "Bed"
     },
     {
+      "field": "processedByUser",
+      "entity": "RoomCheckoutRequest",
+      "target": "User"
+    },
+    {
       "field": "student",
       "entity": "RoomCheckoutRequest",
       "target": "Student"
@@ -484,6 +497,11 @@
       "field": "originCheckIn",
       "entity": "RoomTransferRequest",
       "target": "CheckInRecord"
+    },
+    {
+      "field": "processedByUser",
+      "entity": "RoomTransferRequest",
+      "target": "User"
     },
     {
       "field": "student",
@@ -694,6 +712,11 @@
       "field": "originCheckInAsset",
       "entity": "SupportMaintenanceRequest",
       "target": "Asset"
+    },
+    {
+      "field": "processedByUser",
+      "entity": "SupportMaintenanceRequest",
+      "target": "User"
     },
     {
       "field": "room",
@@ -1734,6 +1757,83 @@
       "parentMultiplicity": "0..1",
       "childMultiplicity": "0..*",
       "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "Registration",
+      "field": "processedByUser",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomTransferRequest",
+      "field": "processedByUser",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomCheckoutRequest",
+      "field": "processedByUser",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "SupportMaintenanceRequest",
+      "field": "processedByUser",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
     }
-  ]
+  ],
+  "postSimplificationUniqueRelationships": 111,
+  "addedAssociations": [
+    {
+      "entity": "Registration",
+      "field": "processedByUser",
+      "target": "User",
+      "column": "processed_by_user_id",
+      "nullable": true,
+      "cascade": false,
+      "fetch": "LAZY"
+    },
+    {
+      "entity": "RoomTransferRequest",
+      "field": "processedByUser",
+      "target": "User",
+      "column": "processed_by_user_id",
+      "nullable": true,
+      "cascade": false,
+      "fetch": "LAZY"
+    },
+    {
+      "entity": "RoomCheckoutRequest",
+      "field": "processedByUser",
+      "target": "User",
+      "column": "processed_by_user_id",
+      "nullable": true,
+      "cascade": false,
+      "fetch": "LAZY"
+    },
+    {
+      "entity": "SupportMaintenanceRequest",
+      "field": "processedByUser",
+      "target": "User",
+      "column": "processed_by_user_id",
+      "nullable": true,
+      "cascade": false,
+      "fetch": "LAZY"
+    }
+  ],
+  "localCloneMigrationApplied": true,
+  "requiredMigration": "src/main/resources/database/migrations/2026_11_03_request_processors.sql"
 }

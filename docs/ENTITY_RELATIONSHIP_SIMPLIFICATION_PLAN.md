@@ -189,13 +189,24 @@ Migration bổ sung FK lên Supabase (đợt nối quan hệ trước) **chưa �
 | P0 — danh mục, audit dữ liệu, clone | Hoàn tất; sai lệch phòng–giường, chủ sở hữu, snapshot, IoT và metadata = 0. |
 | P1 — 4 association cơ sở vật chất/điện nước | Hoàn tất trong commit `fa0a3da`. |
 | P2 — 20 association còn lại | Hoàn tất: snapshot tòa/tầng, phòng qua giường, chủ nhận phòng qua đơn gốc. |
-| P3 — query, DTO, quyền và fetch | Hoàn tất; khớp 109 association sở hữu + 2 kế thừa = 111 quan hệ đích. |
-| P4 — kiểm tra phát hành, rollback | Hoàn tất công cụ và kiểm chứng cục bộ; không cần DDL, giữ các cột/FK hiện có. Chưa deploy. |
+| P3 — query, DTO, quyền và fetch | Hoàn tất; khớp 109 association sau tinh gọn + 4 quan hệ người xử lý = 113 association sở hữu; cùng 2 kế thừa thành 115 quan hệ đích hiện tại. |
+| P4 — kiểm tra phát hành, rollback | Hoàn tất công cụ và kiểm chứng cục bộ; giữ cột/FK cũ, thêm migration 4 FK người xử lý ở mục 10. Chưa deploy. |
 
 - 53 entity còn nguyên, bỏ đủ 24 association theo danh sách mục 4.
-- 19 test qua trên H2; 20 test qua trên PostgreSQL 18.3 (19 test chính + 1 clone read-only). Toàn bộ repository, đường dẫn AI và 6 response record được kiểm tra.
+- 24 test qua trên H2; 25 test qua trên PostgreSQL 18.3 (24 test chính + 1 clone read-only sau migration). Toàn bộ repository, đường dẫn AI, 10 mappedBy và 7 response record được kiểm tra.
 - Đã chạy luồng duyệt đăng ký → nhận phòng → hoàn tất chuyển phòng → trả phòng bằng service và repository thật; kiểm tra lịch sử, giường, chủ sở hữu, tính lặp lại và giữ nguyên tiền.
 - Clone hiện có 30 phòng, 9 tầng, 3 đăng ký, 1 nhận phòng, 1 cư trú, 150 FK; luồng chuyển/trả phòng và điện nước dùng fixture vì clone không có những chứng từ này.
 - Không sửa Figma, không push/merge main, không thay đổi PostgreSQL nguồn. Không xác nhận E2E ngân hàng, gửi thông báo hoặc toàn bộ web/mobile.
 
 Tài liệu triển khai và lệnh kiểm tra: [ENTITY_RELATIONSHIP_SIMPLIFICATION.md](ENTITY_RELATIONSHIP_SIMPLIFICATION.md). Danh mục phản ánh code đã biên dịch: [ENTITY_RELATIONSHIP_SIMPLIFICATION_MANIFEST.json](ENTITY_RELATIONSHIP_SIMPLIFICATION_MANIFEST.json).
+
+## 10. Bổ sung quan hệ người xử lý theo yêu cầu tiếp theo
+
+- Thêm `processedByUser: User` vào `Registration`, `RoomTransferRequest`, `RoomCheckoutRequest`, `SupportMaintenanceRequest`. Mỗi yêu cầu có 0..1 người xử lý chính gần nhất; một User có thể xử lý nhiều yêu cầu. User bao quát Employee và admin.
+- Giữ `processedBy` làm username snapshot cho API và lịch sử, cập nhật hai giá trị đồng thời qua `recordProcessing`. Actor phải là EMPLOYEE/ADMIN lấy từ phiên đăng nhập. SePay tự duyệt giữ nhãn `sepay`, FK null.
+- Chỉ thêm bốn association một chiều LAZY, không cascade hoặc collection ngược. Không khôi phục 24 association dư, không nối thêm toàn bộ field audit.
+- Đích sau cập nhật là **53 entity, 113 association sở hữu + 2 kế thừa = 115 quan hệ**; 10 field mappedBy không đếm thành quan hệ độc lập. Danh mục compile khớp chính xác danh mục đích và 10 mappedBy trỏ đúng association.
+- Migration `2026_11_03_request_processors.sql` thêm 4 cột nullable, FK và index. Đã chạy lặp lại hai lần trên clone; cần chạy trên môi trường triển khai trước khi bật bản mới với `validate`. Chưa chạy trên PostgreSQL nguồn.
+- Dữ liệu cũ chỉ có username giữ FK null, không tự suy đoán danh tính từ username hiện tại. Rollback code giữ các cột thêm mới và snapshot cũ.
+
+Chi tiết: [REQUEST_PROCESSOR_RELATIONSHIPS.md](REQUEST_PROCESSOR_RELATIONSHIPS.md).
