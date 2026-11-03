@@ -3,7 +3,7 @@
   "branch": "refactor/simplify-entity-relations",
   "baseCommit": "1f02665",
   "phaseOneCommit": "fa0a3da",
-  "sourcePlanSHA256": "7809de9c20f701aef084a7e371f74410f407ac0315cb496c05c0c1a4fdd0c250",
+  "sourcePlanSHA256": "7de370411aae44a0cbff48e9284f0827141f8a63b6bee531f8d8589f03f1f4ab",
   "entityCount": 53,
   "baselineUniqueRelationships": 135,
   "owningAssociationCount": 113,
@@ -185,7 +185,7 @@
   "figmaModifiedThisImplementation": false,
   "verification": {
     "h2Tests": 24,
-    "postgresqlTests": 25,
+    "postgresqlTests": 26,
     "postgresqlVersion": "18.3",
     "cloneDdlMode": "validate",
     "cloneReadOnly": true,
@@ -195,7 +195,9 @@
     "externalServicesE2E": false,
     "inverseMappingsValidated": 10,
     "migrationRepeatRuns": 2,
-    "sourceDatabaseModified": false
+    "sourceDatabaseModified": false,
+    "productionMigrationRunnerVerified": true,
+    "productionSchemaMigrationBeforeHibernateVerified": true
   },
   "associations": [
     {

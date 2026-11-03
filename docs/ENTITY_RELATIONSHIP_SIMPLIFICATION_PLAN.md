@@ -193,7 +193,7 @@ Migration bổ sung FK lên Supabase (đợt nối quan hệ trước) **chưa �
 | P4 — kiểm tra phát hành, rollback | Hoàn tất công cụ và kiểm chứng cục bộ; giữ cột/FK cũ, thêm migration 4 FK người xử lý ở mục 10. Chưa deploy. |
 
 - 53 entity còn nguyên, bỏ đủ 24 association theo danh sách mục 4.
-- 24 test qua trên H2; 25 test qua trên PostgreSQL 18.3 (24 test chính + 1 clone read-only sau migration). Toàn bộ repository, đường dẫn AI, 10 mappedBy và 7 response record được kiểm tra.
+- 24 test qua trên H2; 26 test qua trên PostgreSQL 18.3 (24 test chính + 1 clone read-only + 1 test khởi động migration trước Hibernate). Toàn bộ repository, đường dẫn AI, 10 mappedBy và 7 response record được kiểm tra.
 - Đã chạy luồng duyệt đăng ký → nhận phòng → hoàn tất chuyển phòng → trả phòng bằng service và repository thật; kiểm tra lịch sử, giường, chủ sở hữu, tính lặp lại và giữ nguyên tiền.
 - Clone hiện có 30 phòng, 9 tầng, 3 đăng ký, 1 nhận phòng, 1 cư trú, 150 FK; luồng chuyển/trả phòng và điện nước dùng fixture vì clone không có những chứng từ này.
 - Không sửa Figma, không push/merge main, không thay đổi PostgreSQL nguồn. Không xác nhận E2E ngân hàng, gửi thông báo hoặc toàn bộ web/mobile.
@@ -210,3 +210,9 @@ Tài liệu triển khai và lệnh kiểm tra: [ENTITY_RELATIONSHIP_SIMPLIFICAT
 - Dữ liệu cũ chỉ có username giữ FK null, không tự suy đoán danh tính từ username hiện tại. Rollback code giữ các cột thêm mới và snapshot cũ.
 
 Chi tiết: [REQUEST_PROCESSOR_RELATIONSHIPS.md](REQUEST_PROCESSOR_RELATIONSHIPS.md).
+
+## 11. Kiểm chứng trước deploy
+
+Đã kiểm tra và sửa runner migration production để không tách sai khối PostgreSQL DO theo dấu chấm phẩy. Script mới có chỉ thị `-- @statement-separator: EOF`; các script thường giữ cách chạy cũ. Test dùng đúng SchemaMigrationConfig và EntityManagerFactory trong Spring context đã qua trên clone mới: tự áp schema trước Hibernate validate và chạy lại không lỗi.
+
+Khi deploy, giữ SCHEMA_MIGRATIONS_ENABLED=true, JPA_DDL_AUTO=validate, SQL_INIT_MODE=never và quyền DDL cho tài khoản chạy migration; hoặc áp migration trước bằng tài khoản quản trị. Chưa deploy hay kiểm tra health trên môi trường production bên ngoài.

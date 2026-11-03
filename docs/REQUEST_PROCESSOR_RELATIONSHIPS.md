@@ -29,7 +29,7 @@ Chuỗi `processedBy` vẫn lưu username tại thời điểm xử lý và vẫ
 
 ## Kiểm chứng API
 
-**24 test H2, 25 test PostgreSQL 18.3 (24 test chính + 1 clone), không lỗi.**
+**24 test H2, 26 test PostgreSQL 18.3 (24 test chính + 1 clone chỉ đọc + 1 test khởi động migration), không lỗi.**
 
 - Request/response/controller không đổi. Baseline **7 response record** so với `main` được kiểm tra, có thêm response bảo trì vào danh mục kiểm chứng.
 - HTTP qua controller/service/repository thật: nhân viên xử lý cả bốn loại yêu cầu, admin xử lý được dù không có Employee; JSON vẫn trả `processedBy`, không trả entity User hoặc dữ liệu tài khoản. Nhân viên chỉ có quyền xem và sinh viên bị chặn xử lý; yêu cầu không tồn tại vẫn 404.
@@ -41,7 +41,7 @@ Mock chỉ áp dụng cho dịch vụ ngoài luồng và side effect; không xá
 
 ## Migration trước khi triển khai
 
-Áp dụng [2026_11_03_request_processors.sql](../src/main/resources/database/migrations/2026_11_03_request_processors.sql) **trước khi chạy bản mới với `ddl-auto=validate`**. Migration này đã thử trên localhost clone; chưa áp dụng lên database nguồn.
+Schema phải được áp dụng **trước Hibernate validate**. Profile `prod` bật `SCHEMA_MIGRATIONS_ENABLED=true` mặc định; ứng dụng sẽ tự chạy [2026_11_03_request_processors.sql](../src/main/resources/database/migrations/2026_11_03_request_processors.sql) khi tài khoản DB có quyền ALTER/CREATE. Có thể áp dụng thủ công trước deploy bằng tài khoản quản trị; script chạy lặp lại được. Migration này đã thử trên localhost clone; chưa áp dụng lên database nguồn.
 
 ```powershell
 psql -v ON_ERROR_STOP=1 -f src/main/resources/database/migrations/2026_11_03_request_processors.sql
@@ -53,3 +53,11 @@ Dùng cấu hình kết nối của môi trường triển khai; không ghi pass
 Migration thêm 4 cột nullable, 4 FK tới User và 4 index. Chạy lặp lại không nhân đôi cấu trúc, không xóa hoặc sửa username lịch sử. Những bản ghi cũ chỉ có username giữ liên kết null: username hiện tại trùng không đủ chứng minh danh tính trong quá khứ nếu tài khoản đã đổi tên/tái sử dụng. Chỉ backfill khi có bằng chứng xác nhận từng danh tính.
 
 Rollback ứng dụng về `be218ef` hoặc artifact trước đó và giữ 4 cột nullable; bản cũ bỏ qua chúng, vẫn đọc `processedBy`. Không cần xóa FK/cột hoặc phục hồi dữ liệu để rollback code. Không deploy hoặc merge main trong tác vụ này.
+
+## Xác minh khởi động trước deploy
+
+Lượt kiểm tra deploy phát hiện `ResourceDatabasePopulator` tách sai dấu chấm phẩy trong khối PostgreSQL `DO $migration$...`. Đã sửa `SchemaMigrations` để script có chỉ thị `-- @statement-separator: EOF` được gửi nguyên khối tới JDBC. Các migration SQL thường vẫn dùng cách tách cũ.
+
+`RequestProcessorMigrationTest` dùng đúng `SchemaMigrationConfig` của production trong Spring context: khám phá hai script, áp dụng trước EntityManagerFactory, chạy Hibernate `validate`, rồi chạy lại migration. Đã qua trên một clone mới chưa có cột người xử lý, giữ nguyên số đơn và xác nhận đủ 4 FK hợp lệ.
+
+Cấu hình khi deploy: `SCHEMA_MIGRATIONS_ENABLED=true`, `JPA_DDL_AUTO=validate`, `SQL_INIT_MODE=never`. Nếu tắt migration tự động, cần chạy script thủ công trước. Không xác nhận môi trường production hoặc health bên ngoài vì chưa deploy; `.env.production` không có trong workspace này.

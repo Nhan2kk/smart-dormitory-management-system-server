@@ -1,3 +1,4 @@
+-- @statement-separator: EOF
 -- Add stable identities for primary request processors; retain processed_by as the API/history snapshot.
 -- Run with psql -v ON_ERROR_STOP=1. Repeatable, additive, no automatic attribution of old usernames.
 BEGIN;

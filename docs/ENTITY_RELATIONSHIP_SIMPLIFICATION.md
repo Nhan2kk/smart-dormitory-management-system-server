@@ -40,7 +40,7 @@ Các quan hệ có vai trò riêng vẫn giữ: chủ đơn, giường/người 
 
 ## Kiểm chứng đã chạy
 
-- **H2: 24 test, 0 lỗi.** PostgreSQL **18.3: 25 test, 0 lỗi**, gồm 24 test nghiệp vụ/persistence/HTTP và 1 test clone chỉ đọc sau migration.
+- **H2: 24 test, 0 lỗi.** PostgreSQL **18.3: 26 test, 0 lỗi**, gồm 24 test nghiệp vụ/persistence/HTTP, 1 test clone chỉ đọc và 1 test cấu hình khởi động migration trước Hibernate.
 - Toàn bộ JPA repository khởi tạo và kiểm tra JPQL/derived query; 53 entity còn nguyên và đủ 24 association đã biến mất; 113 association khớp danh mục đích hiện tại; 10 mappedBy trỏ đúng association sở hữu.
 - Luồng thật: duyệt đăng ký → nhận phòng → hoàn tất chuyển phòng → trả phòng; kiểm tra giường, hồ sơ sinh viên, biên bản gốc/sau chuyển, tính lặp lại và giá trị tiền được giữ nguyên.
 - HTTP bằng controller/service/repository thật cho phòng, điện nước, đăng ký, nhận phòng, chuyển phòng, trả phòng và cư trú. Kiểm tra JSON, phân trang/filter, 400/403/404, quyền sở hữu khi giường đổi người và bảo vệ dữ liệu trong truy vấn AI.
@@ -80,7 +80,7 @@ Test clone buộc kết nối chỉ đọc, `ddl-auto=validate`, không chạy S
 ## Phát hành và rollback
 
 1. Lưu backup bằng quy trình vận hành hiện có; bản dump test chỉ bao gồm schema `public`, không thay thế backup toàn hệ thống. Chạy lại P0 preflight JDBC trên môi trường chuẩn bị phát hành. Dừng nếu có sai lệch, không tự sửa lịch sử.
-2. Chạy migration `src/main/resources/database/migrations/2026_11_03_request_processors.sql`, sau đó `scripts/entity-relation-release-check.sql` với `psql -v ON_ERROR_STOP=1` trước khi khởi động bản mới. Kích hoạt profile `entity-relations` **sau** profile môi trường, hoặc đặt `JPA_DDL_AUTO=validate`, `SQL_INIT_MODE=never`. Không dùng `ddl-auto=update` để thay schema cho đợt này.
+2. Chạy migration `src/main/resources/database/migrations/2026_11_03_request_processors.sql` bằng quy trình quản trị, hoặc giữ `SCHEMA_MIGRATIONS_ENABLED=true` để ứng dụng tự chạy trước Hibernate khi tài khoản DB có quyền DDL. Bản mới đã hỗ trợ khối DO PostgreSQL trong runner. Sau khi migration xong chạy `scripts/entity-relation-release-check.sql` với `psql -v ON_ERROR_STOP=1` trước khi nhận traffic chính thức. Kích hoạt profile `entity-relations` **sau** profile môi trường, hoặc đặt `JPA_DDL_AUTO=validate`, `SQL_INIT_MODE=never`. Không dùng `ddl-auto=update` để thay schema cho đợt này.
 3. Deploy bản đã kiểm chứng rồi smoke theo các endpoint trên. Đợt bỏ 24 association chỉ map lại cột cũ; phần người xử lý cần 4 cột nullable, FK và index. Không DROP hoặc tự BACKFILL username cũ; các cột legacy vẫn ghi.
 4. Rollback bằng artifact/commit trước refactor (`1f02665` nếu rollback cả P1/P2; `fa0a3da` nếu chỉ rollback P2). Giữ `validate`/`never`. Đối chiếu cột legacy bằng release guard rồi kiểm tra detail/list và chủ sở hữu; không cần SQL phục hồi dữ liệu.
 5. Dọn cột/FK dư là đợt riêng, ngoài bản đầu của plan này. Không xóa cột snapshot tòa/tầng; không triển khai lại toàn bộ migration nối FK cũ chỉ để bổ sung các association đã bỏ.
