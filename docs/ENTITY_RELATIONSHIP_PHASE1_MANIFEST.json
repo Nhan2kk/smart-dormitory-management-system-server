@@ -1,0 +1,1232 @@
+{
+  "status": "IMPLEMENTED_P0_P1_NOT_DEPLOYED",
+  "branch": "refactor/simplify-entity-relations",
+  "baseCommit": "1f02665",
+  "sourcePlanSHA256": "5da96ec7ba75c09cfd8b0121d930655435fc7d2deab60b98e45b48bff7f92f85",
+  "entityCount": 53,
+  "baselineUniqueRelationships": 135,
+  "implementedUniqueRelationships": 131,
+  "removedAssociations": [
+    {
+      "entity": "Room",
+      "field": "building",
+      "derivedVia": "floor.building",
+      "compatibilityColumn": "building_id"
+    },
+    {
+      "entity": "RoomUtilityReport",
+      "field": "room",
+      "derivedVia": "bill.room",
+      "compatibilityColumn": "room_id"
+    },
+    {
+      "entity": "RoomUtilityViolation",
+      "field": "room",
+      "derivedVia": "bill.room",
+      "compatibilityColumn": "room_id"
+    },
+    {
+      "entity": "RoomUtilityDisciplineProposal",
+      "field": "room",
+      "derivedVia": "bill.room",
+      "compatibilityColumn": "room_id"
+    }
+  ],
+  "remainingPlannedRemovalCount": 20,
+  "phase2Deferred": true,
+  "databaseDDLApplied": false,
+  "figmaModifiedThisImplementation": false,
+  "relationships": [
+    {
+      "source": "Building",
+      "target": "Asset",
+      "field": "building",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Floor",
+      "target": "Asset",
+      "field": "floor",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "Asset",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Asset",
+      "target": "AssetMaintenanceRecord",
+      "field": "asset",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "Attachment",
+      "field": "uploader",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "Bed",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "Bed",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "Bill",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bill",
+      "target": "BillPaymentAttempt",
+      "field": "bill",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "SepayTransaction",
+      "target": "BillPaymentAttempt",
+      "field": "sepayTransaction",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "CampaignReminderConfiguration",
+      "field": "updatedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RegistrationCampaign",
+      "target": "CampaignTermReminder",
+      "field": "campaign",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "ChatAiConfiguration",
+      "field": "updatedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "CheckInRecord",
+      "target": "CheckInAssetEvaluation",
+      "field": "checkInRecord",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Asset",
+      "target": "CheckInAssetEvaluation",
+      "field": "asset",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Registration",
+      "target": "CheckInRecord",
+      "field": "registration",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "CheckInRecord",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "CheckInRecord",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bed",
+      "target": "CheckInRecord",
+      "field": "bed",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomTransferRequest",
+      "target": "CheckInRecord",
+      "field": "roomTransferRequest",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "Employee",
+      "kind": "inheritance",
+      "field": "extends"
+    },
+    {
+      "source": "Employee",
+      "target": "Building",
+      "field": "buildings",
+      "kind": "association",
+      "parentMultiplicity": "0..*",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "Floor",
+      "field": "building",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "IotDevice",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "IotIncident",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "IotIncident",
+      "field": "acknowledgedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "IotIncident",
+      "field": "resolvedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "IotIncident",
+      "field": "verdictBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "PasswordResetRequest",
+      "field": "user",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RefreshToken",
+      "field": "user",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RefundLog",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RefundLog",
+      "field": "refundedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "Registration",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RegistrationCampaign",
+      "target": "Registration",
+      "field": "campaign",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "Registration",
+      "field": "building",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Floor",
+      "target": "Registration",
+      "field": "floor",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "Registration",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bed",
+      "target": "Registration",
+      "field": "bed",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RegistrationCampaign",
+      "target": "Building",
+      "field": "selectedBuildings",
+      "kind": "association",
+      "parentMultiplicity": "0..*",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RegistrationCampaign",
+      "target": "RegistrationCampaignAudience",
+      "field": "campaign",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RegistrationCampaign",
+      "target": "RegistrationCampaignBuildingQuota",
+      "field": "campaign",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "RegistrationCampaignBuildingQuota",
+      "field": "building",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Registration",
+      "target": "RegistrationPaymentAttempt",
+      "field": "registration",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "SepayTransaction",
+      "target": "RegistrationPaymentAttempt",
+      "field": "sepayTransaction",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RegulationCategory",
+      "target": "RegulationDocument",
+      "field": "category",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RegulationDocument",
+      "field": "creator",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "ResidencyRecord",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "ResidencyRecord",
+      "field": "building",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Floor",
+      "target": "ResidencyRecord",
+      "field": "floor",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "ResidencyRecord",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bed",
+      "target": "ResidencyRecord",
+      "field": "bed",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "ResidencyRecord",
+      "field": "oldBuilding",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Floor",
+      "target": "ResidencyRecord",
+      "field": "oldFloor",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "ResidencyRecord",
+      "field": "oldRoom",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bed",
+      "target": "ResidencyRecord",
+      "field": "oldBed",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Registration",
+      "target": "ResidencyRecord",
+      "field": "registration",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomTransferRequest",
+      "target": "ResidencyRecord",
+      "field": "roomTransferRequest",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomCheckoutRequest",
+      "target": "ResidencyRecord",
+      "field": "roomCheckoutRequest",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RolePermission",
+      "field": "grantedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "PermissionConfiguration",
+      "target": "RolePermission",
+      "field": "configuration",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Floor",
+      "target": "Room",
+      "field": "floor",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomCheckoutRequest",
+      "target": "RoomCheckoutAssetEvaluation",
+      "field": "roomCheckoutRequest",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Asset",
+      "target": "RoomCheckoutAssetEvaluation",
+      "field": "asset",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomCheckoutRequest",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "RoomCheckoutRequest",
+      "field": "building",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Floor",
+      "target": "RoomCheckoutRequest",
+      "field": "floor",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "RoomCheckoutRequest",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bed",
+      "target": "RoomCheckoutRequest",
+      "field": "bed",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomTransferRequest",
+      "target": "RoomTransferAssetEvaluation",
+      "field": "roomTransferRequest",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Asset",
+      "target": "RoomTransferAssetEvaluation",
+      "field": "asset",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomTransferRequest",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "RoomTransferRequest",
+      "field": "currentBuilding",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Floor",
+      "target": "RoomTransferRequest",
+      "field": "currentFloor",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "RoomTransferRequest",
+      "field": "currentRoom",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bed",
+      "target": "RoomTransferRequest",
+      "field": "currentBed",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "RoomTransferRequest",
+      "field": "desiredBuilding",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Floor",
+      "target": "RoomTransferRequest",
+      "field": "desiredFloor",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "RoomTransferRequest",
+      "field": "desiredRoom",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bed",
+      "target": "RoomTransferRequest",
+      "field": "desiredBed",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "CheckInRecord",
+      "target": "RoomTransferRequest",
+      "field": "originCheckIn",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "RoomUtilityAccount",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..1",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityAccount",
+      "field": "representative",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityAccount",
+      "field": "proposedRepresentative",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilityAccount",
+      "field": "proposedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilityAccount",
+      "field": "debtConfirmedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "RoomUtilityBill",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityBill",
+      "field": "representative",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "SepayTransaction",
+      "target": "RoomUtilityBill",
+      "field": "sepayTransaction",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityBill",
+      "field": "payer",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomUtilitySchedule",
+      "target": "RoomUtilityBill",
+      "field": "schedule",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilityBill",
+      "field": "serviceActionBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilityBill",
+      "field": "cashCollectedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomUtilityBill",
+      "target": "RoomUtilityDisciplineProposal",
+      "field": "bill",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityDisciplineProposal",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilityDisciplineProposal",
+      "field": "handledBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "RoomUtilityHandover",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityHandover",
+      "field": "previousRepresentative",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityHandover",
+      "field": "representative",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilityHandover",
+      "field": "actor",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomUtilityBill",
+      "target": "RoomUtilityNotification",
+      "field": "bill",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomUtilityBill",
+      "target": "RoomUtilityPaymentAttempt",
+      "field": "bill",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityPaymentAttempt",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "SepayTransaction",
+      "target": "RoomUtilityPaymentAttempt",
+      "field": "transaction",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomUtilityBill",
+      "target": "RoomUtilityReport",
+      "field": "bill",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityReport",
+      "field": "reporter",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityReport",
+      "field": "representative",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityReport",
+      "field": "accusedStudent",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilityReport",
+      "field": "reviewedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilitySchedule",
+      "field": "creator",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomUtilityBill",
+      "target": "RoomUtilityViolation",
+      "field": "bill",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "RoomUtilityViolation",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomUtilityReport",
+      "target": "RoomUtilityViolation",
+      "field": "report",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "RoomUtilityViolation",
+      "field": "revokedBy",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Registration",
+      "target": "SepayTransaction",
+      "field": "registration",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bill",
+      "target": "SepayTransaction",
+      "field": "bill",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "RoomUtilityBill",
+      "target": "SepayTransaction",
+      "field": "roomUtilityBill",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "Student",
+      "kind": "inheritance",
+      "field": "extends"
+    },
+    {
+      "source": "Student",
+      "target": "StudentEmergencyContact",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "SupportMaintenanceRequest",
+      "target": "SupportMaintenanceFeedback",
+      "field": "request",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Student",
+      "target": "SupportMaintenanceRequest",
+      "field": "student",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Building",
+      "target": "SupportMaintenanceRequest",
+      "field": "building",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Room",
+      "target": "SupportMaintenanceRequest",
+      "field": "room",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Asset",
+      "target": "SupportMaintenanceRequest",
+      "field": "originCheckInAsset",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "Bill",
+      "target": "SupportMaintenanceRequest",
+      "field": "bill",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "UserPermission",
+      "field": "user",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "UserPermission",
+      "field": "grantedBy",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "UserPermissionConfiguration",
+      "field": "user",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..1",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "UserPermissionConfiguration",
+      "field": "configuredBy",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "UtilityTariffVersion",
+      "target": "UtilityTariffTier",
+      "field": "tariff",
+      "kind": "association",
+      "parentMultiplicity": "1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "UtilityTariffVersion",
+      "field": "creator",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    },
+    {
+      "source": "User",
+      "target": "UtilityTariffVersion",
+      "field": "activator",
+      "kind": "association",
+      "parentMultiplicity": "0..1",
+      "childMultiplicity": "0..*",
+      "mappedBy": null
+    }
+  ],
+  "verification": {
+    "readOnlyP0Passed": true,
+    "schemaMetadataMismatches": 0,
+    "h2": {
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "postgresql18": {
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "controllerDtoSecurityChanged": false,
+    "httpChecks": "Affected room CRUD/filter/error/permission and utility violation filter/response endpoints; not all system E2E"
+  }
+}

@@ -5,6 +5,10 @@ import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.models.IotDevice;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityAccount;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityReport;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityViolation;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityDisciplineProposal;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -43,6 +47,9 @@ public class RoomDeletionPolicy {
      * và tài khoản điện nước rỗng (được dọn bởi RoomUtilityService).
      */
     private static final Set<Class<?>> IGNORED = Set.of(Bed.class, IotDevice.class, RoomUtilityAccount.class);
+
+    private static final Set<Class<?>> ROOM_THROUGH_BILL = Set.of(
+            RoomUtilityReport.class, RoomUtilityViolation.class, RoomUtilityDisciplineProposal.class);
 
     private static final Map<String, UsageLabel> LABELS = Map.ofEntries(
             Map.entry("Registration", new UsageLabel("REGISTRATIONS", "Đơn đăng ký")),
@@ -128,6 +135,11 @@ public class RoomDeletionPolicy {
         for (String name : attributesOfType(entity, Bed.class)) {
             // LEFT join giữ lại bản ghi khi tham chiếu phòng/giường còn lại là null.
             references.add(cb.equal(root.join(name, JoinType.LEFT).get("room").get("id"), roomId));
+        }
+        if (ROOM_THROUGH_BILL.contains(entity.getJavaType())) {
+            for (String name : attributesOfType(entity, RoomUtilityBill.class)) {
+                references.add(cb.equal(root.join(name, JoinType.LEFT).get("room").get("id"), roomId));
+            }
         }
         if (references.isEmpty()) return 0;
         query.select(cb.countDistinct(root)).where(cb.or(references.toArray(Predicate[]::new)));

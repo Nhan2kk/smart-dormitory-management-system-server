@@ -109,7 +109,9 @@ public class FloorService {
     public FloorResponse updateFloor(String id, FloorRequest request) {
         Floor floor = findOrThrow(id);
         applyRequest(floor, request);
-        return toResponse(floorRepository.save(floor));
+        Floor saved = floorRepository.save(floor);
+        roomRepository.synchronizeLegacyBuilding(saved.getId(), saved.getBuilding().getId());
+        return toResponse(saved);
     }
 
     /** Xóa tầng chưa có phòng. */

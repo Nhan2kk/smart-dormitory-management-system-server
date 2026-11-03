@@ -4,7 +4,10 @@ import fit.se.smartdormitorymanagementsystemserver.enums.DisciplineReason;
 import fit.se.smartdormitorymanagementsystemserver.enums.DisciplineStatus;
 import jakarta.persistence.*;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
@@ -35,11 +38,13 @@ public class RoomUtilityDisciplineProposal {
   @EqualsAndHashCode.Exclude
   private RoomUtilityBill bill;
 
-  @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
+  /** Compatibility column only; business reads follow bill.room. */
+  @Column(name = "room_id", nullable = false, length = 36)
+  @Getter(AccessLevel.NONE)
+  @Setter(AccessLevel.NONE)
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
-  private Room room;
+  private String legacyRoomId;
 
   @Column(nullable = false, length = 30)
   private String roomCode;
@@ -80,8 +85,9 @@ public class RoomUtilityDisciplineProposal {
         return bill == null ? null : bill.getId();
     }
 
-    /** Id phòng (đọc từ quan hệ, không nạp entity). */
+    /** Id phòng qua hóa đơn; các truy vấn danh sách fetch bill để tránh N+1. */
     public String roomId() {
+        Room room = getRoom();
         return room == null ? null : room.getId();
     }
 
@@ -93,5 +99,20 @@ public class RoomUtilityDisciplineProposal {
     /** Id người xử lý (đọc từ quan hệ, không nạp entity). */
     public String handledById() {
         return handledBy == null ? null : handledBy.getId();
+    }
+    /** Room is owned by the bill; this getter is not a persistent association. */
+    public Room getRoom() {
+        return bill == null ? null : bill.getRoom();
+    }
+
+    public void setBill(RoomUtilityBill bill) {
+        this.bill = bill;
+        syncLegacyRoomId();
+    }
+
+    @PrePersist
+    @PreUpdate
+    void syncLegacyRoomId() {
+        legacyRoomId = bill == null ? null : bill.roomId();
     }
 }

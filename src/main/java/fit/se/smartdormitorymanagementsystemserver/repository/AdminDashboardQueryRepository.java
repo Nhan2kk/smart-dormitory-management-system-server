@@ -59,7 +59,7 @@ public class AdminDashboardQueryRepository {
     public Map<BedStatus, Long> countBedsByStatus() {
         List<Object[]> rows = entityManager.createQuery("""
                         select b.status, count(b) from Bed b
-                        where b.room.building.status = :active
+                        where b.room.floor.building.status = :active
                         group by b.status""", Object[].class)
                 .setParameter("active", BuildingStatus.ACTIVE)
                 .getResultList();
@@ -76,7 +76,7 @@ public class AdminDashboardQueryRepository {
                             sum(case when b.status = :occupied then 1L else 0L end),
                             sum(case when b.status = :available then 1L else 0L end),
                             count(b))
-                        from Bed b join b.room r join r.building bd
+                        from Bed b join b.room r join r.floor.building bd
                         where bd.status = :active
                         group by bd.id, bd.name
                         order by bd.name""", BuildingBedCount.class)

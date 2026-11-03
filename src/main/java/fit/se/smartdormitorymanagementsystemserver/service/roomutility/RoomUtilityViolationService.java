@@ -144,7 +144,7 @@ public class RoomUtilityViolationService {
     var list =
         req == null || req.roomId() == null || req.roomId().isBlank()
             ? violations.findAllByOrderByCreatedAtDesc()
-            : violations.findByRoom_IdOrderByCreatedAtDesc(req.roomId());
+            : violations.findByBill_Room_IdOrderByCreatedAtDesc(req.roomId());
     return list.stream().map(this::dto).toList();
   }
 
@@ -213,7 +213,6 @@ public class RoomUtilityViolationService {
     var v = new RoomUtilityViolation();
     v.setId(UUID.randomUUID().toString());
     v.setBill(b);
-    v.setRoom(references.room(b.roomId()));
     v.setRoomCode(b.getRoomCode());
     v.setStudent(references.student(t.studentId()));
     v.setReason(t.reason());

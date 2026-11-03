@@ -232,7 +232,6 @@ public class RoomService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tầng không thuộc tòa đã chọn");
         }
         room.setCode(request.code().trim());
-        room.setBuilding(building);
         room.setFloor(floor);
         room.setType(request.type());
         room.setArea(request.area());
@@ -351,7 +350,7 @@ public class RoomService {
         }
         if (buildingId != null) {
             specification = specification.and(
-                    (root, query, cb) -> cb.equal(root.get("building").get("id"), buildingId));
+                    (root, query, cb) -> cb.equal(root.get("floor").get("building").get("id"), buildingId));
         }
         if (floorId != null) {
             specification = specification.and(

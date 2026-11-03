@@ -21,7 +21,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
@@ -37,11 +40,13 @@ public class Room {
     @Column(nullable = false, unique = true, length = 30)
     private String code;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "building_id", nullable = false)
+    /** Compatibility column for existing FK/schema and rollback; reads use floor.building. */
+    @Column(name = "building_id", nullable = false, length = 36)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Building building;
+    private String legacyBuildingId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "floor_id", nullable = false)
@@ -86,6 +91,7 @@ public class Room {
     /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
+        syncLegacyBuildingId();
         if (id == null || id.isBlank()) {
             id = UUID.randomUUID().toString();
         }
@@ -97,6 +103,21 @@ public class Room {
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
+        syncLegacyBuildingId();
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+    /** Current building is determined by the room's floor, not a second association. */
+    public Building getBuilding() {
+        return floor == null ? null : floor.getBuilding();
+    }
+
+    public void setFloor(Floor floor) {
+        this.floor = floor;
+        syncLegacyBuildingId();
+    }
+
+    private void syncLegacyBuildingId() {
+        Building building = getBuilding();
+        legacyBuildingId = building == null ? null : building.getId();
     }
 }

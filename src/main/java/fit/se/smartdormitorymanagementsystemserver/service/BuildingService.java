@@ -106,7 +106,7 @@ public class BuildingService {
     @Transactional
     public void deleteBuilding(String id) {
         Building building = findOrThrow(id);
-        if (floorRepository.countByBuildingId(id) > 0 || roomRepository.countByBuildingId(id) > 0) {
+        if (floorRepository.countByBuildingId(id) > 0 || roomRepository.countByFloor_Building_Id(id) > 0) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "Không thể xóa tòa đang có tầng hoặc phòng, hãy vô hiệu hóa thay thế");
@@ -150,7 +150,7 @@ public class BuildingService {
     /** Tòa nhà kèm số tầng, phòng, phòng có người, giới tính và giường trống. */
     private BuildingResponse toResponse(Building building) {
         int floors = (int) floorRepository.countByBuildingId(building.getId());
-        int rooms = (int) roomRepository.countByBuildingId(building.getId());
+        int rooms = (int) roomRepository.countByFloor_Building_Id(building.getId());
         int occupiedRooms = occupiedRoomsCount(building.getId());
         long freeBeds = bedRepository
                 .countBedsByFloorInBuildings(BedStatus.AVAILABLE, RoomStatus.MAINTENANCE, List.of(building.getId()))
@@ -177,7 +177,7 @@ public class BuildingService {
 
     /** Số phòng của tòa đang có người ở. */
     private int occupiedRoomsCount(String buildingId) {
-        List<Room> rooms = roomRepository.findByBuildingId(buildingId);
+        List<Room> rooms = roomRepository.findByFloor_Building_Id(buildingId);
         int occupied = 0;
         for (Room room : rooms) {
             if (bedRepository.countByRoom_IdAndStatus(room.getId(), BedStatus.OCCUPIED) > 0) {

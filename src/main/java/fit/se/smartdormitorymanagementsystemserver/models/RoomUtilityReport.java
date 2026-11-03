@@ -4,7 +4,10 @@ import fit.se.smartdormitorymanagementsystemserver.enums.UtilityReportStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UtilityReportType;
 import jakarta.persistence.*;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
@@ -31,11 +34,13 @@ public class RoomUtilityReport {
   @EqualsAndHashCode.Exclude
   private RoomUtilityBill bill;
 
-  @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
+  /** Compatibility column only; business reads follow bill.room. */
+  @Column(name = "room_id", nullable = false, length = 36)
+  @Getter(AccessLevel.NONE)
+  @Setter(AccessLevel.NONE)
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
-  private Room room;
+  private String legacyRoomId;
 
   /** Người gửi báo cáo. Không hiển thị cho người bị báo. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -109,8 +114,9 @@ public class RoomUtilityReport {
         return bill == null ? null : bill.getId();
     }
 
-    /** Id phòng (đọc từ quan hệ, không nạp entity). */
+    /** Id phòng qua hóa đơn; các truy vấn danh sách fetch bill để tránh N+1. */
     public String roomId() {
+        Room room = getRoom();
         return room == null ? null : room.getId();
     }
 
@@ -132,5 +138,20 @@ public class RoomUtilityReport {
     /** Id trưởng phòng; chuỗi rỗng khi không có, giữ đúng giá trị API trả trước đây. */
     public String representativeId() {
         return representative == null ? "" : representative.getId();
+    }
+    /** Room is owned by the bill; this getter is not a persistent association. */
+    public Room getRoom() {
+        return bill == null ? null : bill.getRoom();
+    }
+
+    public void setBill(RoomUtilityBill bill) {
+        this.bill = bill;
+        syncLegacyRoomId();
+    }
+
+    @PrePersist
+    @PreUpdate
+    void syncLegacyRoomId() {
+        legacyRoomId = bill == null ? null : bill.roomId();
     }
 }

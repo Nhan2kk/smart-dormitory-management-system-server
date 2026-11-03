@@ -44,7 +44,7 @@ public class RoomUtilityBill {
   private String id;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "room_id", nullable = false, columnDefinition = "varchar(36)")
+  @JoinColumn(name = "room_id", nullable = false, updatable = false, columnDefinition = "varchar(36)")
   @ToString.Exclude
   @EqualsAndHashCode.Exclude
   private Room room;
@@ -286,5 +286,12 @@ public class RoomUtilityBill {
     /** Id giao dịch SePay (đọc từ quan hệ, không nạp entity). */
     public Long sepayTransactionId() {
         return sepayTransaction == null ? null : sepayTransaction.getId();
+    }
+    /** A bill always belongs to the room it was issued for. */
+    public void setRoom(Room room) {
+        if (this.room != null && (room == null || !java.util.Objects.equals(this.room.getId(), room.getId()))) {
+            throw new IllegalStateException("Cannot change the room of a utility bill");
+        }
+        this.room = room;
     }
 }

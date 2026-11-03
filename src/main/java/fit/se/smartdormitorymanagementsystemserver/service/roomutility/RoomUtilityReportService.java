@@ -70,7 +70,6 @@ public class RoomUtilityReportService {
     if (existing == null) {
       r.setId(UUID.randomUUID().toString());
       r.setBill(b);
-      r.setRoom(references.room(b.roomId()));
       r.setReporter(references.student(actor));
     }
     r.setRepresentative(

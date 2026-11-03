@@ -144,12 +144,12 @@ public class ChatAiQueryableRegistry {
         List<Entity> catalog = new ArrayList<>();
         catalog.add(new EntityBuilder("rooms", "Phòng", Room.class, facility)
                 .authority(PermissionCodes.FACILITY_READ).student(StudentScope.OWN_ROOM)
-                .text("id").text("code").text("building", "building.name").text("floor", "floor.name")
+                .text("id").text("code").text("building", "floor.building.name").text("floor", "floor.name")
                 .text("type").number("capacity").bool("hasBunkBeds").money("price")
                 .enumeration("status").build());
         catalog.add(new EntityBuilder("beds", "Giường", Bed.class, facility)
                 .authority(PermissionCodes.FACILITY_READ).owner("student.id")
-                .text("id").text("code").text("room", "room.code").text("building", "room.building.name")
+                .text("id").text("code").text("room", "room.code").text("building", "room.floor.building.name")
                 .enumeration("status").text("studentName", "student.fullName").build());
         catalog.add(new EntityBuilder("buildings", "Tòa nhà", Building.class, facility)
                 .authority(PermissionCodes.FACILITY_READ).student(StudentScope.PUBLIC)
@@ -176,7 +176,7 @@ public class ChatAiQueryableRegistry {
                 .money("amount").enumeration("status").date("createdAt").date("paidAt").build());
         catalog.add(new EntityBuilder("room_utility_bills", "Hóa đơn điện nước phòng", RoomUtilityBill.class, management)
                 .authority(PermissionCodes.BILL_READ).student(StudentScope.UTILITY_MEMBER)
-                .text("id").text("roomCode").text("building", "room.building.name").money("amount")
+                .text("id").text("roomCode").text("building", "room.floor.building.name").money("amount")
                 .number("electricityKwh").number("waterM3").enumeration("status").date("periodFrom")
                 .date("periodTo").date("paidAt").build());
         catalog.add(new EntityBuilder("maintenance_requests", "Yêu cầu bảo trì", SupportMaintenanceRequest.class,
@@ -191,7 +191,7 @@ public class ChatAiQueryableRegistry {
                 .money("monthlyPrice").money("totalAmount").date("createdAt").date("paidAt").build());
         catalog.add(new EntityBuilder("iot_incidents", "Sự cố IoT", IotIncident.class, management)
                 .authority(PermissionCodes.IOT_READ).student(StudentScope.IN_OWN_ROOM)
-                .text("id").text("roomCode").text("building", "room.building.name").enumeration("type")
+                .text("id").text("roomCode").text("building", "room.floor.building.name").enumeration("type")
                 .enumeration("severity").enumeration("status").number("riskScore").date("firstDetectedAt").build());
         catalog.add(new EntityBuilder("iot_devices", "Thiết bị IoT", IotDevice.class, facility)
                 .authority(PermissionCodes.IOT_READ)

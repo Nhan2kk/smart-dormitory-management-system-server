@@ -142,7 +142,6 @@ public class RoomUtilityDisciplineService {
     var p = new RoomUtilityDisciplineProposal();
     p.setId(UUID.randomUUID().toString());
     p.setBill(b);
-    p.setRoom(references.room(b.roomId()));
     p.setRoomCode(b.getRoomCode());
     p.setStudent(references.student(studentId));
     p.setReason(reason);
