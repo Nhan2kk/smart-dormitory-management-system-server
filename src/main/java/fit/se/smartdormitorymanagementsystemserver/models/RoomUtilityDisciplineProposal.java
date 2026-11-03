@@ -4,10 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.DisciplineReason;
 import fit.se.smartdormitorymanagementsystemserver.enums.DisciplineStatus;
 import jakarta.persistence.*;
 import java.time.Instant;
-import lombok.AccessLevel;
 import lombok.Data;
-import lombok.Getter;
-import lombok.Setter;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
@@ -39,12 +36,6 @@ public class RoomUtilityDisciplineProposal {
   private RoomUtilityBill bill;
 
   /** Compatibility column only; business reads follow bill.room. */
-  @Column(name = "room_id", nullable = false, length = 36)
-  @Getter(AccessLevel.NONE)
-  @Setter(AccessLevel.NONE)
-  @ToString.Exclude
-  @EqualsAndHashCode.Exclude
-  private String legacyRoomId;
 
   @Column(nullable = false, length = 30)
   private String roomCode;
@@ -107,12 +98,6 @@ public class RoomUtilityDisciplineProposal {
 
     public void setBill(RoomUtilityBill bill) {
         this.bill = bill;
-        syncLegacyRoomId();
     }
 
-    @PrePersist
-    @PreUpdate
-    void syncLegacyRoomId() {
-        legacyRoomId = bill == null ? null : bill.roomId();
-    }
 }

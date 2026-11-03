@@ -1,5 +1,7 @@
 # Quan hệ người xử lý yêu cầu
 
+> Bản code hiện tại yêu cầu schema sạch và reset seed theo [POSTGRES_CLEAN_RESET.md](POSTGRES_CLEAN_RESET.md). Hướng dẫn rollback giữ cột legacy bên dưới là mốc trước reset; sau reset cần backup/schema tương thích.
+
 Ngày: 03/11/2026. Nhánh: `refactor/simplify-entity-relations`. Bổ sung sau commit `be218ef` theo yêu cầu lưu người duyệt bằng quan hệ entity và giữ API hoạt động.
 
 ## Thay đổi

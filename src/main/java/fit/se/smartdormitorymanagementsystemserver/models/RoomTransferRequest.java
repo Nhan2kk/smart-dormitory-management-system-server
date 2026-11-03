@@ -3,9 +3,6 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
 import jakarta.persistence.*;
 import fit.se.smartdormitorymanagementsystemserver.models.embeddable.LocationSnapshot;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -64,13 +61,6 @@ public class RoomTransferRequest {
     })
     private LocationSnapshot currentLocationSnapshot;
 
-    @Column(name = "current_room_id", length = 36, nullable = true)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private String legacyCurrentRoomId;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "current_bed_id")
     @ToString.Exclude
@@ -83,13 +73,6 @@ public class RoomTransferRequest {
         @AttributeOverride(name = "floorId", column = @Column(name = "desired_floor_id", length = 36, nullable = true))
     })
     private LocationSnapshot desiredLocationSnapshot;
-
-    @Column(name = "desired_room_id", length = 36, nullable = false)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private String legacyDesiredRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "desired_bed_id", nullable = false)
@@ -243,7 +226,6 @@ public class RoomTransferRequest {
     /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật, ghi thời điểm gửi. */
     @PrePersist
     void onCreate() {
-        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             String prefix = originCheckIn != null ? "YCCP-CI-" : "YCCP-";
             id = prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
@@ -259,7 +241,6 @@ public class RoomTransferRequest {
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
-        syncLegacyLocation();
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
@@ -295,11 +276,6 @@ public class RoomTransferRequest {
 
     public Room getDesiredRoom() {
         return desiredBed == null ? null : desiredBed.getRoom();
-    }
-
-    private void syncLegacyLocation() {
-        legacyCurrentRoomId = getCurrentRoom() == null ? null : getCurrentRoom().getId();
-        legacyDesiredRoomId = getDesiredRoom() == null ? null : getDesiredRoom().getId();
     }
 
     /** Records the stable account identity and the existing username snapshot together. */

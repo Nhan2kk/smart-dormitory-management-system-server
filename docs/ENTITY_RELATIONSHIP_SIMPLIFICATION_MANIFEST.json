@@ -1,9 +1,9 @@
 {
-  "status": "IMPLEMENTED_P0_P4_NOT_DEPLOYED",
+  "status": "CLEAN_RESET_PREPARED_SOURCE_NOT_RESET",
   "branch": "refactor/simplify-entity-relations",
   "baseCommit": "1f02665",
   "phaseOneCommit": "fa0a3da",
-  "sourcePlanSHA256": "7de370411aae44a0cbff48e9284f0827141f8a63b6bee531f8d8589f03f1f4ab",
+  "sourcePlanSHA256": "8f7a87e1d7cffc128a9ab976024b6e70be925909b74c61df4b61977d3abf7318",
   "entityCount": 53,
   "baselineUniqueRelationships": 135,
   "owningAssociationCount": 113,
@@ -181,11 +181,11 @@
   ],
   "remainingPlannedRemovalCount": 0,
   "databaseDDLApplied": false,
-  "physicalForeignKeysPreserved": true,
+  "physicalForeignKeysPreserved": false,
   "figmaModifiedThisImplementation": false,
   "verification": {
     "h2Tests": 24,
-    "postgresqlTests": 26,
+    "postgresqlTests": 27,
     "postgresqlVersion": "18.3",
     "cloneDdlMode": "validate",
     "cloneReadOnly": true,
@@ -197,7 +197,8 @@
     "migrationRepeatRuns": 2,
     "sourceDatabaseModified": false,
     "productionMigrationRunnerVerified": true,
-    "productionSchemaMigrationBeforeHibernateVerified": true
+    "productionSchemaMigrationBeforeHibernateVerified": true,
+    "cleanSeedAccountsVerified": true
   },
   "associations": [
     {
@@ -1837,5 +1838,73 @@
     }
   ],
   "localCloneMigrationApplied": true,
-  "requiredMigration": "src/main/resources/database/migrations/2026_11_03_request_processors.sql"
+  "requiredMigration": "src/main/resources/database/migrations/2026_11_03_request_processors.sql",
+  "retiredPhysicalColumns": [
+    {
+      "table": "rooms",
+      "column": "building_id"
+    },
+    {
+      "table": "room_utility_report",
+      "column": "room_id"
+    },
+    {
+      "table": "room_utility_violation",
+      "column": "room_id"
+    },
+    {
+      "table": "room_utility_discipline_proposal",
+      "column": "room_id"
+    },
+    {
+      "table": "registrations",
+      "column": "room_id"
+    },
+    {
+      "table": "check_in_records",
+      "column": "room_id"
+    },
+    {
+      "table": "check_in_records",
+      "column": "student_id"
+    },
+    {
+      "table": "room_checkout_requests",
+      "column": "room_id"
+    },
+    {
+      "table": "room_transfer_requests",
+      "column": "current_room_id"
+    },
+    {
+      "table": "room_transfer_requests",
+      "column": "desired_room_id"
+    },
+    {
+      "table": "residency_records",
+      "column": "room_id"
+    },
+    {
+      "table": "residency_records",
+      "column": "old_room_id"
+    }
+  ],
+  "cleanReset": {
+    "defaultSeeds": [
+      "seed.sql",
+      "seed_facilities.sql",
+      "seed_relationship_defaults.sql"
+    ],
+    "applicationTableCount": 68,
+    "localSuccessfulResets": 2,
+    "snapshotForeignKeys": 12,
+    "sourceApplied": false,
+    "backupBeforeApply": true,
+    "atomicTransaction": true,
+    "externalDependencyRollbackVerified": true,
+    "rlsGuardVerified": true,
+    "remoteBackupApproval": "APPROVED",
+    "sourceBackupCreated": true,
+    "remoteBackupArchiveValidated": true
+  }
 }

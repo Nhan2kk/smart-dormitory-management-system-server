@@ -62,8 +62,8 @@ ON CONFLICT (name) DO NOTHING;
 -- =====================================================================================
 -- 3. ROOMS
 -- =====================================================================================
-INSERT INTO rooms (id, code, building_id, floor_id, type, area, capacity, has_bunk_beds, status, price, notes, created_at, updated_at)
-SELECT gen_random_uuid(), rd.code, bld.id, fl.id, rd.type, rd.area, rd.capacity, rd.has_bunk_beds, rd.status, rd.price, rd.notes, NOW(), NOW()
+INSERT INTO rooms (id, code, floor_id, type, area, capacity, has_bunk_beds, status, price, notes, created_at, updated_at)
+SELECT gen_random_uuid(), rd.code, fl.id, rd.type, rd.area, rd.capacity, rd.has_bunk_beds, rd.status, rd.price, rd.notes, NOW(), NOW()
 FROM (VALUES
     ('A101', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
     ('A102', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),

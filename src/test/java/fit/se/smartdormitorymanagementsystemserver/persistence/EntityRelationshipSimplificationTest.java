@@ -91,12 +91,12 @@ class EntityRelationshipSimplificationTest {
     void keepsAllEntitiesAndRemovesAllTwentyFourPlannedAssociations() throws Exception {
         assertEquals(53, em.getMetamodel().getEntities().size());
         assertThrows(IllegalArgumentException.class, () -> em.getMetamodel().entity(Room.class).getAttribute("building"));
-        assertFalse(em.getMetamodel().entity(Room.class).getAttribute("legacyBuildingId").isAssociation());
+        assertThrows(IllegalArgumentException.class, () -> em.getMetamodel().entity(Room.class).getAttribute("legacyBuildingId"));
         for (Class<?> type : List.of(RoomUtilityReport.class, RoomUtilityViolation.class, RoomUtilityDisciplineProposal.class)) {
             var entity = em.getMetamodel().entity(type);
             assertThrows(IllegalArgumentException.class, () -> entity.getAttribute("room"));
             assertTrue(entity.getAttribute("bill").isAssociation());
-            assertFalse(entity.getAttribute("legacyRoomId").isAssociation());
+            assertThrows(IllegalArgumentException.class, () -> entity.getAttribute("legacyRoomId"));
         }
         Map<Class<?>, List<String>> removed = Map.of(
                 Registration.class, List.of("building", "floor", "room"),
@@ -178,12 +178,12 @@ class EntityRelationshipSimplificationTest {
     }
 
     @Test
-    void roomQueriesUseTheFloorAndKeepTheRollbackColumnSynchronized() {
+    void roomQueriesUseOnlyTheFloorForBuildingLocation() {
         Building first = building("A"), second = building("B");
         Floor floor = floor(first);
         Room room = room(floor);
         em.flush();
-        assertEquals(first.getId(), column("rooms", "building_id", room.getId()));
+
         var rooms = new JpaRepositoryFactory(em).getRepository(RoomRepository.class);
         var page = rooms.findAll((root, query, cb) -> cb.equal(root.get("floor").get("building").get("id"), first.getId()), PageRequest.of(0, 10));
         assertEquals(1, page.getTotalElements());
@@ -191,9 +191,9 @@ class EntityRelationshipSimplificationTest {
         assertEquals(1, rooms.findByFloor_Building_Id(first.getId()).size());
         assertEquals(1, rooms.countByFloor_Building_Id(first.getId()));
         floor.setBuilding(second);
-        rooms.synchronizeLegacyBuilding(floor.getId(), second.getId());
+
         em.flush();
-        assertEquals(second.getId(), column("rooms", "building_id", room.getId()));
+
         assertEquals(second.getId(), room.getBuilding().getId());
         em.clear();
         var fetched = rooms.findAll((root, query, cb) -> cb.conjunction(), PageRequest.of(0, 10)).getContent().getFirst();
@@ -202,7 +202,7 @@ class EntityRelationshipSimplificationTest {
     }
 
     @Test
-    void utilityChildrenDeriveTheirRoomAndContinueWritingExistingNotNullColumns() {
+    void utilityChildrenPersistAndDeriveTheirRoomOnlyThroughTheBill() {
         Room room = room(floor(building("A")));
         RoomUtilityBill bill = bill(room);
         Student student = student();
@@ -210,9 +210,7 @@ class EntityRelationshipSimplificationTest {
         RoomUtilityViolation violation = violation(bill, student);
         RoomUtilityDisciplineProposal proposal = proposal(bill);
         em.flush();
-        assertEquals(room.getId(), column("room_utility_report", "room_id", report.getId()));
-        assertEquals(room.getId(), column("room_utility_violation", "room_id", violation.getId()));
-        assertEquals(room.getId(), column("room_utility_discipline_proposal", "room_id", proposal.getId()));
+
         em.clear();
         var repos = new JpaRepositoryFactory(em);
         var loaded = repos.getRepository(RoomUtilityViolationRepository.class)
@@ -222,7 +220,7 @@ class EntityRelationshipSimplificationTest {
         assertTrue(Hibernate.isInitialized(loaded.getBill()));
         loaded.setRevokeReason("Updated without rewriting history");
         em.flush();
-        assertEquals(room.getId(), column("room_utility_violation", "room_id", loaded.getId()));
+
         assertEquals(room.getId(), em.find(RoomUtilityReport.class, report.getId()).getRoom().getId());
         assertEquals(room.getId(), em.find(RoomUtilityDisciplineProposal.class, proposal.getId()).roomId());
         var policy = new RoomDeletionPolicy(em).inspect(room.getId());
@@ -302,7 +300,7 @@ class EntityRelationshipSimplificationTest {
         mvc.perform(post("/management/rooms/detail").contentType(MediaType.APPLICATION_JSON).content("{\"id\":\"missing\"}"))
                 .andExpect(status().isNotFound());
         em.flush();
-        assertEquals(building.getId(), column("rooms", "building_id", id));
+
     }
 
     @Test
@@ -364,7 +362,7 @@ class EntityRelationshipSimplificationTest {
     }
 
     @Test
-    void historicalLocationsAndLegacyColumnsSurviveRoomHierarchyChanges() {
+    void historicalSnapshotsSurviveRoomHierarchyChanges() {
         var locations = new fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver(em);
         Building original = building("Original"), destination = building("Destination"), changed = building("Changed");
         Floor oldFloor = floor(original), newFloor = floor(destination);
@@ -390,25 +388,24 @@ class EntityRelationshipSimplificationTest {
         assertEquals(oldFloor.getId(), response.floorId()); assertEquals(oldRoom.getId(), response.roomId());
         assertEquals(changed.getId(), loaded.getRoom().getBuilding().getId());
         assertEquals(original.getId(), column("registrations", "building_id", loaded.getId()));
-        assertEquals(oldRoom.getId(), column("registrations", "room_id", loaded.getId()));
+
         var loadedCheckout = em.find(RoomCheckoutRequest.class, checkout.getId());
         var checkoutResponse = fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout.RoomCheckoutRequestResponse.from(
                 locations, loadedCheckout, List.of(), List.of(), List.of(), List.of(), null);
         assertEquals("Original", checkoutResponse.building()); assertEquals(oldRoom.getCode(), checkoutResponse.room());
-        assertEquals(oldRoom.getId(), column("room_checkout_requests", "room_id", checkout.getId()));
+
         var loadedTransfer = em.find(RoomTransferRequest.class, transfer.getId());
         var transferResponse = fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer.RoomTransferRequestResponse.from(
                 locations, loadedTransfer, List.of(), List.of(), List.of(), List.of(), null, null);
         assertEquals(new BigDecimal("120.50"), transferResponse.priceDifferenceAmount());
         assertEquals(original.getId(), loadedTransfer.getCurrentLocationSnapshot().getBuildingId());
         assertEquals(destination.getId(), loadedTransfer.getDesiredLocationSnapshot().getBuildingId());
-        assertEquals(oldRoom.getId(), column("room_transfer_requests", "current_room_id", transfer.getId()));
-        assertEquals(newRoom.getId(), column("room_transfer_requests", "desired_room_id", transfer.getId()));
+
         var history = em.find(ResidencyRecord.class, residency.getId());
         var historyResponse = fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse.from(locations, history);
         assertEquals("Destination", historyResponse.buildingName()); assertEquals("Original", historyResponse.oldBuildingName());
-        assertEquals(oldRoom.getId(), column("residency_records", "old_room_id", history.getId()));
-        assertEquals(newRoom.getId(), column("residency_records", "room_id", history.getId()));
+
+
         // Updating status/notes must keep the original location and continue writing rollback columns.
         loaded.setProcessedNote("History retained"); loadedCheckout.setStudentNote("History retained");
         loadedTransfer.setProcessedNote("History retained"); history.setEndedReason("History retained"); em.flush();
@@ -432,8 +429,8 @@ class EntityRelationshipSimplificationTest {
         oldBed.setStudent(replacement); em.flush(); em.clear();
         checkIn = em.find(CheckInRecord.class, checkIn.getId());
         assertEquals(owner.getId(), checkIn.studentId()); assertEquals(original.getId(), checkIn.getRoom().getId());
-        assertEquals(owner.getId(), column("check_in_records", "student_id", checkIn.getId()));
-        assertEquals(original.getId(), column("check_in_records", "room_id", checkIn.getId()));
+
+
         assertEquals(1, records.findByRegistration_Student_IdAndStatus(owner.getId(), CheckInStatus.PENDING).size());
         assertTrue(records.findByRegistration_Student_IdAndStatus(replacement.getId(), CheckInStatus.PENDING).isEmpty());
         assertTrue(records.findFirstByRegistration_Student_IdAndBed_Room_IdOrderByCreatedAtDesc(owner.getId(), original.getId()).isPresent());
@@ -444,7 +441,7 @@ class EntityRelationshipSimplificationTest {
         assertEquals(after.getId(), factory.createForRoomTransfer(transfer).getId());
         assertEquals(owner.getId(), after.studentId()); assertEquals(destination.getId(), after.getRoom().getId());
         assertEquals(registration.getId(), after.getRegistration().getId());
-        assertEquals(destination.getId(), column("check_in_records", "room_id", after.getId()));
+
         var resolver = new fit.se.smartdormitorymanagementsystemserver.service.StudentResidencyResolver(em);
         assertEquals("awaiting_check_in", resolver.resolve(List.of(em.find(Student.class, owner.getId()))).get(owner.getId()));
         var studentRepo = new JpaRepositoryFactory(em).getRepository(StudentRepository.class);

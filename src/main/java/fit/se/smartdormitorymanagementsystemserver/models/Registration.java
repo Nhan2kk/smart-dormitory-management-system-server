@@ -4,9 +4,6 @@ import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import jakarta.persistence.*;
 import fit.se.smartdormitorymanagementsystemserver.models.embeddable.LocationSnapshot;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -59,13 +56,6 @@ public class Registration {
     @org.hibernate.annotations.Formula("(select location_building.name from buildings location_building where location_building.id = building_id)")
     @lombok.Setter(lombok.AccessLevel.NONE)
     private String historicalBuildingName;
-
-    @Column(name = "room_id", length = 36, nullable = false)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private String legacyRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id", nullable = false)
@@ -152,7 +142,6 @@ public class Registration {
     /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
-        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             id = "REG-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
         }
@@ -164,7 +153,6 @@ public class Registration {
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
-        syncLegacyLocation();
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
@@ -183,10 +171,6 @@ public class Registration {
 
     public Room getRoom() {
         return bed == null ? null : bed.getRoom();
-    }
-
-    private void syncLegacyLocation() {
-        legacyRoomId = getRoom() == null ? null : getRoom().getId();
     }
 
     /** Records the stable account identity and the existing username snapshot together. */

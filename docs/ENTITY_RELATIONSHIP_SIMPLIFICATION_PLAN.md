@@ -1,6 +1,6 @@
 # Kế hoạch tinh gọn quan hệ entity theo hướng đối tượng
 
-Ngày triển khai: 03/11/2026. Trạng thái: **đã hoàn tất code P0–P4 trên nhánh `refactor/simplify-entity-relations`; chưa phát hành lên môi trường nguồn**.
+Ngày triển khai: 03/11/2026. **Bổ sung hiện tại: schema sạch + reset seed theo mục 12; chưa reset database nguồn.** Trạng thái: **đã hoàn tất code P0–P4 trên nhánh `refactor/simplify-entity-relations`; chưa phát hành lên môi trường nguồn**.
 
 Phạm vi: 53 entity JPA trong `smart-dormitory-management-system-server`. Không thay đổi MongoDB, Redis, MQTT, web/mobile hoặc Figma trong đợt triển khai này; API giữ nguyên contract.
 
@@ -216,3 +216,15 @@ Chi tiết: [REQUEST_PROCESSOR_RELATIONSHIPS.md](REQUEST_PROCESSOR_RELATIONSHIPS
 Đã kiểm tra và sửa runner migration production để không tách sai khối PostgreSQL DO theo dấu chấm phẩy. Script mới có chỉ thị `-- @statement-separator: EOF`; các script thường giữ cách chạy cũ. Test dùng đúng SchemaMigrationConfig và EntityManagerFactory trong Spring context đã qua trên clone mới: tự áp schema trước Hibernate validate và chạy lại không lỗi.
 
 Khi deploy, giữ SCHEMA_MIGRATIONS_ENABLED=true, JPA_DDL_AUTO=validate, SQL_INIT_MODE=never và quyền DDL cho tài khoản chạy migration; hoặc áp migration trước bằng tài khoản quản trị. Chưa deploy hay kiểm tra health trên môi trường production bên ngoài.
+
+## 12. Thay thế schema tương thích bằng schema sạch và seed mặc định
+
+Theo yêu cầu tiếp theo, không giữ 12 cột legacy nữa. Đã bỏ chúng khỏi 9 model, bỏ callback và query đồng bộ, sửa seed phòng. Các hướng dẫn giữ cột/rollback chỉ đổi artifact ở các phần trước là mốc thiết kế cũ; sau reset phải dùng backup/schema tương thích để rollback.
+
+Giữ các snapshot building/floor lịch sử và bổ sung 12 FK để không mất tham chiếu. Quan hệ người xử lý vẫn giữ 4 FK. Các association object không đổi thêm: 53 entity, 113 association + 2 kế thừa = 115.
+
+Đã chuẩn bị Reset-PostgresWithSeeds.ps1 và PostgresSeedReset: dry-run mặc định chỉ đọc, target phải xác nhận chính xác, backend phải dừng, backup bắt buộc trước apply. Tạo lại 68 bảng theo model và nạp seed.sql + seed_facilities.sql + seed_relationship_defaults.sql trong một transaction. Không reset MongoDB/Redis hoặc CASCADE sang schema ngoài; bảng không thuộc model khiến từ chối.
+
+Đã thử reset localhost hai lần thành công, nạp đúng 210 sinh viên, 420 liên hệ, 30 phòng và 2 nhân viên; tài khoản/mật khẩu seed dùng được. 27 test PostgreSQL và 24 test H2 qua. Thử phụ thuộc FK từ schema ngoài đã chặn reset, rollback giữ nguyên 210 sinh viên và bản ghi ngoài phạm vi.
+
+Database nguồn mới chỉ dry-run; chưa xóa dữ liệu hoặc nạp seed. Không deploy bản code này lên schema cũ: startup guard sẽ yêu cầu reset sạch trước. Chi tiết: [POSTGRES_CLEAN_RESET.md](POSTGRES_CLEAN_RESET.md).

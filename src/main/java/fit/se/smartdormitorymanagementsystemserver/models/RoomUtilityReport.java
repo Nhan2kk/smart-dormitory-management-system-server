@@ -4,10 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.UtilityReportStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UtilityReportType;
 import jakarta.persistence.*;
 import java.time.Instant;
-import lombok.AccessLevel;
 import lombok.Data;
-import lombok.Getter;
-import lombok.Setter;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
@@ -35,12 +32,6 @@ public class RoomUtilityReport {
   private RoomUtilityBill bill;
 
   /** Compatibility column only; business reads follow bill.room. */
-  @Column(name = "room_id", nullable = false, length = 36)
-  @Getter(AccessLevel.NONE)
-  @Setter(AccessLevel.NONE)
-  @ToString.Exclude
-  @EqualsAndHashCode.Exclude
-  private String legacyRoomId;
 
   /** Người gửi báo cáo. Không hiển thị cho người bị báo. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -146,12 +137,6 @@ public class RoomUtilityReport {
 
     public void setBill(RoomUtilityBill bill) {
         this.bill = bill;
-        syncLegacyRoomId();
     }
 
-    @PrePersist
-    @PreUpdate
-    void syncLegacyRoomId() {
-        legacyRoomId = bill == null ? null : bill.roomId();
-    }
 }

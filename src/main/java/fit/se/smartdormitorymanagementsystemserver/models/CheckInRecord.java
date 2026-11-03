@@ -3,9 +3,6 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import jakarta.persistence.*;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -33,19 +30,6 @@ public class CheckInRecord {
     private Registration registration;
 
     /** Id của sinh viên (users.id). Quan hệ tới students.user_id; chưa thêm FK vật lý ở giai đoạn 1. */
-    @Column(name = "student_id", length = 36, nullable = false)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private String legacyStudentId;
-
-    @Column(name = "room_id", length = 36, nullable = false)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private String legacyRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id", nullable = false)
@@ -110,7 +94,6 @@ public class CheckInRecord {
     /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
-        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             id = UUID.randomUUID().toString();
         }
@@ -122,7 +105,6 @@ public class CheckInRecord {
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
-        syncLegacyLocation();
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
@@ -143,8 +125,4 @@ public class CheckInRecord {
         return bed == null ? null : bed.getRoom();
     }
 
-    private void syncLegacyLocation() {
-        legacyStudentId = studentId();
-        legacyRoomId = getRoom() == null ? null : getRoom().getId();
-    }
 }

@@ -4,9 +4,6 @@ import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
 import jakarta.persistence.*;
 import fit.se.smartdormitorymanagementsystemserver.models.embeddable.LocationSnapshot;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -56,13 +53,6 @@ public class ResidencyRecord {
     })
     private LocationSnapshot locationSnapshot;
 
-    @Column(name = "room_id", length = 36, nullable = true)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private String legacyRoomId;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id")
     @ToString.Exclude
@@ -75,13 +65,6 @@ public class ResidencyRecord {
         @AttributeOverride(name = "floorId", column = @Column(name = "old_floor_id", length = 36, nullable = true))
     })
     private LocationSnapshot oldLocationSnapshot;
-
-    @Column(name = "old_room_id", length = 36, nullable = true)
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private String legacyOldRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "old_bed_id")
@@ -136,7 +119,6 @@ public class ResidencyRecord {
     /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo. */
     @PrePersist
     void onCreate() {
-        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             id = UUID.randomUUID().toString();
         }
@@ -190,13 +172,4 @@ public class ResidencyRecord {
         return oldBed == null ? null : oldBed.getRoom();
     }
 
-    @PreUpdate
-    void onUpdate() {
-        syncLegacyLocation();
-    }
-
-    private void syncLegacyLocation() {
-        legacyRoomId = getRoom() == null ? null : getRoom().getId();
-        legacyOldRoomId = getOldRoom() == null ? null : getOldRoom().getId();
-    }
 }

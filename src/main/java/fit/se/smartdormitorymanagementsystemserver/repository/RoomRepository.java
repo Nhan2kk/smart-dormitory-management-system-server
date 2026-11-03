@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.EntityGraph;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -22,10 +21,6 @@ public interface RoomRepository
     @EntityGraph(attributePaths = {"floor", "floor.building"})
     Page<Room> findAll(Specification<Room> specification, Pageable pageable);
 
-    /** Keep the old column consistent when a floor is moved to another building. */
-    @Modifying(flushAutomatically = true)
-    @Query("update Room room set room.legacyBuildingId = :buildingId where room.floor.id = :floorId")
-    int synchronizeLegacyBuilding(@Param("floorId") String floorId, @Param("buildingId") String buildingId);
 
     /** Id và mã các phòng cho ô lọc màn hình chọn trưởng phòng. */
     @Query("select item.id,item.code from Room item order by item.code")

@@ -110,7 +110,7 @@ public class FloorService {
         Floor floor = findOrThrow(id);
         applyRequest(floor, request);
         Floor saved = floorRepository.save(floor);
-        roomRepository.synchronizeLegacyBuilding(saved.getId(), saved.getBuilding().getId());
+
         return toResponse(saved);
     }
 
