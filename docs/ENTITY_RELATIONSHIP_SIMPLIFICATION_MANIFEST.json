@@ -1930,6 +1930,8 @@
     "sourceOccupiedOrReservedBeds": 0,
     "sourceMaintenanceBeds": 8,
     "sourceResidencyResolverAndFiltersVerified": true,
-    "latestPostgresqlTestsPassed": 29
+    "latestPostgresqlTestsPassed": 29,
+    "testSourcesPresent": false,
+    "testSourcesRemovedByUserRequest": true
   }
 }
