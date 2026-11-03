@@ -31,6 +31,7 @@ import lombok.ToString;
 /** Phòng (bảng rooms). */
 @Data
 @Entity
+@org.hibernate.annotations.BatchSize(size = 50)
 @Table(name = "rooms")
 public class Room {
     @Id

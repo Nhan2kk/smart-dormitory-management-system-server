@@ -377,7 +377,7 @@ public class RoomUtilityService {
   /** Biên bản nhận phòng đã hoàn tất của các sinh viên đang ở phòng (giường OCCUPIED). */
   private List<CheckInRecord> checkedInMembers(String roomId) {
     var residents = new HashSet<>(members(roomId));
-    return checkIns.findByRoom_IdAndStatus(roomId, CheckInStatus.COMPLETED).stream()
+    return checkIns.findByBed_Room_IdAndStatus(roomId, CheckInStatus.COMPLETED).stream()
         .filter(record -> residents.contains(record.studentId()) && record.getActualCheckInDate() != null)
         .toList();
   }

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.registration;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -45,16 +46,16 @@ public record RegistrationResponse(
         OffsetDateTime bedHandedOverAt) {
 
     /** Tạo dữ liệu trả về từ Registration. */
-    public static RegistrationResponse from(Registration registration) {
+    public static RegistrationResponse from(SnapshotLocationResolver locations, Registration registration) {
         return new RegistrationResponse(
                 registration.getId(),
                 registration.studentId(),
                 registration.getCampaign() != null ? registration.getCampaign().getId() : null,
                 registration.getCampaign() != null ? registration.getCampaign().getCode() : null,
-                registration.getBuilding().getId(),
-                registration.getBuilding().getName(),
-                registration.getFloor().getId(),
-                registration.getFloor().getName(),
+                locations.building(registration.getLocationSnapshot()).getId(),
+                locations.building(registration.getLocationSnapshot()).getName(),
+                locations.floor(registration.getLocationSnapshot()).getId(),
+                locations.floor(registration.getLocationSnapshot()).getName(),
                 registration.getRoom().getId(),
                 registration.getRoom().getCode(),
                 registration.getBed().getId(),

@@ -47,6 +47,35 @@ class EntityRelationPreflight {
                         "select count(*) from " + table + " r left join room_utility_bill b on b.id=r.bill_id "
                         + "where b.id is null or r.room_id is distinct from b.room_id"));
             }
+            for (String[] location : new String[][]{
+                    {"registrations", ""}, {"check_in_records", ""}, {"room_checkout_requests", ""},
+                    {"room_transfer_requests", "current_"}, {"room_transfer_requests", "desired_"},
+                    {"residency_records", ""}, {"residency_records", "old_"}}) {
+                String table = location[0], prefix = location[1];
+                checks.put(table + "_" + prefix + "bed_room_mismatch", count(connection,
+                        "select count(*) from " + table + " r left join beds b on b.id=r." + prefix + "bed_id "
+                        + "where r." + prefix + "room_id is distinct from b.room_id"));
+            }
+            checks.put("check_in_registration_owner_mismatch", count(connection,
+                    "select count(*) from check_in_records c left join registrations r on r.id=c.registration_id "
+                    + "where r.id is null or c.student_id is distinct from r.student_id"));
+            for (String[] location : new String[][]{
+                    {"registrations", ""}, {"room_checkout_requests", ""},
+                    {"room_transfer_requests", "current_"}, {"room_transfer_requests", "desired_"},
+                    {"residency_records", ""}, {"residency_records", "old_"}}) {
+                String table = location[0], prefix = location[1];
+                checks.put(table + "_" + prefix + "snapshot_reference_mismatch", count(connection,
+                        "select count(*) from " + table + " r left join buildings b on b.id=r." + prefix + "building_id "
+                        + "left join floors f on f.id=r." + prefix + "floor_id "
+                        + "where (r." + prefix + "building_id is not null and b.id is null) "
+                        + "or (r." + prefix + "floor_id is not null and f.id is null)"));
+            }
+            checks.put("iot_device_room_code_mismatch", count(connection,
+                    "select count(*) from iot_devices d join rooms r on r.id=d.room_id "
+                    + "where d.room_code is distinct from r.code"));
+            checks.put("iot_incident_room_code_mismatch", count(connection,
+                    "select count(*) from iot_incidents d join rooms r on r.id=d.room_id "
+                    + "where d.room_code is distinct from r.code"));
             checks.put("compatibility_column_metadata_mismatch", count(connection,
                     "select count(*) from (values ('rooms','building_id'), ('room_utility_report','room_id'), "
                     + "('room_utility_violation','room_id'), ('room_utility_discipline_proposal','room_id')) "
@@ -54,8 +83,22 @@ class EntityRelationPreflight {
                     + "on c.table_schema='public' and c.table_name=expected.table_name and c.column_name=expected.column_name "
                     + "where c.column_name is null or c.data_type <> 'character varying' "
                     + "or c.character_maximum_length <> 36 or c.is_nullable <> 'NO'"));
+            checks.put("snapshot_column_metadata_mismatch", count(connection,
+                    "select count(*) from (values "
+                    + "('registrations','building_id','NO'),('registrations','floor_id','NO'),('registrations','room_id','NO'),"
+                    + "('check_in_records','student_id','NO'),('check_in_records','room_id','NO'),"
+                    + "('room_checkout_requests','building_id','NO'),('room_checkout_requests','floor_id','YES'),('room_checkout_requests','room_id','NO'),"
+                    + "('room_transfer_requests','current_building_id','YES'),('room_transfer_requests','current_floor_id','YES'),('room_transfer_requests','current_room_id','YES'),"
+                    + "('room_transfer_requests','desired_building_id','NO'),('room_transfer_requests','desired_floor_id','YES'),('room_transfer_requests','desired_room_id','NO'),"
+                    + "('residency_records','building_id','YES'),('residency_records','floor_id','YES'),('residency_records','room_id','YES'),"
+                    + "('residency_records','old_building_id','YES'),('residency_records','old_floor_id','YES'),('residency_records','old_room_id','YES')) "
+                    + "expected(table_name,column_name,nullable) left join information_schema.columns c "
+                    + "on c.table_schema='public' and c.table_name=expected.table_name and c.column_name=expected.column_name "
+                    + "where c.column_name is null or c.data_type <> 'character varying' "
+                    + "or c.character_maximum_length <> 36 or c.is_nullable <> expected.nullable"));
             for (String table : new String[]{"rooms", "floors", "room_utility_bill",
-                    "room_utility_report", "room_utility_violation", "room_utility_discipline_proposal"}) {
+                    "room_utility_report", "room_utility_violation", "room_utility_discipline_proposal",
+                    "registrations", "check_in_records", "room_transfer_requests", "room_checkout_requests", "residency_records"}) {
                 checks.put(table + "_rows", count(connection, "select count(*) from " + table));
             }
             checks.put("public_foreign_keys", count(connection,
@@ -80,7 +123,7 @@ class EntityRelationPreflight {
         Files.createDirectories(output.getParent());
         Files.writeString(output, json);
         System.out.print(json);
-        if (!passed) throw new IllegalStateException("P1 blocked by data mismatches; no data was changed");
+        if (!passed) throw new IllegalStateException("Entity refactor blocked by data mismatches; no data was changed");
     }
 
     private static long count(Connection connection, String sql) throws java.sql.SQLException {

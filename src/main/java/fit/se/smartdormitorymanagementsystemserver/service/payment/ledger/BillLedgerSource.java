@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.payment.ledger;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentLedgerStatus;
@@ -21,13 +22,16 @@ import org.springframework.stereotype.Component;
 /** Hoá đơn phát sinh (sửa chữa, tất toán trả phòng, tất toán chuyển phòng); bỏ hoá đơn đã huỷ. */
 @Component
 public class BillLedgerSource implements PaymentLedgerSource {
+    private final SnapshotLocationResolver locations;
+
     private final BillRepository bills;
     private final BillPaymentAttemptRepository attempts;
     private final PaymentStudentDirectory directory;
 
     /** Nguồn sổ thu từ hóa đơn (bồi thường, quyết toán). */
-    public BillLedgerSource(BillRepository bills, BillPaymentAttemptRepository attempts,
+    public BillLedgerSource(SnapshotLocationResolver locations, BillRepository bills, BillPaymentAttemptRepository attempts,
             PaymentStudentDirectory directory) {
+        this.locations = locations;
         this.bills = bills;
         this.attempts = attempts;
         this.directory = directory;
@@ -55,6 +59,7 @@ public class BillLedgerSource implements PaymentLedgerSource {
         List<String> studentIds = rows.stream().map(Bill::studentId).distinct().toList();
         Map<String, Student> students = directory.students(studentIds);
         Map<String, Registration> placements = directory.placements(studentIds);
+        locations.prefetch(placements.values().stream().map(Registration::getLocationSnapshot).toList());
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         return rows.stream()
                 .map(bill -> toEntry(bill, students.get(bill.studentId()), placements.get(bill.studentId()),
@@ -83,7 +88,7 @@ public class BillLedgerSource implements PaymentLedgerSource {
                 bill.getStudentName() != null ? bill.getStudentName()
                         : student == null ? null : student.getFullName(),
                 room,
-                placement == null ? null : placement.getBuilding().getName(),
+                placement == null ? null : locations.building(placement.getLocationSnapshot()).getName(),
                 bill.getBillType().toWireValue(),
                 bill.getAmount().longValue(),
                 bill.getCreatedAt(),

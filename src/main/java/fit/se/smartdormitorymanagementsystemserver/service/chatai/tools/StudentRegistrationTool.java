@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Stat;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock;
 import fit.se.smartdormitorymanagementsystemserver.dto.registration.RegistrationResponse;
@@ -23,6 +24,8 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Component
 public class StudentRegistrationTool extends StudentChatAiTool {
+    private final SnapshotLocationResolver locations;
+
     private static final List<String> REGISTRATION_FIELDS = List.of(
             "campaignCode", "buildingName", "floorName", "roomCode", "bedCode", "pricingPeriod",
             "totalAmount", "status", "paymentDeadline", "paidAt", "processedNote", "createdAt");
@@ -34,12 +37,13 @@ public class StudentRegistrationTool extends StudentChatAiTool {
     private final RegistrationCampaignService campaignService;
 
     /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
-    public StudentRegistrationTool(
+    public StudentRegistrationTool(SnapshotLocationResolver locations,
             ChatAiDataShaper shaper,
             CurrentUserService currentUserService,
             RegistrationRepository registrationRepository,
             RegistrationCampaignService campaignService) {
         super(shaper);
+        this.locations = locations;
         this.currentUserService = currentUserService;
         this.registrationRepository = registrationRepository;
         this.campaignService = campaignService;
@@ -118,7 +122,7 @@ public class StudentRegistrationTool extends StudentChatAiTool {
     private RegistrationResponse latestRegistration() {
         String studentId = currentUserService.getCurrentStudent().getId();
         return registrationRepository.findFirstByStudent_IdOrderByCreatedAtDesc(studentId)
-                .map(RegistrationResponse::from)
+                .map(value -> RegistrationResponse.from(locations, value))
                 .orElse(null);
     }
 }

@@ -26,6 +26,7 @@ import lombok.ToString;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @Entity
+@org.hibernate.annotations.BatchSize(size = 50)
 @Table(name = "students")
 @PrimaryKeyJoinColumn(name = "user_id")
 public class Student extends User {

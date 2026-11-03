@@ -123,8 +123,7 @@ public class StudentUtilitiesService {
     private VisibleFrom visibleFrom(String studentId, ResidencyRecordResponse residency) {
         String roomId = residency.roomId();
         if (roomId == null) return null;
-        var completed = checkInRecordRepository
-                .findFirstByStudent_IdAndRoom_IdAndStatusOrderByActualCheckInDateDesc(
+        var completed = checkInRecordRepository.findFirstByRegistration_Student_IdAndBed_Room_IdAndStatusOrderByActualCheckInDateDesc(
                         studentId, roomId, CheckInStatus.COMPLETED)
                 .filter(record -> record.getActualCheckInDate() != null);
         if (completed.isPresent()) {
@@ -133,8 +132,7 @@ public class StudentUtilitiesService {
         }
         // Hồ sơ lưu trú và giường OCCUPIED được tạo ngay khi thanh toán, kèm biên bản nhận phòng chờ ký,
         // nên chỉ dùng mốc dự phòng khi phòng này hoàn toàn không có biên bản nhận phòng.
-        boolean hasCheckIn = checkInRecordRepository
-                .findFirstByStudent_IdAndRoom_IdOrderByCreatedAtDesc(studentId, roomId)
+        boolean hasCheckIn = checkInRecordRepository.findFirstByRegistration_Student_IdAndBed_Room_IdOrderByCreatedAtDesc(studentId, roomId)
                 .isPresent();
         if (hasCheckIn || residency.effectiveDate() == null) return null;
         return new VisibleFrom(

@@ -3,6 +3,10 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
 import jakarta.persistence.*;
+import fit.se.smartdormitorymanagementsystemserver.models.embeddable.LocationSnapshot;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -45,23 +49,19 @@ public class ResidencyRecord {
     @Column(name = "record_type", nullable = false, length = 30)
     private ResidencyRecordType recordType;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "building_id")
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Building building;
+    @Embedded
+    @AttributeOverrides({
+        @AttributeOverride(name = "buildingId", column = @Column(name = "building_id", length = 36, nullable = true)),
+        @AttributeOverride(name = "floorId", column = @Column(name = "floor_id", length = 36, nullable = true))
+    })
+    private LocationSnapshot locationSnapshot;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "floor_id")
+    @Column(name = "room_id", length = 36, nullable = true)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Floor floor;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "room_id")
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Room room;
+    private String legacyRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id")
@@ -69,23 +69,19 @@ public class ResidencyRecord {
     @EqualsAndHashCode.Exclude
     private Bed bed;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "old_building_id")
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Building oldBuilding;
+    @Embedded
+    @AttributeOverrides({
+        @AttributeOverride(name = "buildingId", column = @Column(name = "old_building_id", length = 36, nullable = true)),
+        @AttributeOverride(name = "floorId", column = @Column(name = "old_floor_id", length = 36, nullable = true))
+    })
+    private LocationSnapshot oldLocationSnapshot;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "old_floor_id")
+    @Column(name = "old_room_id", length = 36, nullable = true)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Floor oldFloor;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "old_room_id")
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Room oldRoom;
+    private String legacyOldRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "old_bed_id")
@@ -140,6 +136,7 @@ public class ResidencyRecord {
     /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo. */
     @PrePersist
     void onCreate() {
+        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             id = UUID.randomUUID().toString();
         }
@@ -167,5 +164,39 @@ public class ResidencyRecord {
     /** Id yêu cầu trả phòng (đọc từ quan hệ, không nạp entity). */
     public String roomCheckoutRequestId() {
         return roomCheckoutRequest == null ? null : roomCheckoutRequest.getId();
+    }
+
+    public void setBuilding(Building building) {
+        locationSnapshot = LocationSnapshot.withBuilding(locationSnapshot, building == null ? null : building.getId());
+    }
+
+    public void setFloor(Floor floor) {
+        locationSnapshot = LocationSnapshot.withFloor(locationSnapshot, floor == null ? null : floor.getId());
+    }
+
+    public Room getRoom() {
+        return bed == null ? null : bed.getRoom();
+    }
+
+    public void setOldBuilding(Building building) {
+        oldLocationSnapshot = LocationSnapshot.withBuilding(oldLocationSnapshot, building == null ? null : building.getId());
+    }
+
+    public void setOldFloor(Floor floor) {
+        oldLocationSnapshot = LocationSnapshot.withFloor(oldLocationSnapshot, floor == null ? null : floor.getId());
+    }
+
+    public Room getOldRoom() {
+        return oldBed == null ? null : oldBed.getRoom();
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        syncLegacyLocation();
+    }
+
+    private void syncLegacyLocation() {
+        legacyRoomId = getRoom() == null ? null : getRoom().getId();
+        legacyOldRoomId = getOldRoom() == null ? null : getOldRoom().getId();
     }
 }

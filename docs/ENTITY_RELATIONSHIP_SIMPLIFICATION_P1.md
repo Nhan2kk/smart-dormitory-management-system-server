@@ -1,4 +1,6 @@
-# Tinh gọn quan hệ entity — P0/P1
+# Tinh gọn quan hệ entity — P0/P1 (mốc lịch sử)
+
+> P2–P4 đã được triển khai tiếp. Trạng thái mới nhất: [báo cáo hoàn tất](ENTITY_RELATIONSHIP_SIMPLIFICATION.md). Nội dung dưới đây ghi lại phạm vi commit `fa0a3da`.
 
 Ngày triển khai: 03/11/2026. Nhánh: `refactor/simplify-entity-relations`, tách từ `main` tại `1f02665`.
 

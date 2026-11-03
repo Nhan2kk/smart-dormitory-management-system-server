@@ -2,6 +2,10 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
 import jakarta.persistence.*;
+import fit.se.smartdormitorymanagementsystemserver.models.embeddable.LocationSnapshot;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -53,23 +57,19 @@ public class RoomTransferRequest {
     @Column(nullable = false, length = 20)
     private RoomTransferStatus status = RoomTransferStatus.PENDING;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "current_building_id")
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Building currentBuilding;
+    @Embedded
+    @AttributeOverrides({
+        @AttributeOverride(name = "buildingId", column = @Column(name = "current_building_id", length = 36, nullable = true)),
+        @AttributeOverride(name = "floorId", column = @Column(name = "current_floor_id", length = 36, nullable = true))
+    })
+    private LocationSnapshot currentLocationSnapshot;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "current_floor_id")
+    @Column(name = "current_room_id", length = 36, nullable = true)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Floor currentFloor;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "current_room_id")
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Room currentRoom;
+    private String legacyCurrentRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "current_bed_id")
@@ -77,23 +77,19 @@ public class RoomTransferRequest {
     @EqualsAndHashCode.Exclude
     private Bed currentBed;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "desired_building_id", nullable = false)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Building desiredBuilding;
+    @Embedded
+    @AttributeOverrides({
+        @AttributeOverride(name = "buildingId", column = @Column(name = "desired_building_id", length = 36, nullable = false)),
+        @AttributeOverride(name = "floorId", column = @Column(name = "desired_floor_id", length = 36, nullable = true))
+    })
+    private LocationSnapshot desiredLocationSnapshot;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "desired_floor_id")
+    @Column(name = "desired_room_id", length = 36, nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Floor desiredFloor;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "desired_room_id", nullable = false)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Room desiredRoom;
+    private String legacyDesiredRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "desired_bed_id", nullable = false)
@@ -237,6 +233,7 @@ public class RoomTransferRequest {
     /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật, ghi thời điểm gửi. */
     @PrePersist
     void onCreate() {
+        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             String prefix = originCheckIn != null ? "YCCP-CI-" : "YCCP-";
             id = prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
@@ -252,6 +249,7 @@ public class RoomTransferRequest {
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
+        syncLegacyLocation();
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
@@ -263,5 +261,34 @@ public class RoomTransferRequest {
     /** Id biên bản nhận phòng gốc (đọc từ quan hệ, không nạp entity). */
     public String originCheckInId() {
         return originCheckIn == null ? null : originCheckIn.getId();
+    }
+
+    public void setCurrentBuilding(Building building) {
+        currentLocationSnapshot = LocationSnapshot.withBuilding(currentLocationSnapshot, building == null ? null : building.getId());
+    }
+
+    public void setCurrentFloor(Floor floor) {
+        currentLocationSnapshot = LocationSnapshot.withFloor(currentLocationSnapshot, floor == null ? null : floor.getId());
+    }
+
+    public Room getCurrentRoom() {
+        return currentBed == null ? null : currentBed.getRoom();
+    }
+
+    public void setDesiredBuilding(Building building) {
+        desiredLocationSnapshot = LocationSnapshot.withBuilding(desiredLocationSnapshot, building == null ? null : building.getId());
+    }
+
+    public void setDesiredFloor(Floor floor) {
+        desiredLocationSnapshot = LocationSnapshot.withFloor(desiredLocationSnapshot, floor == null ? null : floor.getId());
+    }
+
+    public Room getDesiredRoom() {
+        return desiredBed == null ? null : desiredBed.getRoom();
+    }
+
+    private void syncLegacyLocation() {
+        legacyCurrentRoomId = getCurrentRoom() == null ? null : getCurrentRoom().getId();
+        legacyDesiredRoomId = getDesiredRoom() == null ? null : getDesiredRoom().getId();
     }
 }

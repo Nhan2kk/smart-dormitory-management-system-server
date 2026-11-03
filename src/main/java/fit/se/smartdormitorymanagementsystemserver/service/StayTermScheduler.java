@@ -169,7 +169,7 @@ public class StayTermScheduler {
                 .toList();
         each(ids, id -> checkInRecordRepository.findById(id).ifPresent(record -> {
             Registration registration = record.getRegistration();
-            String place = StayTermHandover.placeOf(registration);
+            String place = handover.placeOf(registration);
             String start = registration.getStayStartDate().format(DATE);
             notifier.student("CHECKIN", record.getId(), "NOT_CHECKED_IN_REMINDER", record.studentId(),
                     "Bạn chưa nhận phòng",

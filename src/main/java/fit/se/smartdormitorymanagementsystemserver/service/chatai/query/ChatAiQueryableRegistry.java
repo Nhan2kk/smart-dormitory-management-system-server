@@ -187,7 +187,7 @@ public class ChatAiQueryableRegistry {
         catalog.add(new EntityBuilder("registrations", "Đơn đăng ký", Registration.class, management)
                 .authority(PermissionCodes.REGISTRATION_READ).owner("student.id")
                 .text("id").text("studentCode", "student.studentCode").text("campaign", "campaign.code")
-                .text("building", "building.name").text("room", "room.code").enumeration("status")
+                .text("building", "historicalBuildingName").text("room", "bed.room.code").enumeration("status")
                 .money("monthlyPrice").money("totalAmount").date("createdAt").date("paidAt").build());
         catalog.add(new EntityBuilder("iot_incidents", "Sự cố IoT", IotIncident.class, management)
                 .authority(PermissionCodes.IOT_READ).student(StudentScope.IN_OWN_ROOM)
@@ -203,15 +203,15 @@ public class ChatAiQueryableRegistry {
                 .text("room", "asset.room.code").date("maintenanceDate").money("cost").build());
         catalog.add(new EntityBuilder("transfer_requests", "Yêu cầu chuyển phòng", RoomTransferRequest.class, management)
                 .authority(PermissionCodes.ROOM_TRANSFER_READ).owner("student.id")
-                .text("id").text("studentName").text("room", "currentRoom.code").text("desiredRoom", "desiredRoom.code")
+                .text("id").text("studentName").text("room", "currentBed.room.code").text("desiredRoom", "desiredBed.room.code")
                 .enumeration("status").date("submittedAt").build());
         catalog.add(new EntityBuilder("checkout_requests", "Yêu cầu trả phòng", RoomCheckoutRequest.class, management)
                 .authority(PermissionCodes.ROOM_CHECKOUT_READ).owner("student.id")
-                .text("id").text("studentName").text("room", "room.code").enumeration("status")
+                .text("id").text("studentName").text("room", "bed.room.code").enumeration("status")
                 .date("submittedAt").build());
         catalog.add(new EntityBuilder("check_ins", "Lượt nhận phòng", CheckInRecord.class, management)
-                .authority(PermissionCodes.CHECK_IN_READ).owner("student.id")
-                .text("id").text("studentName", "student.fullName").text("room", "room.code").enumeration("status")
+                .authority(PermissionCodes.CHECK_IN_READ).owner("registration.student.id")
+                .text("id").text("studentName", "registration.student.fullName").text("room", "bed.room.code").enumeration("status")
                 .date("actualCheckInDate").date("expectedCheckInDate").build());
         catalog.add(new EntityBuilder("campaigns", "Đợt đăng ký", RegistrationCampaign.class, management)
                 .authority(PermissionCodes.REGISTRATION_READ).student(StudentScope.PUBLIC)

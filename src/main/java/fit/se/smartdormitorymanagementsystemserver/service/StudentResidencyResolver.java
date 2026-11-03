@@ -85,7 +85,7 @@ public class StudentResidencyResolver {
                 .setParameter("approved", RoomCheckoutStatus.APPROVED)
                 .getResultList());
         Set<String> awaitingCheckIn = new HashSet<>(entityManager.createQuery(
-                        "select distinct c.student.id from CheckInRecord c where c.student.id in :ids "
+                        "select distinct c.registration.student.id from CheckInRecord c where c.registration.student.id in :ids "
                                 + "and c.checkInType = :type and c.status = :pending and c.lockedAt is null",
                         String.class)
                 .setParameter("ids", ids)
@@ -187,8 +187,8 @@ public class StudentResidencyResolver {
     private Predicate pendingCheckIn(Root<Student> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
         Subquery<String> sub = query.subquery(String.class);
         Root<CheckInRecord> record = sub.from(CheckInRecord.class);
-        sub.select(record.get("student").get("id")).where(
-                cb.equal(record.get("student").get("id"), root.get("id")),
+        sub.select(record.get("registration").get("student").get("id")).where(
+                cb.equal(record.get("registration").get("student").get("id"), root.get("id")),
                 cb.equal(record.get("checkInType"), CheckInType.REGISTRATION),
                 cb.equal(record.get("status"), CheckInStatus.PENDING),
                 cb.isNull(record.get("lockedAt")));

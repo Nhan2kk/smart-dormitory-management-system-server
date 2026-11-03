@@ -3,6 +3,10 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutRequestType;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import jakarta.persistence.*;
+import fit.se.smartdormitorymanagementsystemserver.models.embeddable.LocationSnapshot;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -47,23 +51,19 @@ public class RoomCheckoutRequest {
     @Column(length = 150)
     private String email;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "building_id", nullable = false)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Building building;
+    @Embedded
+    @AttributeOverrides({
+        @AttributeOverride(name = "buildingId", column = @Column(name = "building_id", length = 36, nullable = false)),
+        @AttributeOverride(name = "floorId", column = @Column(name = "floor_id", length = 36, nullable = true))
+    })
+    private LocationSnapshot locationSnapshot;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "floor_id")
+    @Column(name = "room_id", length = 36, nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Floor floor;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "room_id", nullable = false)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Room room;
+    private String legacyRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id", nullable = false)
@@ -223,6 +223,7 @@ public class RoomCheckoutRequest {
     /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật, ghi thời điểm gửi. */
     @PrePersist
     void onCreate() {
+        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             id = "YCTP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         }
@@ -237,11 +238,28 @@ public class RoomCheckoutRequest {
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
+        syncLegacyLocation();
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
     /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
+    }
+
+    public void setBuilding(Building building) {
+        locationSnapshot = LocationSnapshot.withBuilding(locationSnapshot, building == null ? null : building.getId());
+    }
+
+    public void setFloor(Floor floor) {
+        locationSnapshot = LocationSnapshot.withFloor(locationSnapshot, floor == null ? null : floor.getId());
+    }
+
+    public Room getRoom() {
+        return bed == null ? null : bed.getRoom();
+    }
+
+    private void syncLegacyLocation() {
+        legacyRoomId = getRoom() == null ? null : getRoom().getId();
     }
 }

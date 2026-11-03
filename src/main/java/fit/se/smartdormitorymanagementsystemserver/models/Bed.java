@@ -12,6 +12,7 @@ import lombok.ToString;
 /** Giường (bảng beds). */
 @Data
 @Entity
+@org.hibernate.annotations.BatchSize(size = 50)
 @EntityListeners(BedChangeListener.class)
 @Table(name = "beds")
 public class Bed {
@@ -23,7 +24,7 @@ public class Bed {
     private String code;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "room_id", nullable = false)
+    @JoinColumn(name = "room_id", nullable = false, updatable = false)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private Room room;
@@ -65,5 +66,12 @@ public class Bed {
     /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
+    }
+    /** A bed cannot move between rooms: historical records derive their room from this relation. */
+    public void setRoom(Room room) {
+        if (this.room != null && (room == null || !java.util.Objects.equals(this.room.getId(), room.getId()))) {
+            throw new IllegalStateException("Không thể chuyển giường sang phòng khác");
+        }
+        this.room = room;
     }
 }

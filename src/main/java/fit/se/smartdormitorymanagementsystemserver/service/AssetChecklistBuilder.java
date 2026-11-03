@@ -36,8 +36,7 @@ public class AssetChecklistBuilder {
     /** Baseline lấy từ biên bản nhận phòng gần nhất của sinh viên tại chính phòng này (mọi type/status). */
     @Transactional(readOnly = true)
     public List<AssetChecklistItemResponse> build(String studentId, String roomId) {
-        Map<String, CheckInAssetEvaluation> baselineByAssetId = checkInRecordRepository
-                .findFirstByStudent_IdAndRoom_IdOrderByCreatedAtDesc(studentId, roomId)
+        Map<String, CheckInAssetEvaluation> baselineByAssetId = checkInRecordRepository.findFirstByRegistration_Student_IdAndBed_Room_IdOrderByCreatedAtDesc(studentId, roomId)
                 .map(record -> checkInEvaluationRepository.findByCheckInRecordId(record.getId()).stream()
                         .collect(Collectors.toMap(
                                 evaluation -> evaluation.getAsset().getId(), evaluation -> evaluation, (x, y) -> x)))

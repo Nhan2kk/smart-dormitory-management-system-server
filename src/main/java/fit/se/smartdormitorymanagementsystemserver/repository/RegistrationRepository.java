@@ -18,6 +18,14 @@ import org.springframework.data.repository.query.Param;
 /** Truy cập dữ liệu đơn đăng ký ở KTX (PostgreSQL). */
 public interface RegistrationRepository
         extends JpaRepository<Registration, String>, JpaSpecificationExecutor<Registration> {
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "campaign", "bed", "bed.room", "bed.room.floor", "bed.room.floor.building"})
+    java.util.Optional<Registration> findById(String id);
+
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "campaign", "bed", "bed.room", "bed.room.floor", "bed.room.floor.building"})
+    org.springframework.data.domain.Page<Registration> findAll(org.springframework.data.jpa.domain.Specification<Registration> specification, org.springframework.data.domain.Pageable pageable);
+
     /** Bản ghi đầu tiên theo student.id, sắp theo createdAt giảm dần. */
     Optional<Registration> findFirstByStudent_IdOrderByCreatedAtDesc(String studentId);
 
@@ -59,14 +67,14 @@ public interface RegistrationRepository
     long countByCampaign_IdAndCohortAndStatusIn(String campaignId, String cohort, List<RegistrationStatus> statuses);
 
     /** Đếm bản ghi theo campaign.id và buildingId và status thuộc danh sách. */
-    long countByCampaign_IdAndBuildingIdAndStatusIn(
+    long countByCampaign_IdAndLocationSnapshot_BuildingIdAndStatusIn(
             String campaignId, String buildingId, List<RegistrationStatus> statuses);
 
     /** Đơn đang chiếm suất theo [cohort, buildingId, status] — gom nhóm để thống kê đợt bằng 1 truy vấn. */
-    @Query("select registration.cohort, registration.building.id, registration.status, count(registration) "
+    @Query("select registration.cohort, registration.locationSnapshot.buildingId, registration.status, count(registration) "
             + "from Registration registration where registration.campaign.id = :campaignId "
             + "and registration.status in :statuses "
-            + "group by registration.cohort, registration.building.id, registration.status")
+            + "group by registration.cohort, registration.locationSnapshot.buildingId, registration.status")
     List<Object[]> countOccupyingByCampaign(
             @Param("campaignId") String campaignId, @Param("statuses") List<RegistrationStatus> statuses);
 

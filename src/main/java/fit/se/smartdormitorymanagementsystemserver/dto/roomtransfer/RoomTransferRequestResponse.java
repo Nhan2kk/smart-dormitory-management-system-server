@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.roomtransfer;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
@@ -67,7 +68,7 @@ public record RoomTransferRequestResponse(
         String inspectionCompletedBy) {
 
     /** Tạo dữ liệu trả về từ entity. */
-    public static RoomTransferRequestResponse from(
+    public static RoomTransferRequestResponse from(SnapshotLocationResolver locations,
             RoomTransferRequest request,
             List<AttachmentSummaryResponse> attachments,
             List<AttachmentSummaryResponse> refundProofs,
@@ -87,13 +88,13 @@ public record RoomTransferRequestResponse(
                 request.getSubmittedAt(),
                 request.getStatus().name().toLowerCase(),
                 RoomTransferLocationResponse.of(
-                        request.getCurrentBuilding(),
-                        request.getCurrentFloor(),
+                        locations.building(request.getCurrentLocationSnapshot()),
+                        locations.floor(request.getCurrentLocationSnapshot()),
                         request.getCurrentRoom(),
                         request.getCurrentBed()),
                 RoomTransferLocationResponse.of(
-                        request.getDesiredBuilding(),
-                        request.getDesiredFloor(),
+                        locations.building(request.getDesiredLocationSnapshot()),
+                        locations.floor(request.getDesiredLocationSnapshot()),
                         request.getDesiredRoom(),
                         request.getDesiredBed()),
                 request.getReason(),

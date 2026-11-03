@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
@@ -78,6 +79,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Mọi hành động đều ghi audit log (category ROOM_CHECKOUT) và gửi thông báo. Không dùng tiền cọc. */
 @Service
 public class RoomCheckoutRequestService {
+    private final SnapshotLocationResolver locations;
+
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final RoomCheckoutRequestRepository requestRepository;
@@ -105,7 +108,7 @@ public class RoomCheckoutRequestService {
     private RoomUtilityService roomUtilities;
 
     /** Tạo dịch vụ yêu cầu trả phòng. */
-    public RoomCheckoutRequestService(
+    public RoomCheckoutRequestService(SnapshotLocationResolver locations,
             RoomCheckoutRequestRepository requestRepository,
             RoomCheckoutAssetEvaluationRepository assetEvaluationRepository,
             RoomTransferRequestRepository roomTransferRequestRepository,
@@ -126,6 +129,7 @@ public class RoomCheckoutRequestService {
             RefundRecordingSupport refundRecordingSupport,
             AuditLogService auditLogService,
             StayBasisResolver stayBasisResolver) {
+        this.locations = locations;
         this.stayBasisResolver = stayBasisResolver;
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
@@ -180,9 +184,9 @@ public class RoomCheckoutRequestService {
 
         RoomCheckoutRequest request = new RoomCheckoutRequest();
         applyStudentSnapshot(request, student);
-        request.setBuilding(current.getBuilding());
-        request.setFloor(current.getFloor());
-        request.setRoom(current.getRoom());
+        request.setBuilding(locations.building(current.getLocationSnapshot()));
+        request.setFloor(locations.floor(current.getLocationSnapshot()));
+
         request.setBed(current.getBed());
         request.setExpectedCheckoutDate(requestDto.expectedCheckoutDate());
         request.setPreferredInspectionDate(requestDto.preferredInspectionDate());
@@ -238,9 +242,9 @@ public class RoomCheckoutRequestService {
         RoomCheckoutRequest request = new RoomCheckoutRequest();
         applyStudentSnapshot(request, student);
         request.setRequestType(RoomCheckoutRequestType.TERM_END);
-        request.setBuilding(current.getBuilding());
-        request.setFloor(current.getFloor());
-        request.setRoom(current.getRoom());
+        request.setBuilding(locations.building(current.getLocationSnapshot()));
+        request.setFloor(locations.floor(current.getLocationSnapshot()));
+
         request.setBed(current.getBed());
         request.setExpectedCheckoutDate(stayEndDate);
         LocalDate inspection = stayEndDate.minusDays(1);
@@ -271,6 +275,7 @@ public class RoomCheckoutRequestService {
         String studentId = currentUserService.getCurrentStudent().getId();
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
         Page<RoomCheckoutRequest> result = requestRepository.findByStudent_Id(studentId, pageable);
+        locations.prefetch(result.getContent().stream().map(RoomCheckoutRequest::getLocationSnapshot).toList());
         return PageResponse.from(result.map(this::syncSettlement).map(this::toResponse));
     }
 
@@ -307,10 +312,9 @@ public class RoomCheckoutRequestService {
         }
         specification = specification.and(RequestStatusOrder.byPriority(
                 RoomCheckoutStatus.PENDING, RoomCheckoutStatus.INSPECTION_SCHEDULED, RoomCheckoutStatus.INSPECTED, RoomCheckoutStatus.AWAITING_SETTLEMENT, RoomCheckoutStatus.APPROVED, RoomCheckoutStatus.EXPIRED, RoomCheckoutStatus.REJECTED));
-        return PageResponse.from(requestRepository
-                .findAll(specification, pageable)
-                .map(this::syncSettlement)
-                .map(this::toResponse));
+        var result = requestRepository.findAll(specification, pageable);
+        locations.prefetch(result.getContent().stream().map(RoomCheckoutRequest::getLocationSnapshot).toList());
+        return PageResponse.from(result.map(this::syncSettlement).map(this::toResponse));
     }
 
     /** Danh sách tài sản phòng đang ở để BQL kiểm tra tài sản, kèm tình trạng sinh viên đã ghi nhận lúc nhận phòng. */
@@ -781,7 +785,7 @@ public class RoomCheckoutRequestService {
         registrationRepository.saveAll(approvedRegistrations);
         if (!continuing.isEmpty()) {
             List<CheckInRecord> oldBedCheckIns =
-                    checkInRecordRepository.findByStudent_IdAndStatus(request.studentId(), CheckInStatus.PENDING)
+                    checkInRecordRepository.findByRegistration_Student_IdAndStatus(request.studentId(), CheckInStatus.PENDING)
                             .stream()
                             .filter(checkIn -> checkIn.getBed().getId().equals(request.getBed().getId()))
                             .toList();
@@ -806,15 +810,15 @@ public class RoomCheckoutRequestService {
         residencyRecordService.recordCheckout(
                 request.studentId(),
                 request.getId(),
-                request.getBuilding(),
-                request.getFloor(),
+                locations.building(request.getLocationSnapshot()),
+                locations.floor(request.getLocationSnapshot()),
                 request.getRoom(),
                 request.getBed(),
                 request.getReason());
 
         // Sinh viên đã rời KTX — đóng các biên bản nhận phòng còn treo để GET /student/check-in không trả biên bản cũ.
         List<CheckInRecord> pendingCheckIns =
-                checkInRecordRepository.findByStudent_IdAndStatus(request.studentId(), CheckInStatus.PENDING);
+                checkInRecordRepository.findByRegistration_Student_IdAndStatus(request.studentId(), CheckInStatus.PENDING);
         pendingCheckIns.forEach(checkIn -> checkIn.setStatus(CheckInStatus.CANCELLED));
         checkInRecordRepository.saveAll(pendingCheckIns);
 
@@ -1086,7 +1090,7 @@ public class RoomCheckoutRequestService {
                 .map(evaluation -> RoomCheckoutAssetEvaluationResponse.from(
                         evaluation, attachmentService.resolveSummaries(evaluation.getEvidenceAttachmentIds())))
                 .toList();
-        return RoomCheckoutRequestResponse.from(
+        return RoomCheckoutRequestResponse.from(locations,
                 request,
                 attachmentService.resolveSummaries(request.getAttachmentIds()),
                 attachmentService.resolveSummaries(request.getRefundProofAttachmentIds()),
@@ -1143,11 +1147,11 @@ public class RoomCheckoutRequestService {
         }
         if (buildingId != null) {
             specification = specification.and(
-                    (root, query, cb) -> cb.equal(root.get("building").get("id"), buildingId));
+                    (root, query, cb) -> cb.equal(root.get("locationSnapshot").get("buildingId"), buildingId));
         }
         if (roomId != null) {
             specification =
-                    specification.and((root, query, cb) -> cb.equal(root.get("room").get("id"), roomId));
+                    specification.and((root, query, cb) -> cb.equal(root.get("bed").get("room").get("id"), roomId));
         }
         return specification;
     }

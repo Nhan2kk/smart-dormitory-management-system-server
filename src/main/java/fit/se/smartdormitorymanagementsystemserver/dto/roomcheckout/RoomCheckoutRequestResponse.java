@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.roomcheckout;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.bill.BillResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.AttachmentSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.RefundRecipientResponse;
@@ -86,7 +87,7 @@ public record RoomCheckoutRequestResponse(
         String requestType) {
 
     /** Tạo dữ liệu trả về từ entity. */
-    public static RoomCheckoutRequestResponse from(
+    public static RoomCheckoutRequestResponse from(SnapshotLocationResolver locations,
             RoomCheckoutRequest request,
             List<AttachmentSummaryResponse> attachments,
             List<AttachmentSummaryResponse> refundProofs,
@@ -105,8 +106,8 @@ public record RoomCheckoutRequestResponse(
                 request.getClassName(),
                 request.getPhone(),
                 request.getEmail(),
-                request.getBuilding().getName(),
-                request.getFloor() != null ? request.getFloor().getName() : null,
+                locations.building(request.getLocationSnapshot()).getName(),
+                locations.floor(request.getLocationSnapshot()) != null ? locations.floor(request.getLocationSnapshot()).getName() : null,
                 request.getRoom().getCode(),
                 request.getBed().getCode(),
                 request.getSubmittedAt(),

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.residency;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.models.ResidencyRecord;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -39,12 +40,12 @@ public record ResidencyRecordResponse(
         BigDecimal monthlyPrice) {
 
     /** Tạo dữ liệu trả về từ ResidencyRecord. */
-    public static ResidencyRecordResponse from(ResidencyRecord record) {
-        return from(record, null);
+    public static ResidencyRecordResponse from(SnapshotLocationResolver locations, ResidencyRecord record) {
+        return from(locations, record, null);
     }
 
     /** Kèm họ tên sinh viên (hồ sơ lưu trú chỉ lưu mã, tên lấy từ tài khoản sinh viên). */
-    public static ResidencyRecordResponse from(ResidencyRecord record, String studentName) {
+    public static ResidencyRecordResponse from(SnapshotLocationResolver locations, ResidencyRecord record, String studentName) {
         return new ResidencyRecordResponse(
                 record.getId(),
                 record.getCode(),
@@ -52,15 +53,15 @@ public record ResidencyRecordResponse(
                 record.getStudentCode(),
                 studentName,
                 record.getRecordType().toWireValue(),
-                record.getBuilding() != null ? record.getBuilding().getId() : null,
-                record.getBuilding() != null ? record.getBuilding().getName() : null,
-                record.getFloor() != null ? record.getFloor().getId() : null,
-                record.getFloor() != null ? record.getFloor().getName() : null,
+                locations.building(record.getLocationSnapshot()) != null ? locations.building(record.getLocationSnapshot()).getId() : null,
+                locations.building(record.getLocationSnapshot()) != null ? locations.building(record.getLocationSnapshot()).getName() : null,
+                locations.floor(record.getLocationSnapshot()) != null ? locations.floor(record.getLocationSnapshot()).getId() : null,
+                locations.floor(record.getLocationSnapshot()) != null ? locations.floor(record.getLocationSnapshot()).getName() : null,
                 record.getRoom() != null ? record.getRoom().getId() : null,
                 record.getRoom() != null ? record.getRoom().getCode() : null,
                 record.getBed() != null ? record.getBed().getId() : null,
                 record.getBed() != null ? record.getBed().getCode() : null,
-                record.getOldBuilding() != null ? record.getOldBuilding().getName() : null,
+                locations.building(record.getOldLocationSnapshot()) != null ? locations.building(record.getOldLocationSnapshot()).getName() : null,
                 record.getOldRoom() != null ? record.getOldRoom().getCode() : null,
                 record.getOldBed() != null ? record.getOldBed().getCode() : null,
                 record.registrationId(),

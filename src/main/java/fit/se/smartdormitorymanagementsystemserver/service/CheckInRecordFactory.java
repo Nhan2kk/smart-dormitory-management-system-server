@@ -61,8 +61,7 @@ public class CheckInRecordFactory {
         CheckInRecord record = new CheckInRecord();
         record.setCheckInType(CheckInType.REGISTRATION);
         record.setRegistration(registration);
-        record.setStudent(registration.getStudent());
-        record.setRoom(registration.getRoom());
+
         record.setBed(registration.getBed());
         if (registration.hasStayTerm()) {
             // Đơn theo kỳ lưu trú: nhận phòng từ ngày bắt đầu ở, không có hạn chót, không còn nhánh hôm nay/ngày mai.
@@ -103,8 +102,7 @@ public class CheckInRecordFactory {
      * Trả về null (không làm hỏng việc chuyển phòng — giường đã đổi) nếu không xác định được đăng ký gốc. */
     @Transactional
     public CheckInRecord createForRoomTransfer(RoomTransferRequest request) {
-        return checkInRecordRepository
-                .findByRoomTransferRequestId(request.getId())
+        return checkInRecordRepository.findByRoomTransferRequestId(request.getId())
                 .orElseGet(() -> buildForRoomTransfer(request));
     }
 
@@ -118,13 +116,15 @@ public class CheckInRecordFactory {
                     request.studentId());
             return null;
         }
+        if (!Objects.equals(registration.studentId(), request.studentId())) {
+            throw new IllegalStateException("Đăng ký gốc không thuộc sinh viên chuyển phòng");
+        }
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
         CheckInRecord record = new CheckInRecord();
         record.setCheckInType(CheckInType.ROOM_TRANSFER);
         record.setRoomTransferRequest(references.roomTransferRequest(request.getId()));
         record.setRegistration(registration);
-        record.setStudent(request.getStudent());
-        record.setRoom(request.getDesiredRoom());
+
         record.setBed(request.getDesiredBed());
         record.setExpectedCheckInDate(today);
         record.setStayStartDate(today);
@@ -135,8 +135,7 @@ public class CheckInRecordFactory {
 
     /** Đơn đăng ký gốc của sinh viên (từ biên bản nhận phòng đăng ký gần nhất). */
     private Registration findBaseRegistration(String studentId) {
-        return checkInRecordRepository
-                .findFirstByStudent_IdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
+        return checkInRecordRepository.findFirstByRegistration_Student_IdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
                 .map(CheckInRecord::getRegistration)
                 .or(() -> registrationRepository.findFirstByStudent_IdOrderByCreatedAtDesc(studentId))
                 .orElse(null);

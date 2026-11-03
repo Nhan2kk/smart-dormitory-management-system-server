@@ -3,6 +3,10 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import fit.se.smartdormitorymanagementsystemserver.enums.PricingPeriod;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import jakarta.persistence.*;
+import fit.se.smartdormitorymanagementsystemserver.models.embeddable.LocationSnapshot;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -15,6 +19,7 @@ import lombok.ToString;
 /** Đơn đăng ký ở KTX (bảng registrations). */
 @Data
 @Entity
+@org.hibernate.annotations.BatchSize(size = 50)
 @Table(name = "registrations")
 public class Registration {
     /** Khóa chính đồng thời là "mã yêu cầu" hiển thị cho người dùng (vd REG-A1B2C3D4E5), theo đề
@@ -43,23 +48,24 @@ public class Registration {
     @Column(length = 30)
     private String cohort;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "building_id", nullable = false)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Building building;
+    @Embedded
+    @AttributeOverrides({
+        @AttributeOverride(name = "buildingId", column = @Column(name = "building_id", length = 36, nullable = false)),
+        @AttributeOverride(name = "floorId", column = @Column(name = "floor_id", length = 36, nullable = false))
+    })
+    private LocationSnapshot locationSnapshot;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "floor_id", nullable = false)
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private Floor floor;
+    /** Read-only projection for the AI query allowlist; resolves the historical building, not the current room. */
+    @org.hibernate.annotations.Formula("(select location_building.name from buildings location_building where location_building.id = building_id)")
+    @lombok.Setter(lombok.AccessLevel.NONE)
+    private String historicalBuildingName;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "room_id", nullable = false)
+    @Column(name = "room_id", length = 36, nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Room room;
+    private String legacyRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id", nullable = false)
@@ -136,6 +142,7 @@ public class Registration {
     /** Trước khi lưu lần đầu: ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
+        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             id = "REG-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
         }
@@ -147,11 +154,28 @@ public class Registration {
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
+        syncLegacyLocation();
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
     /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
         return student == null ? null : student.getId();
+    }
+
+    public void setBuilding(Building building) {
+        locationSnapshot = LocationSnapshot.withBuilding(locationSnapshot, building == null ? null : building.getId());
+    }
+
+    public void setFloor(Floor floor) {
+        locationSnapshot = LocationSnapshot.withFloor(locationSnapshot, floor == null ? null : floor.getId());
+    }
+
+    public Room getRoom() {
+        return bed == null ? null : bed.getRoom();
+    }
+
+    private void syncLegacyLocation() {
+        legacyRoomId = getRoom() == null ? null : getRoom().getId();
     }
 }

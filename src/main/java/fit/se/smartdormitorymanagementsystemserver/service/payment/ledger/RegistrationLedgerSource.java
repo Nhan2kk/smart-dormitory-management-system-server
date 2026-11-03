@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.payment.ledger;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentAttemptStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentLedgerStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Component;
 /** Phí đăng ký KTX: đơn đang chờ thanh toán (chưa thu / quá hạn) và đơn đã thanh toán. */
 @Component
 public class RegistrationLedgerSource implements PaymentLedgerSource {
+    private final SnapshotLocationResolver locations;
+
     private static final List<RegistrationStatus> PAYABLE =
             List.of(RegistrationStatus.PENDING_PAYMENT, RegistrationStatus.PAID, RegistrationStatus.APPROVED);
 
@@ -27,8 +30,9 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
     private final PaymentStudentDirectory directory;
 
     /** Nguồn sổ thu từ lệ phí đăng ký ở KTX. */
-    public RegistrationLedgerSource(RegistrationRepository registrations,
+    public RegistrationLedgerSource(SnapshotLocationResolver locations, RegistrationRepository registrations,
             RegistrationPaymentAttemptRepository attempts, PaymentStudentDirectory directory) {
+        this.locations = locations;
         this.registrations = registrations;
         this.attempts = attempts;
         this.directory = directory;
@@ -49,6 +53,7 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
     /** Chuyển đơn đăng ký thành dòng sổ thu (nạp sinh viên và lượt QR theo lô). */
     private List<PaymentLedgerEntry> toEntries(List<Registration> rows) {
         if (rows.isEmpty()) return List.of();
+        locations.prefetch(rows.stream().map(Registration::getLocationSnapshot).toList());
         Map<String, RegistrationPaymentAttempt> paidAttempts = attempts.findByStatus(PaymentAttemptStatus.PAID)
                 .stream()
                 .collect(Collectors.toMap(attempt -> attempt.getRegistration().getId(), Function.identity(),
@@ -85,7 +90,7 @@ public class RegistrationLedgerSource implements PaymentLedgerSource {
                 student == null ? null : student.getStudentCode(),
                 student == null ? null : student.getFullName(),
                 row.getRoom().getCode(),
-                row.getBuilding().getName(),
+                locations.building(row.getLocationSnapshot()).getName(),
                 "registration",
                 row.getTotalAmount().longValue(),
                 row.getCreatedAt(),

@@ -16,6 +16,14 @@ import org.springframework.data.repository.query.Param;
 /** Truy cập dữ liệu yêu cầu trả phòng (PostgreSQL). */
 public interface RoomCheckoutRequestRepository
         extends JpaRepository<RoomCheckoutRequest, String>, JpaSpecificationExecutor<RoomCheckoutRequest> {
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "bed", "bed.room"})
+    java.util.Optional<RoomCheckoutRequest> findById(String id);
+
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "bed", "bed.room"})
+    org.springframework.data.domain.Page<RoomCheckoutRequest> findAll(org.springframework.data.jpa.domain.Specification<RoomCheckoutRequest> specification, org.springframework.data.domain.Pageable pageable);
+
     /** Các bản ghi theo student.id. */
     Page<RoomCheckoutRequest> findByStudent_Id(String studentId, Pageable pageable);
 

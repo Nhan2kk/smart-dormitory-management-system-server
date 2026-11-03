@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.RegistrationPaymentEvent;
@@ -71,6 +72,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Đăng ký KTX: chọn/giữ giường, tạo đơn, thanh toán, hủy, duyệt/từ chối, hết hạn và tra cứu. */
 @Service
 public class RegistrationService {
+    private final SnapshotLocationResolver locations;
+
     private static final List<RegistrationStatus> ACTIVE_STATUSES =
             List.of(RegistrationStatus.PENDING_PAYMENT, RegistrationStatus.PAID, RegistrationStatus.APPROVED);
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -109,7 +112,7 @@ public class RegistrationService {
     }
 
     /** Tạo dịch vụ đăng ký KTX. */
-    public RegistrationService(
+    public RegistrationService(SnapshotLocationResolver locations,
             RegistrationRepository registrationRepository,
             RegistrationCampaignRepository campaignRepository,
             RegistrationCampaignAudienceRepository campaignAudienceRepository,
@@ -135,6 +138,7 @@ public class RegistrationService {
             UserRepository userRepository, RoomUtilityAccountRepository roomUtilityAccountRepository,
             @Value("${app.registration.payment-deadline:${app.registration.payment-deadline-hours:24}h}")
                     String paymentDeadline) {
+        this.locations = locations;
         this.userRepository = userRepository;
         this.roomUtilityAccountRepository = roomUtilityAccountRepository;
         this.registrationRepository = registrationRepository;
@@ -210,7 +214,7 @@ public class RegistrationService {
             throw new ApiException(HttpStatus.CONFLICT, "Khóa " + audience.getAudienceCode() + " đã hết lượt đăng ký");
         }
         buildingQuotaRepository.findByCampaign_IdAndBuildingId(campaign.getId(), building.getId()).ifPresent(quota -> {
-            long used = registrationRepository.countByCampaign_IdAndBuildingIdAndStatusIn(
+            long used = registrationRepository.countByCampaign_IdAndLocationSnapshot_BuildingIdAndStatusIn(
                     campaign.getId(), building.getId(), ACTIVE_STATUSES);
             if (used >= quota.getQuota()) {
                 throw new ApiException(HttpStatus.CONFLICT, building.getName() + " đã hết chỗ trong đợt đăng ký này");
@@ -238,7 +242,7 @@ public class RegistrationService {
         registration.setCohort(audience.getAudienceCode());
         registration.setBuilding(building);
         registration.setFloor(floor);
-        registration.setRoom(room);
+
         registration.setBed(bed);
         if (campaign.hasStayTerm()) {
             // Kỳ lưu trú cố định: số tiền chốt ngay lúc gửi đăng ký (thanh toán sau vẫn giữ số tiền này).
@@ -277,7 +281,7 @@ public class RegistrationService {
                 student,
                 Map.of("studentId", student.getId()));
 
-        return RegistrationResponse.from(saved);
+        return RegistrationResponse.from(locations, saved);
     }
 
     /**
@@ -428,7 +432,7 @@ public class RegistrationService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Chưa có đăng ký KTX nào"));
         registration = registrationRepository.findLockedById(registration.getId()).orElseThrow();
         expireIfNeeded(registration);
-        return RegistrationResponse.from(registration);
+        return RegistrationResponse.from(locations, registration);
     }
 
     /** Only a verified SePay transaction may reach this path. Caller holds the registration row lock. */
@@ -485,7 +489,7 @@ public class RegistrationService {
                 registrationState(saved),
                 student,
                 Map.of());
-        return RegistrationResponse.from(saved);
+        return RegistrationResponse.from(locations, saved);
     }
 
     /** Chi tiết đơn; sinh viên chỉ xem đơn của mình. */
@@ -496,7 +500,7 @@ public class RegistrationService {
         if (!registration.studentId().equals(user.getId())) {
             currentUserService.requireStaff();
         }
-        return RegistrationResponse.from(registration);
+        return RegistrationResponse.from(locations, registration);
     }
 
     /** Danh sách đơn theo trạng thái cho nhân viên. */
@@ -513,8 +517,9 @@ public class RegistrationService {
         if (parsedStatus != null) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("status"), parsedStatus));
         }
-        return PageResponse.from(registrationRepository.findAll(specification, pageable)
-                .map(RegistrationResponse::from));
+        var result = registrationRepository.findAll(specification, pageable);
+        locations.prefetch(result.getContent().stream().map(Registration::getLocationSnapshot).toList());
+        return PageResponse.from(result.map(value -> RegistrationResponse.from(locations, value)));
     }
 
     /** Duyệt đơn đã thanh toán: lập biên bản nhận phòng, ghi cư trú, thông báo, ghi nhật ký. */
@@ -536,7 +541,7 @@ public class RegistrationService {
                 registrationState(saved),
                 actor,
                 note == null ? Map.of() : Map.of("note", note));
-        return RegistrationResponse.from(saved);
+        return RegistrationResponse.from(locations, saved);
     }
 
     /** Hoàn tất đăng ký ngay khi thanh toán thành công — không còn cần nhân viên xét duyệt: gán
@@ -553,8 +558,8 @@ public class RegistrationService {
         residencyRecordService.recordNewStay(
                 registration.studentId(),
                 registration.getId(),
-                registration.getBuilding(),
-                registration.getFloor(),
+                locations.building(registration.getLocationSnapshot()),
+                locations.floor(registration.getLocationSnapshot()),
                 registration.getRoom(),
                 registration.getBed());
 
@@ -572,8 +577,8 @@ public class RegistrationService {
         studentRepository.findById(registration.studentId()).ifPresent(student -> {
             StudentPlacement.startStay(
                     student,
-                    registration.getBuilding(),
-                    registration.getFloor(),
+                    locations.building(registration.getLocationSnapshot()),
+                    locations.floor(registration.getLocationSnapshot()),
                     registration.getRoom(),
                     registration.getBed(),
                     checkIn.getStayStartDate());
@@ -649,7 +654,7 @@ public class RegistrationService {
                 registrationState(saved),
                 actor,
                 note == null ? Map.of() : Map.of("note", note));
-        return RegistrationResponse.from(saved);
+        return RegistrationResponse.from(locations, saved);
     }
 
     /**
@@ -796,8 +801,8 @@ public class RegistrationService {
                 "status", registration.getStatus().name(),
                 "studentId", registration.studentId(),
                 "campaignId", registration.getCampaign() != null ? registration.getCampaign().getId() : "",
-                "buildingId", registration.getBuilding().getId(),
-                "floorId", registration.getFloor().getId(),
+                "buildingId", locations.building(registration.getLocationSnapshot()).getId(),
+                "floorId", locations.floor(registration.getLocationSnapshot()).getId(),
                 "roomId", registration.getRoom().getId(),
                 "bedId", registration.getBed().getId(),
                 "pricingPeriod", registration.getPricingPeriod() != null ? registration.getPricingPeriod().name() : "TERM",
@@ -805,8 +810,8 @@ public class RegistrationService {
     }
 
     /** Vd. "Tòa A · Phòng A102 · Giường 03". */
-    private static String placeOf(Registration registration) {
-        return registration.getBuilding().getName() + " · Phòng " + registration.getRoom().getCode()
+    private String placeOf(Registration registration) {
+        return locations.building(registration.getLocationSnapshot()).getName() + " · Phòng " + registration.getRoom().getCode()
                 + " · Giường " + registration.getBed().getCode();
     }
 
@@ -891,7 +896,7 @@ public class RegistrationService {
           if (has(request.campaign()))
             predicates.add(cb.equal(root.get("campaign").get("id"), request.campaign()));
           if (has(request.room()))
-            predicates.add(cb.equal(root.get("room").get("id"), request.room()));
+            predicates.add(cb.equal(root.get("bed").get("room").get("id"), request.room()));
           return cb.and(predicates.toArray(Predicate[]::new));
         };
     var page =

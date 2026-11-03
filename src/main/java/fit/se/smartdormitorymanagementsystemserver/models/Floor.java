@@ -24,6 +24,7 @@ import lombok.ToString;
 /** Tầng (bảng floors). */
 @Data
 @Entity
+@org.hibernate.annotations.BatchSize(size = 50)
 @Table(name = "floors")
 public class Floor {
     @Id

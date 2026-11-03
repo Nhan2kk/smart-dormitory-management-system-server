@@ -25,6 +25,7 @@ import lombok.ToString;
 /** Tòa nhà (bảng buildings). */
 @Data
 @Entity
+@org.hibernate.annotations.BatchSize(size = 50)
 @Table(name = "buildings")
 public class Building {
     @Id
@@ -51,7 +52,6 @@ public class Building {
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
-
 
     /** Inverse side of Floor.building; ownership and writes remain on the child. */
     @OneToMany(mappedBy = "building", fetch = FetchType.LAZY)

@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
@@ -30,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 public class StayTermHandover {
+    private final SnapshotLocationResolver locations;
+
     private final EntityReferenceResolver references;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -41,13 +44,14 @@ public class StayTermHandover {
     private final AuditLogService auditLogService;
 
     /** Tạo bộ bàn giao giường khi bắt đầu kỳ ở. */
-    public StayTermHandover(EntityReferenceResolver references,
+    public StayTermHandover(SnapshotLocationResolver locations, EntityReferenceResolver references,
             RegistrationRepository registrationRepository,
             BedRepository bedRepository,
             StudentRepository studentRepository,
             ResidencyRecordService residencyRecordService,
             BusinessNotifier notifier,
             AuditLogService auditLogService) {
+        this.locations = locations;
         this.references = references;
         this.registrationRepository = registrationRepository;
         this.bedRepository = bedRepository;
@@ -109,17 +113,17 @@ public class StayTermHandover {
             studentRepository.findById(studentId).ifPresent(student -> {
                 boolean residing = student.getEndDate() == null && student.getBuilding() != null;
                 if (residing) {
-                    StudentPlacement.moveTo(student, registration.getBuilding(), registration.getFloor(),
+                    StudentPlacement.moveTo(student, locations.building(registration.getLocationSnapshot()), locations.floor(registration.getLocationSnapshot()),
                             registration.getRoom(), bed);
                 } else {
-                    StudentPlacement.startStay(student, registration.getBuilding(), registration.getFloor(),
+                    StudentPlacement.startStay(student, locations.building(registration.getLocationSnapshot()), locations.floor(registration.getLocationSnapshot()),
                             registration.getRoom(), bed, registration.getStayStartDate());
                 }
                 studentRepository.save(student);
             });
         }
-        residencyRecordService.recordNewStay(studentId, registration.getId(), registration.getBuilding(),
-                registration.getFloor(), registration.getRoom(), bed);
+        residencyRecordService.recordNewStay(studentId, registration.getId(), locations.building(registration.getLocationSnapshot()),
+                locations.floor(registration.getLocationSnapshot()), registration.getRoom(), bed);
         registration.setBedHandoverPending(false);
         registration.setBedHandedOverAt(OffsetDateTime.now(ZoneOffset.UTC));
         registrationRepository.save(registration);
@@ -153,8 +157,8 @@ public class StayTermHandover {
     }
 
     /** Mô tả chỗ ở: tòa · phòng · giường. */
-    static String placeOf(Registration registration) {
-        return registration.getBuilding().getName() + " · Phòng " + registration.getRoom().getCode()
+    String placeOf(Registration registration) {
+        return locations.building(registration.getLocationSnapshot()).getName() + " · Phòng " + registration.getRoom().getCode()
                 + " · Giường " + registration.getBed().getCode();
     }
 }

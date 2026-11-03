@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
@@ -40,6 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Sổ cư trú: ghi nhận vào ở, chuyển phòng, trả phòng và tra cứu. */
 @Service
 public class ResidencyRecordService {
+    private final SnapshotLocationResolver locations;
+
     private final EntityReferenceResolver references;
     private static final DateTimeFormatter CODE_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
@@ -51,10 +54,11 @@ public class ResidencyRecordService {
     private final RegistrationRepository registrationRepository;
 
     /** Tạo dịch vụ sổ cư trú. */
-    public ResidencyRecordService(EntityReferenceResolver references,
+    public ResidencyRecordService(SnapshotLocationResolver locations, EntityReferenceResolver references,
             ResidencyRecordRepository residencyRecordRepository,
             StudentRepository studentRepository,
             RegistrationRepository registrationRepository) {
+        this.locations = locations;
         this.references = references;
         this.residencyRecordRepository = residencyRecordRepository;
         this.studentRepository = studentRepository;
@@ -105,7 +109,7 @@ public class ResidencyRecordService {
     @Transactional(readOnly = true)
     public ResidencyRecordResponse getCurrentOrThrow(String studentId) {
         return findCurrent(studentId)
-                .map(record -> ResidencyRecordResponse.from(record, studentNames(List.of(record)).get(record.studentId())))
+                .map(record -> ResidencyRecordResponse.from(locations, record, studentNames(List.of(record)).get(record.studentId())))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Sinh viên chưa có nơi ở hiện tại"));
     }
 
@@ -118,7 +122,7 @@ public class ResidencyRecordService {
         record.setRecordType(ResidencyRecordType.NEW);
         record.setBuilding(building);
         record.setFloor(floor);
-        record.setRoom(room);
+
         record.setBed(bed);
         record.setRegistration(references.registration(registrationId));
         if (registrationId != null) {
@@ -151,11 +155,11 @@ public class ResidencyRecordService {
         record.setRecordType(ResidencyRecordType.ROOM_TRANSFER);
         record.setOldBuilding(oldBuilding);
         record.setOldFloor(oldFloor);
-        record.setOldRoom(oldRoom);
+
         record.setOldBed(oldBed);
         record.setBuilding(newBuilding);
         record.setFloor(newFloor);
-        record.setRoom(newRoom);
+
         record.setBed(newBed);
         record.setRoomTransferRequest(references.roomTransferRequest(roomTransferRequestId));
         inheritStayPeriod(record, studentId);
@@ -182,7 +186,7 @@ public class ResidencyRecordService {
         record.setRecordType(ResidencyRecordType.CHECKOUT);
         record.setBuilding(building);
         record.setFloor(floor);
-        record.setRoom(room);
+
         record.setBed(bed);
         record.setRoomCheckoutRequest(references.roomCheckoutRequest(roomCheckoutRequestId));
         record.setEndedReason(endedReason);
@@ -247,9 +251,11 @@ public class ResidencyRecordService {
             specification = specification.and(cohortFilter(startYear));
         }
         Page<ResidencyRecord> records = residencyRecordRepository.findAll(specification, pageable);
+        locations.prefetch(records.getContent().stream().flatMap(record -> java.util.stream.Stream.of(
+                record.getLocationSnapshot(), record.getOldLocationSnapshot())).toList());
         Map<String, String> names = studentNames(records.getContent());
         return PageResponse.from(
-                records.map(record -> ResidencyRecordResponse.from(record, names.get(record.studentId()))));
+                records.map(record -> ResidencyRecordResponse.from(locations, record, names.get(record.studentId()))));
     }
 
     /** Lọc hồ sơ lưu trú theo niên khóa (năm học nhập học) của sinh viên. */

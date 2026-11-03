@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.AssetEvaluationUpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRecordResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRoomTransferCreateRequest;
@@ -39,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Nhận phòng của sinh viên: kiểm tra tài sản, xác nhận và yêu cầu chuyển phòng ngay khi nhận. */
 @Service
 public class CheckInService {
+    private final SnapshotLocationResolver locations;
+
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final CheckInRecordRepository checkInRecordRepository;
     private final CheckInAssetEvaluationRepository evaluationRepository;
@@ -52,7 +55,7 @@ public class CheckInService {
     private final RoomUtilityService roomUtilityService;
 
     /** Tạo dịch vụ nhận phòng. */
-    public CheckInService(
+    public CheckInService(SnapshotLocationResolver locations,
             CheckInRecordRepository checkInRecordRepository,
             CheckInAssetEvaluationRepository evaluationRepository,
             CurrentUserService currentUserService,
@@ -63,6 +66,7 @@ public class CheckInService {
             RoomTransferRequestRepository roomTransferRequestRepository,
             BusinessNotifier notifier,
             RoomUtilityService roomUtilityService) {
+        this.locations = locations;
         this.checkInRecordRepository = checkInRecordRepository;
         this.evaluationRepository = evaluationRepository;
         this.currentUserService = currentUserService;
@@ -79,8 +83,7 @@ public class CheckInService {
     @Transactional(readOnly = true)
     public CheckInRecordResponse getMine() {
         Student student = currentUserService.getCurrentStudent();
-        CheckInRecord record = checkInRecordRepository
-                .findFirstByStudent_IdAndStatusOrderByCreatedAtDesc(student.getId(), CheckInStatus.PENDING)
+        CheckInRecord record = checkInRecordRepository.findFirstByRegistration_Student_IdAndStatusOrderByCreatedAtDesc(student.getId(), CheckInStatus.PENDING)
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND, "Không có biên bản nhận phòng nào đang chờ xử lý"));
         return toResponse(record);
@@ -198,8 +201,8 @@ public class CheckInService {
                 : roomTransferRequestRepository
                         .findById(record.roomTransferRequestId())
                         .map(request -> RoomTransferLocationResponse.of(
-                                request.getCurrentBuilding(),
-                                request.getCurrentFloor(),
+                                locations.building(request.getCurrentLocationSnapshot()),
+                                locations.floor(request.getCurrentLocationSnapshot()),
                                 request.getCurrentRoom(),
                                 request.getCurrentBed()))
                         .orElse(null);

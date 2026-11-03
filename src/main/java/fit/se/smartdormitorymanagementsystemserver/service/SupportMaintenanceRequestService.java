@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.asset.AssetMaintenanceRecordRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.supportmaintenance.StudentFeedbackHistoryItemResponse;
@@ -42,6 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Yêu cầu hỗ trợ sửa chữa: tạo, tiếp nhận, từ chối, báo đã sửa, sinh viên xác nhận và tự xác nhận. */
 @Service
 public class SupportMaintenanceRequestService {
+    private final SnapshotLocationResolver locations;
+
     private final SupportMaintenanceRequestRepository requestRepository;
     private final CurrentUserService currentUserService;
     private final ResidencyRecordService residencyRecordService;
@@ -58,7 +61,7 @@ public class SupportMaintenanceRequestService {
     }
 
     /** Tạo dịch vụ yêu cầu sửa chữa. */
-    public SupportMaintenanceRequestService(
+    public SupportMaintenanceRequestService(SnapshotLocationResolver locations,
             SupportMaintenanceRequestRepository requestRepository,
             CurrentUserService currentUserService,
             ResidencyRecordService residencyRecordService,
@@ -68,6 +71,7 @@ public class SupportMaintenanceRequestService {
             SupportMaintenanceFeedbackRepository feedbackRepository,
             BusinessNotifier notifier,
             @Value("${app.support-maintenance.auto-confirm-days:7}") long autoConfirmDays) {
+        this.locations = locations;
         this.requestRepository = requestRepository;
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;
@@ -99,7 +103,7 @@ public class SupportMaintenanceRequestService {
         }
 
         residencyRecordService.findCurrent(student.getId()).ifPresent(residency -> {
-            request.setBuilding(residency.getBuilding());
+            request.setBuilding(locations.building(residency.getLocationSnapshot()));
             if (issueLocation == IssueLocation.ROOM) {
                 request.setRoom(residency.getRoom());
             }
@@ -125,7 +129,7 @@ public class SupportMaintenanceRequestService {
         request.setSource(SupportMaintenanceSource.CHECK_IN);
         request.setOriginCheckInAsset(asset);
         if (residency != null) {
-            request.setBuilding(residency.getBuilding());
+            request.setBuilding(locations.building(residency.getLocationSnapshot()));
             request.setRoom(residency.getRoom());
         }
         SupportMaintenanceRequest saved = requestRepository.save(request);

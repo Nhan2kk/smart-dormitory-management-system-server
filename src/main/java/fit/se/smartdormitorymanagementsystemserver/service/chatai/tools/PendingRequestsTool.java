@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiDataBlock.Column;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomCheckoutStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomTransferStatus;
@@ -38,6 +39,8 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Component
 public class PendingRequestsTool extends ManagementChatAiTool {
+    private final SnapshotLocationResolver locations;
+
     private static final int LIMIT = 10;
     private static final PageRequest OLDEST_FIRST =
             PageRequest.of(0, LIMIT, Sort.by(Sort.Direction.ASC, "submittedAt"));
@@ -55,13 +58,14 @@ public class PendingRequestsTool extends ManagementChatAiTool {
     private final ChatAiCallerResolver callerResolver;
 
     /** Khởi tạo công cụ với các thành phần phụ thuộc do Spring cung cấp. */
-    public PendingRequestsTool(
+    public PendingRequestsTool(SnapshotLocationResolver locations,
             ChatAiDataShaper shaper,
             RoomTransferRequestRepository transferRepository,
             RoomCheckoutRequestRepository checkoutRepository,
             SupportMaintenanceRequestRepository maintenanceRepository,
             ChatAiCallerResolver callerResolver) {
         super(shaper);
+        this.locations = locations;
         this.transferRepository = transferRepository;
         this.checkoutRepository = checkoutRepository;
         this.maintenanceRepository = maintenanceRepository;
@@ -124,17 +128,20 @@ public class PendingRequestsTool extends ManagementChatAiTool {
                 case "chuyen_phong" -> {
                     Page<RoomTransferRequest> page = transferRepository.findAll(
                             hasStatus(RoomTransferStatus.PENDING), OLDEST_FIRST);
+                    locations.prefetch(page.getContent().stream().flatMap(request -> java.util.stream.Stream.of(
+                            request.getCurrentLocationSnapshot(), request.getDesiredLocationSnapshot())).toList());
                     page.forEach(request -> items.add(item(kind, request.getStudentName(), request.getStudentCode(),
-                            join(name(request.getCurrentBuilding()), code(request.getCurrentRoom())) + " → "
-                                    + join(name(request.getDesiredBuilding()), code(request.getDesiredRoom())),
+                            join(name(locations.building(request.getCurrentLocationSnapshot())), code(request.getCurrentRoom())) + " → "
+                                    + join(name(locations.building(request.getDesiredLocationSnapshot())), code(request.getDesiredRoom())),
                             request.getSubmittedAt())));
                     yield page.getTotalElements();
                 }
                 case "tra_phong" -> {
                     Page<RoomCheckoutRequest> page = checkoutRepository.findAll(
                             hasStatus(RoomCheckoutStatus.PENDING), OLDEST_FIRST);
+                    locations.prefetch(page.getContent().stream().map(RoomCheckoutRequest::getLocationSnapshot).toList());
                     page.forEach(request -> items.add(item(kind, request.getStudentName(), request.getStudentCode(),
-                            join(name(request.getBuilding()), code(request.getRoom())), request.getSubmittedAt())));
+                            join(name(locations.building(request.getLocationSnapshot())), code(request.getRoom())), request.getSubmittedAt())));
                     yield page.getTotalElements();
                 }
                 default -> {

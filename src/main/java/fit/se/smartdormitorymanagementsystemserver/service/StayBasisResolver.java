@@ -70,8 +70,7 @@ public class StayBasisResolver {
             return Optional.of(new StayBasis(
                     registration, registration.getTotalMonths(), periodStart, monthlyPrice, true));
         }
-        return checkInRecordRepository
-                .findFirstByStudent_IdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
+        return checkInRecordRepository.findFirstByRegistration_Student_IdAndCheckInTypeOrderByCreatedAtDesc(studentId, CheckInType.REGISTRATION)
                 .filter(checkIn -> checkIn.getRegistration() != null
                         && checkIn.getRegistration().getPricingPeriod() != null
                         && checkIn.getStayStartDate() != null)

@@ -11,6 +11,14 @@ import org.springframework.data.repository.query.Param;
 /** Truy cập dữ liệu hồ sơ cư trú (PostgreSQL). */
 public interface ResidencyRecordRepository
         extends JpaRepository<ResidencyRecord, String>, JpaSpecificationExecutor<ResidencyRecord> {
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "bed", "bed.room", "oldBed", "oldBed.room"})
+    java.util.Optional<ResidencyRecord> findById(String id);
+
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "bed", "bed.room", "oldBed", "oldBed.room"})
+    org.springframework.data.domain.Page<ResidencyRecord> findAll(org.springframework.data.jpa.domain.Specification<ResidencyRecord> specification, org.springframework.data.domain.Pageable pageable);
+
     /** Bản ghi đầu tiên theo student.id, sắp theo effectiveDate giảm dần. */
     Optional<ResidencyRecord> findFirstByStudent_IdOrderByEffectiveDateDesc(String studentId);
 
@@ -19,7 +27,7 @@ public interface ResidencyRecordRepository
 
     @Query("""
         SELECT DISTINCT r.student.id FROM ResidencyRecord r
-        WHERE LOWER(r.room.code) = LOWER(:roomCode)
+        WHERE LOWER(r.bed.room.code) = LOWER(:roomCode)
         AND r.recordType != fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType.CHECKOUT
         AND r.effectiveDate = (
             SELECT MAX(r2.effectiveDate) FROM ResidencyRecord r2 WHERE r2.student.id = r.student.id

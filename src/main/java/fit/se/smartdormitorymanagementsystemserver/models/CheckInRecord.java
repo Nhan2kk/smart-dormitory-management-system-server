@@ -3,6 +3,9 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -30,17 +33,19 @@ public class CheckInRecord {
     private Registration registration;
 
     /** Id của sinh viên (users.id). Quan hệ tới students.user_id; chưa thêm FK vật lý ở giai đoạn 1. */
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "student_id", nullable = false, columnDefinition = "varchar(36)")
+    @Column(name = "student_id", length = 36, nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Student student;
+    private String legacyStudentId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "room_id", nullable = false)
+    @Column(name = "room_id", length = 36, nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private Room room;
+    private String legacyRoomId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bed_id", nullable = false)
@@ -105,6 +110,7 @@ public class CheckInRecord {
     /** Trước khi lưu lần đầu: sinh id, ghi thời điểm tạo, ghi thời điểm cập nhật. */
     @PrePersist
     void onCreate() {
+        syncLegacyLocation();
         if (id == null || id.isBlank()) {
             id = UUID.randomUUID().toString();
         }
@@ -116,16 +122,29 @@ public class CheckInRecord {
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */
     @PreUpdate
     void onUpdate() {
+        syncLegacyLocation();
         updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
     /** Id sinh viên (đọc từ quan hệ, không nạp entity). */
     public String studentId() {
-        return student == null ? null : student.getId();
+        return getStudent() == null ? null : getStudent().getId();
     }
 
     /** Id yêu cầu chuyển phòng (đọc từ quan hệ, không nạp entity). */
     public String roomTransferRequestId() {
         return roomTransferRequest == null ? null : roomTransferRequest.getId();
+    }
+    public Student getStudent() {
+        return registration == null ? null : registration.getStudent();
+    }
+
+    public Room getRoom() {
+        return bed == null ? null : bed.getRoom();
+    }
+
+    private void syncLegacyLocation() {
+        legacyStudentId = studentId();
+        legacyRoomId = getRoom() == null ? null : getRoom().getId();
     }
 }

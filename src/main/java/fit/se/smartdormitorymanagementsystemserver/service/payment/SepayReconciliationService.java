@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service.payment;
 
+import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.SepayReconciliationResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.SepayReconciliationSummaryResponse;
@@ -49,6 +50,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SepayReconciliationService {
+    private final SnapshotLocationResolver locations;
+
     private final SepayTransactionRepository transactions;
     private final RegistrationPaymentAttemptRepository attempts;
     private final BillPaymentAttemptRepository billAttempts;
@@ -65,10 +68,11 @@ public class SepayReconciliationService {
     private RoomUtilityBillRepository roomBills;
 
     /** Tạo dịch vụ đối soát giao dịch SePay. */
-    public SepayReconciliationService(SepayTransactionRepository transactions,
+    public SepayReconciliationService(SnapshotLocationResolver locations, SepayTransactionRepository transactions,
             RegistrationPaymentAttemptRepository attempts, BillPaymentAttemptRepository billAttempts,
             RegistrationRepository registrations, BillRepository bills, StudentRepository students,
             PaymentStudentDirectory directory, CurrentUserService currentUser, AuditLogService audit) {
+        this.locations = locations;
         this.transactions = transactions;
         this.attempts = attempts;
         this.billAttempts = billAttempts;
@@ -201,6 +205,7 @@ public class SepayReconciliationService {
         Map<String, Student> studentById = directory.students(studentIds);
         Map<String, Registration> placements = directory.placements(
                 billById.values().stream().map(Bill::studentId).distinct().toList());
+        locations.prefetch(java.util.stream.Stream.concat(registrationById.values().stream(), placements.values().stream()).map(Registration::getLocationSnapshot).toList());
         return rows.stream().map(tx -> {
             var roomBill=roomById.get(tx.roomUtilityBillId());
             Registration registration = registrationById.get(tx.registrationId());
@@ -231,7 +236,7 @@ public class SepayReconciliationService {
                     student == null ? null : student.getStudentCode(),
                     student == null ? null : student.getFullName(),
                     roomBill!=null ? roomBill.getRoomCode() : placement == null ? null : placement.getRoom().getCode(),
-                    placement == null ? null : placement.getBuilding().getName(),
+                    placement == null ? null : locations.building(placement.getLocationSnapshot()).getName(),
                     tx.getResolvedBy(),
                     tx.getResolvedAt(),
                     tx.getResolutionNote());
