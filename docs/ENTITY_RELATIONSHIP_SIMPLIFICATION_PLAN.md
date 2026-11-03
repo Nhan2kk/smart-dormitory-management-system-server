@@ -1,6 +1,6 @@
 # Kế hoạch tinh gọn quan hệ entity theo hướng đối tượng
 
-Ngày triển khai: 03/11/2026. **Bổ sung hiện tại: schema sạch + reset seed theo mục 12; chưa reset database nguồn.** Trạng thái: **đã hoàn tất code P0–P4 trên nhánh `refactor/simplify-entity-relations`; chưa phát hành lên môi trường nguồn**.
+Ngày triển khai: 03/11/2026. **Bổ sung hiện tại: schema sạch + reset seed theo mục 12; đã reset và kiểm chứng database nguồn ngày 03/11/2026.** Trạng thái: **đã hoàn tất code P0–P4 trên nhánh `refactor/simplify-entity-relations`; chưa phát hành lên môi trường nguồn**.
 
 Phạm vi: 53 entity JPA trong `smart-dormitory-management-system-server`. Không thay đổi MongoDB, Redis, MQTT, web/mobile hoặc Figma trong đợt triển khai này; API giữ nguyên contract.
 
@@ -227,4 +227,4 @@ Giữ các snapshot building/floor lịch sử và bổ sung 12 FK để không 
 
 Đã thử reset localhost hai lần thành công, nạp đúng 210 sinh viên, 420 liên hệ, 30 phòng và 2 nhân viên; tài khoản/mật khẩu seed dùng được. 27 test PostgreSQL và 24 test H2 qua. Thử phụ thuộc FK từ schema ngoài đã chặn reset, rollback giữ nguyên 210 sinh viên và bản ghi ngoài phạm vi.
 
-Database nguồn mới chỉ dry-run; chưa xóa dữ liệu hoặc nạp seed. Không deploy bản code này lên schema cũ: startup guard sẽ yêu cầu reset sạch trước. Chi tiết: [POSTGRES_CLEAN_RESET.md](POSTGRES_CLEAN_RESET.md).
+Database nguồn đã được reset theo yêu cầu rõ ràng của người dùng ngày 03/11/2026, sau backup mới. Đã xác nhận Hibernate validate cho 53 entity, 210 sinh viên/420 liên hệ/30 phòng/2 nhân viên/0 đăng ký, 142 FK; audit schema và password seed đều qua. Workspace .env đã đặt validate/never để BE khởi động không xóa seed. Người dùng sẽ tự chạy BE sau reset. Chi tiết: [POSTGRES_CLEAN_RESET.md](POSTGRES_CLEAN_RESET.md).

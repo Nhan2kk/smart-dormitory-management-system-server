@@ -49,3 +49,7 @@ Không dùng `seed_current.sql` trong quy trình này. Seed mặc định đã �
 ## Kiểm chứng
 
 Đã reset thành công hai lần trên database PostgreSQL localhost riêng; mỗi lần đều có backup, số lượng seed giữ đúng và không nhân đôi. Đã chạy 24 test H2, 27 test PostgreSQL gồm API/service/repository, startup migration, Hibernate validate và seed/account/schema. Đã thử chặn RLS trên localhost và xác nhận dữ liệu không đổi. Các thử nghiệm không reset database nguồn. Bước backup Supabase ra máy ban đầu bị auto-review từ chối do chưa có sự đồng ý rõ ràng; người dùng sau đó đã cho phép backup cục bộ. Backup nguồn đã tạo và kiểm tra archive thành công (68 bảng public). Reset nguồn vẫn cần xác nhận backend đã dừng và chấp nhận thay dữ liệu bằng seed. Việc reset database đang dùng cần xác nhận target và dừng backend trước.
+
+## Kết quả áp dụng nguồn
+
+Ngày 03/11/2026, người dùng yêu cầu thực hiện reset và sẽ chạy BE sau đó. Đã tạo backup mới, reset commit trên Supabase PostgreSQL 17.6 và kiểm chứng chỉ đọc: 53 entity Hibernate validate qua, 68 bảng ứng dụng/142 FK, 210 sinh viên/420 liên hệ/30 phòng/2 nhân viên/0 đăng ký. Audit không còn 12 cột legacy; đủ FK snapshot/người xử lý. Password seed admin/employee được xác minh. Workspace .env đặt JPA_DDL_AUTO=validate, SQL_INIT_MODE=never, SCHEMA_MIGRATIONS_ENABLED=true. Không khởi động BE thay người dùng. Backup/biên nhận chứa thông tin vận hành nằm trong target/reset, không commit.

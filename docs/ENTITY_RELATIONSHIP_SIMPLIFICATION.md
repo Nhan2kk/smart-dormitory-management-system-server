@@ -6,7 +6,7 @@ Theo yêu cầu reset mới nhất, đã bỏ **12 cột legacy** khỏi code/sc
 
 Bộ seed được chọn: `seed.sql`, `seed_facilities.sql`, `seed_relationship_defaults.sql`. Đã reset localhost hai lần, có backup và transaction rollback khi lỗi, nạp đúng 210 sinh viên/420 liên hệ/30 phòng/2 nhân viên. Đã kiểm tra mật khẩu seed và 27 test PostgreSQL, 24 test H2, gồm API, startup migration, schema và dữ liệu seed.
 
-**Chưa reset database nguồn. Không deploy bản này lên schema cũ.** Startup guard không tự xóa bảng; nó dừng nếu còn cột legacy. Cần thực hiện reset đã chuẩn bị trên đúng target sau khi dừng backend và chấp nhận mất dữ liệu hiện tại. MongoDB/Redis không nằm trong phạm vi reset.
+**Đã reset Supabase nguồn ngày 03/11/2026 theo yêu cầu người dùng, sau backup. Hibernate validate/audit/seed login đều qua.** Startup guard không tự xóa bảng; nó dừng nếu còn cột legacy. Reset nguồn đã hoàn tất: 68 bảng, 142 FK, 210 sinh viên/420 liên hệ/30 phòng/2 nhân viên/0 đăng ký. Workspace .env dùng validate/never; người dùng tự chạy BE. MongoDB/Redis không nằm trong phạm vi reset.
 
 - [Quy trình reset, lệnh chạy và seed](POSTGRES_CLEAN_RESET.md)
 - [Plan đầy đủ và các quyết định](ENTITY_RELATIONSHIP_SIMPLIFICATION_PLAN.md)

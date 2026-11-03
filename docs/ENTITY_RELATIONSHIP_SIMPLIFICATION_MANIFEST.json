@@ -1,9 +1,9 @@
 {
-  "status": "CLEAN_RESET_PREPARED_SOURCE_NOT_RESET",
+  "status": "CLEAN_RESET_APPLIED_VERIFIED",
   "branch": "refactor/simplify-entity-relations",
   "baseCommit": "1f02665",
   "phaseOneCommit": "fa0a3da",
-  "sourcePlanSHA256": "8f7a87e1d7cffc128a9ab976024b6e70be925909b74c61df4b61977d3abf7318",
+  "sourcePlanSHA256": "cc4471b93f45dbfed960ea15013cf073c6f874c9e1994aa60f550cd8ba67891c",
   "entityCount": 53,
   "baselineUniqueRelationships": 135,
   "owningAssociationCount": 113,
@@ -180,7 +180,7 @@
     }
   ],
   "remainingPlannedRemovalCount": 0,
-  "databaseDDLApplied": false,
+  "databaseDDLApplied": true,
   "physicalForeignKeysPreserved": false,
   "figmaModifiedThisImplementation": false,
   "verification": {
@@ -1898,13 +1898,25 @@
     "applicationTableCount": 68,
     "localSuccessfulResets": 2,
     "snapshotForeignKeys": 12,
-    "sourceApplied": false,
+    "sourceApplied": true,
     "backupBeforeApply": true,
     "atomicTransaction": true,
     "externalDependencyRollbackVerified": true,
     "rlsGuardVerified": true,
     "remoteBackupApproval": "APPROVED",
     "sourceBackupCreated": true,
-    "remoteBackupArchiveValidated": true
+    "remoteBackupArchiveValidated": true,
+    "sourcePostgresqlVersion": "17.6",
+    "sourceSnapshotForeignKeys": 12,
+    "sourceForeignKeys": 142,
+    "sourceTables": 68,
+    "sourceStudents": 210,
+    "sourceContacts": 420,
+    "sourceRooms": 30,
+    "sourceEmployees": 2,
+    "sourceRegistrations": 0,
+    "sourceHibernateValidatePassed": true,
+    "sourceSchemaAuditPassed": true,
+    "sourceSeedAccountsVerified": true
   }
 }
