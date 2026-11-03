@@ -2,11 +2,18 @@ package fit.se.smartdormitorymanagementsystemserver.persistence;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.StudentResidencyResolver;
+import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /** Read-only assertions on the explicitly reset local seed database. */
@@ -26,6 +33,15 @@ class CleanSeedSchemaTest {
         assertEquals(2L, jdbc.queryForObject("select count(*) from employees", Long.class));
         assertEquals(0L, jdbc.queryForObject("select count(*) from registrations", Long.class));
         assertEquals(0L, jdbc.queryForObject("""
+                select count(*) from students where status <> 'ACTIVE'
+                or building is not null or floor is not null or room_number is not null or bed_number is not null
+                or start_date is not null or end_date is not null
+                """, Long.class));
+        assertEquals(118L, jdbc.queryForObject("select count(*) from beds", Long.class));
+        assertEquals(0L, jdbc.queryForObject("select count(*) from beds where student_id is not null or status in ('OCCUPIED','RESERVED')", Long.class));
+        assertEquals(0L, jdbc.queryForObject("select count(*) from rooms where status='ACTIVE'", Long.class));
+        assertEquals(8L, jdbc.queryForObject("select count(*) from beds b join rooms r on r.id=b.room_id where b.status='MAINTENANCE' and r.status='MAINTENANCE'", Long.class));
+        assertEquals(0L, jdbc.queryForObject("""
                 select count(*) from information_schema.columns c join (values
                 ('rooms','building_id'),('registrations','room_id'),('check_in_records','room_id'),('check_in_records','student_id'),
                 ('room_checkout_requests','room_id'),('room_transfer_requests','current_room_id'),('room_transfer_requests','desired_room_id'),
@@ -39,5 +55,40 @@ class CleanSeedSchemaTest {
             assertTrue(encoder.matches("123456789", jdbc.queryForObject("select password_hash from users where username=?", String.class, username)));
         }
         assertTrue(encoder.matches("123456789", jdbc.queryForObject("select u.password_hash from users u join students s on s.user_id=u.id limit 1", String.class)));
+    }
+
+    @Test
+    void defaultStudentsResolveAndFilterAsNotRegistered() {
+        var properties = new Properties(); properties.setProperty("user", "entity_test");
+        properties.setProperty("options", "-c default_transaction_read_only=on -c statement_timeout=15000");
+        var factory = new LocalContainerEntityManagerFactoryBean();
+        factory.setDataSource(new DriverManagerDataSource(System.getProperty("entity.clone.jdbc.url"), properties));
+        factory.setPackagesToScan("fit.se.smartdormitorymanagementsystemserver.models");
+        factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "validate",
+                "hibernate.physical_naming_strategy", "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy"));
+        try {
+            factory.afterPropertiesSet();
+            var em = factory.getObject().createEntityManager();
+            try {
+                em.getTransaction().begin();
+                var students = em.createQuery("from Student", Student.class).getResultList();
+                var resolver = new StudentResidencyResolver(em);
+                var statuses = resolver.resolve(students);
+                assertEquals(210, statuses.size());
+                assertTrue(statuses.values().stream().allMatch(StudentResidencyResolver.NOT_REGISTERED::equals));
+                var repository = new JpaRepositoryFactory(em).getRepository(StudentRepository.class);
+                for (String status : StudentResidencyResolver.ALL) {
+                    assertEquals(StudentResidencyResolver.NOT_REGISTERED.equals(status) ? 210L : 0L,
+                            repository.count(resolver.filter(status)), status);
+                }
+                assertEquals(210L, repository.count(resolver.filter("pending")));
+            } finally {
+                if (em.getTransaction().isActive()) em.getTransaction().rollback();
+                em.close();
+            }
+        } finally {
+            factory.destroy();
+        }
     }
 }

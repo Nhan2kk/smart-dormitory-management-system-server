@@ -3,12 +3,9 @@
 -- spring.sql.init.mode=always sẽ chạy lại file này mỗi lần ứng dụng khởi động.
 --
 -- Logic dữ liệu:
---   * Mã phòng (A101, A102, B201, ...) khớp với cột students.room_number đã seed ở seed.sql,
---     để dữ liệu giường (bed) và dữ liệu sinh viên nhất quán với nhau.
---   * Sinh viên có status = RESERVED hoặc INACTIVE (20260003, 20260007, 20260009) không được gán giường
---     nào, đúng với nghiệp vụ: RESERVED = chưa nhận phòng, INACTIVE = đã rời ký túc xá.
---   * Mỗi phòng có nhiều giường theo capacity nhưng chỉ 1 giường có người ở (occupants=1),
---     phản ánh thực tế ký túc xá luôn còn giường trống để xếp phòng mới.
+--   * Tất cả sinh viên bắt đầu chưa đăng ký lưu trú, không tự gán giường.
+--   * Phòng không bảo trì bắt đầu EMPTY; giường tương ứng AVAILABLE.
+--   * Giữ trạng thái MAINTENANCE của phòng và giường đang bảo trì.
 
 -- =====================================================================================
 -- 1. BUILDINGS
@@ -63,7 +60,9 @@ ON CONFLICT (name) DO NOTHING;
 -- 3. ROOMS
 -- =====================================================================================
 INSERT INTO rooms (id, code, floor_id, type, area, capacity, has_bunk_beds, status, price, notes, created_at, updated_at)
-SELECT gen_random_uuid(), rd.code, fl.id, rd.type, rd.area, rd.capacity, rd.has_bunk_beds, rd.status, rd.price, rd.notes, NOW(), NOW()
+SELECT gen_random_uuid(), rd.code, fl.id, rd.type, rd.area, rd.capacity, rd.has_bunk_beds,
+       CASE WHEN rd.status = 'MAINTENANCE' THEN 'MAINTENANCE' ELSE 'EMPTY' END,
+       rd.price, rd.notes, NOW(), NOW()
 FROM (VALUES
     ('A101', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
     ('A102', 'Tòa A', 'T1', 'Phòng 4 người', 18::numeric, 4, TRUE,  'ACTIVE',      1600000::numeric, NULL),
@@ -101,9 +100,8 @@ JOIN floors fl ON fl.building_id = bld.id AND fl.symbol = rd.floor_symbol
 ON CONFLICT (code) DO NOTHING;
 
 -- =====================================================================================
--- 4. BEDS (sinh tự động theo capacity của từng phòng, giường 01 gán cho sinh viên đang ở
---    đúng theo students.room_number đã seed sẵn; các phòng maintenance thì toàn bộ giường
---    ở trạng thái maintenance)
+-- 4. BEDS (sinh theo capacity của phòng, không tự gán sinh viên;
+--    phòng bảo trì thì toàn bộ giường ở trạng thái MAINTENANCE)
 -- =====================================================================================
 INSERT INTO beds (id, code, room_id, status, student_id, created_at, updated_at)
 SELECT
@@ -111,48 +109,14 @@ SELECT
     LPAD(gs::text, 2, '0'),
     r.id,
     CASE
-        WHEN gs = 1 AND rd.occupant_username IS NOT NULL THEN 'OCCUPIED'
-        WHEN rd.default_bed_status IS NOT NULL THEN rd.default_bed_status
+        WHEN r.status = 'MAINTENANCE' THEN 'MAINTENANCE'
         ELSE 'AVAILABLE'
     END,
-    CASE WHEN gs = 1 THEN occ.id ELSE NULL END,
+    NULL,
     NOW(),
     NOW()
-FROM (VALUES
-    ('A101', 4, '22721461', NULL),
-    ('A102', 4, '22715701', NULL),
-    ('A103', 2, '20260005', NULL),
-    ('A104', 4, NULL,       NULL),
-    ('A201', 4, NULL,       NULL),
-    ('A202', 4, NULL,       'MAINTENANCE'),
-    ('A203', 4, '20260001', NULL),
-    ('A204', 2, '20260002', NULL),
-    ('A205', 4, NULL,       NULL),
-    ('A301', 4, NULL,       NULL),
-    ('A302', 4, NULL,       NULL),
-    ('A303', 6, NULL,       NULL),
-    ('B101', 4, NULL,       NULL),
-    ('B102', 4, NULL,       NULL),
-    ('B103', 4, NULL,       NULL),
-    ('B104', 2, NULL,       NULL),
-    ('B201', 4, '20260004', NULL),
-    ('B202', 6, '20260006', NULL),
-    ('B203', 4, NULL,       NULL),
-    ('B204', 4, NULL,       'MAINTENANCE'),
-    ('B301', 4, NULL,       NULL),
-    ('B302', 6, NULL,       NULL),
-    ('C101', 2, NULL,       NULL),
-    ('C102', 4, NULL,       NULL),
-    ('C201', 4, NULL,       NULL),
-    ('C202', 4, NULL,       NULL),
-    ('C203', 2, NULL,       NULL),
-    ('C301', 4, '20260008', NULL),
-    ('C302', 4, '20260010', NULL),
-    ('C303', 6, NULL,       NULL)
-) AS rd(room_code, capacity, occupant_username, default_bed_status)
-JOIN rooms r ON r.code = rd.room_code
-CROSS JOIN LATERAL generate_series(1, rd.capacity) AS gs
-LEFT JOIN users occ ON occ.username = rd.occupant_username
+FROM rooms r
+CROSS JOIN LATERAL generate_series(1, r.capacity) AS gs
 WHERE NOT EXISTS (
     SELECT 1 FROM beds existing
     WHERE existing.room_id = r.id AND existing.code = LPAD(gs::text, 2, '0')

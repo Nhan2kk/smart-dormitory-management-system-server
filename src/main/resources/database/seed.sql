@@ -340,6 +340,8 @@ ON CONFLICT (id) DO UPDATE SET
     role = EXCLUDED.role,
     is_active = EXCLUDED.is_active;
 
+-- Default profiles have not registered for a stay: no room, bed or stay dates.
+-- ACTIVE is the profile default; residency is computed separately by StudentResidencyResolver.
 INSERT INTO students (
     user_id, student_code, status, faculty, course, room_number, cccd,
     start_date, end_date, notes, education_system, enrollment_date,
@@ -353,19 +355,13 @@ INSERT INTO students (
 SELECT
     user_data.id,
     seed.payload ->> 'studentCode',
-    COALESCE(
-        NULLIF(seed.payload ->> 'studentStatus', ''),
-        CASE
-            WHEN COALESCE(seed.payload #>> '{accountInfo,status}', 'active') = 'active' THEN 'ACTIVE'
-            ELSE 'INACTIVE'
-        END
-    ),
+    'ACTIVE',
     seed.payload #>> '{academicInfo,faculty}',
     seed.payload #>> '{academicInfo,course}',
-    seed.payload #>> '{dormitoryInfo,roomNumber}',
+    NULL,
     seed.payload #>> '{identification,documentNumber}',
-    NULLIF(seed.payload #>> '{dormitoryInfo,startDate}', '')::DATE,
-    NULLIF(seed.payload #>> '{dormitoryInfo,endDate}', '')::DATE,
+    NULL::DATE,
+    NULL::DATE,
     seed.payload ->> 'notes',
     seed.payload #>> '{academicInfo,educationSystem}',
     NULLIF(seed.payload #>> '{academicInfo,enrollmentDate}', '')::DATE,
@@ -393,9 +389,9 @@ SELECT
     seed.payload #>> '{paymentInfo,accountNumber}',
     seed.payload #>> '{paymentInfo,bankName}',
     seed.payload #>> '{paymentInfo,bankBranch}',
-    seed.payload #>> '{dormitoryInfo,building}',
-    NULLIF(seed.payload #>> '{dormitoryInfo,floor}', '')::INTEGER,
-    seed.payload #>> '{dormitoryInfo,bedNumber}',
+    NULL,
+    NULL::INTEGER,
+    NULL,
     NULLIF(seed.payload ->> 'updatedAt', '')::TIMESTAMPTZ
 FROM student_seed_import seed
 JOIN users user_data ON user_data.username = seed.payload ->> 'studentCode'

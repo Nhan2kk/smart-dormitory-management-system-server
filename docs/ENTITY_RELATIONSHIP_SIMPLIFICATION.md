@@ -4,7 +4,7 @@ Nhánh `refactor/simplify-entity-relations`. Code giữ 53 entity, bỏ 24 assoc
 
 Theo yêu cầu reset mới nhất, đã bỏ **12 cột legacy** khỏi code/schema mới, không còn duy trì các cột/FK trùng để rollback. Snapshot tòa/tầng vẫn giữ và có 12 FK bảo vệ lịch sử; phòng đi qua giường hoặc hóa đơn, sinh viên biên bản đi qua đăng ký gốc. Bốn quan hệ người xử lý hỗ trợ Employee/Admin qua User, giữ username snapshot trong JSON API.
 
-Bộ seed được chọn: `seed.sql`, `seed_facilities.sql`, `seed_relationship_defaults.sql`. Đã reset localhost hai lần, có backup và transaction rollback khi lỗi, nạp đúng 210 sinh viên/420 liên hệ/30 phòng/30 thiết bị IoT/2 nhân viên. Đã kiểm tra mật khẩu seed và 28 test PostgreSQL, 24 test H2, gồm API, startup migration, schema và dữ liệu seed.
+Bộ seed được chọn: `seed.sql`, `seed_facilities.sql`, `seed_relationship_defaults.sql`. Đã kiểm chứng reset localhost, có backup và transaction rollback khi lỗi, nạp đúng 210 sinh viên/420 liên hệ/30 phòng/30 thiết bị IoT/2 nhân viên. Build và 29 test PostgreSQL gần nhất đều qua, gồm API, startup migration, schema, dữ liệu seed và trạng thái lưu trú; trước đó 24 test H2 đã qua.
 
 **Đã reset Supabase nguồn ngày 03/11/2026 theo yêu cầu người dùng, sau backup. Hibernate validate/audit/seed login đều qua.** Startup guard không tự xóa bảng; nó dừng nếu còn cột legacy. Reset nguồn đã hoàn tất: 68 bảng, 142 FK, 210 sinh viên/420 liên hệ/30 phòng/30 thiết bị IoT/2 nhân viên/0 đăng ký. Workspace .env dùng validate/never; người dùng tự chạy BE. MongoDB/Redis không nằm trong phạm vi reset.
 
@@ -17,3 +17,5 @@ Bộ seed được chọn: `seed.sql`, `seed_facilities.sql`, `seed_relationship
 Rollback sau reset cần backup và code/schema tương thích; không chỉ chuyển về artifact cũ vì các cột legacy đã bị bỏ.
 
 Đã khôi phục đủ 30 thiết bị từ backup sau khi phát hiện chúng không có trong seed SQL ban đầu; đã bổ sung seed và kiểm thử giữ cấu hình thiết bị qua các lần khởi động BE.
+
+Theo yêu cầu tiếp theo, đã đưa toàn bộ 210 sinh viên trên Supabase về chưa lưu trú (`not_registered`) sau backup: không còn vị trí/ngày lưu trú hoặc giường được gán/giữ chỗ. Giữ nguyên tài khoản, liên hệ, thiết bị và trạng thái bảo trì. Seed mặc định cũng bắt đầu ở trạng thái này; resolver và bộ lọc được kiểm chứng chỉ đọc trên nguồn.

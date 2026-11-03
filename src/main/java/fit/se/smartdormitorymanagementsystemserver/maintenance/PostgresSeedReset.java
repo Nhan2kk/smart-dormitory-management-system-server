@@ -118,6 +118,19 @@ public final class PostgresSeedReset {
                     }
                     System.out.println("Verified: 210 students, 420 contacts, 30 rooms, 30 IoT devices, 0 registrations.");
                 }
+                try (var statement = connection.createStatement(); var result = statement.executeQuery("""
+                        select (select count(*) from students where status <> 'ACTIVE' or building is not null
+                                or floor is not null or room_number is not null or bed_number is not null
+                                or start_date is not null or end_date is not null),
+                               (select count(*) from beds where student_id is not null or status in ('OCCUPIED','RESERVED')),
+                               (select count(*) from rooms where status='ACTIVE')
+                        """)) {
+                    result.next();
+                    if (result.getLong(1) != 0 || result.getLong(2) != 0 || result.getLong(3) != 0) {
+                        throw new IllegalStateException("Seed must start without student residency; entire reset rolled back");
+                    }
+                    System.out.println("Verified: all students not registered, no assigned/reserved beds, maintenance retained.");
+                }
                 connection.commit();
                 System.out.println("RESET COMMITTED. PostgreSQL application tables recreated and default seeds loaded.");
             } catch (Exception failure) {

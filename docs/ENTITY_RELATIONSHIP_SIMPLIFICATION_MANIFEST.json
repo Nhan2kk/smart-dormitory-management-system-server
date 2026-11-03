@@ -1898,7 +1898,7 @@
       "seed_relationship_defaults.sql"
     ],
     "applicationTableCount": 68,
-    "localSuccessfulResets": 2,
+    "localSuccessfulResets": 3,
     "snapshotForeignKeys": 12,
     "sourceApplied": true,
     "backupBeforeApply": true,
@@ -1923,6 +1923,13 @@
     "sourceIotDevices": 30,
     "sourceDevicesRestoredFromBackup": true,
     "sourceDeviceRoomLinksVerified": 30,
-    "defaultSeedIncludesIot": true
+    "defaultSeedIncludesIot": true,
+    "defaultSeedResidencyStatus": "not_registered",
+    "sourceStudentsNotRegistered": 210,
+    "sourceAssignedBeds": 0,
+    "sourceOccupiedOrReservedBeds": 0,
+    "sourceMaintenanceBeds": 8,
+    "sourceResidencyResolverAndFiltersVerified": true,
+    "latestPostgresqlTestsPassed": 29
   }
 }
