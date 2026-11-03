@@ -201,3 +201,56 @@ WHERE NOT EXISTS (
     SELECT 1 FROM asset_maintenance_records existing
     WHERE existing.asset_id = a.id AND existing.description = md.description
 );
+
+-- 7. DEFAULT IOT DEVICES: the same 30 identities as IotDeviceService startup defaults.
+-- Run after rooms. Existing registrations/configuration are never overwritten.
+INSERT INTO iot_devices (
+    id, device_id, name, type, room_id, room_code, physical_installed, building_code, floor,
+    ip_address, mac_address, firmware_version, status, notes, created_at, updated_at, last_ping_at
+)
+SELECT gen_random_uuid(), 'ESP32_IOT_' || lpad(d.ordinal::text,2,'0'),
+    'Bộ đo điện nước thông minh P.' || d.room_code, 'ENERGY_WATER_METER', r.id, r.code,
+    d.mode='REAL', d.building_code, d.floor,
+    '192.168.1.' || (149+d.ordinal)::text,
+    '24:6F:28:B2:' || upper(lpad(to_hex(d.ordinal/256),2,'0')) || ':' || upper(lpad(to_hex(d.ordinal%256),2,'0')),
+    'v1.2.0-pzem-flow', CASE WHEN d.mode='REAL' THEN 'ONLINE' ELSE d.mode END,
+    CASE d.mode
+        WHEN 'REAL' THEN 'Thiết bị PHẦN CỨNG THẬT ESP32 + PZEM-004T + YF-S201 gắn tại phòng ' || r.code
+        WHEN 'OFFLINE' THEN 'Thiết bị tạm ngắt kết nối do phòng đang bảo trì kỹ thuật'
+        WHEN 'WARNING' THEN 'Thiết bị ghi nhận cảnh báo bất thường rò rỉ nước đêm'
+        ELSE 'Module công tơ điện nước thông minh IoT phòng ' || r.code
+    END, NOW(), NOW(), NOW()
+FROM (VALUES
+    (1,'A101','A',1,'REAL'),
+    (2,'A102','A',1,'ONLINE'),
+    (3,'A103','A',1,'ONLINE'),
+    (4,'A104','A',1,'ONLINE'),
+    (5,'A201','A',2,'ONLINE'),
+    (6,'A202','A',2,'OFFLINE'),
+    (7,'A203','A',2,'ONLINE'),
+    (8,'A204','A',2,'ONLINE'),
+    (9,'A205','A',2,'WARNING'),
+    (10,'A301','A',3,'ONLINE'),
+    (11,'A302','A',3,'ONLINE'),
+    (12,'A303','A',3,'ONLINE'),
+    (13,'B101','B',1,'ONLINE'),
+    (14,'B102','B',1,'ONLINE'),
+    (15,'B103','B',1,'ONLINE'),
+    (16,'B104','B',1,'ONLINE'),
+    (17,'B201','B',2,'ONLINE'),
+    (18,'B202','B',2,'ONLINE'),
+    (19,'B203','B',2,'ONLINE'),
+    (20,'B204','B',2,'OFFLINE'),
+    (21,'B301','B',3,'ONLINE'),
+    (22,'B302','B',3,'ONLINE'),
+    (23,'C101','C',1,'ONLINE'),
+    (24,'C102','C',1,'ONLINE'),
+    (25,'C201','C',2,'ONLINE'),
+    (26,'C202','C',2,'ONLINE'),
+    (27,'C203','C',2,'ONLINE'),
+    (28,'C301','C',3,'ONLINE'),
+    (29,'C302','C',3,'ONLINE'),
+    (30,'C303','C',3,'ONLINE')
+) d(ordinal,room_code,building_code,floor,mode)
+JOIN rooms r ON r.code=d.room_code
+ON CONFLICT (device_id) DO NOTHING;

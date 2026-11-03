@@ -20,6 +20,9 @@ class CleanSeedSchemaTest {
         assertEquals(210L, jdbc.queryForObject("select count(*) from students", Long.class));
         assertEquals(420L, jdbc.queryForObject("select count(*) from student_emergency_contacts", Long.class));
         assertEquals(30L, jdbc.queryForObject("select count(*) from rooms", Long.class));
+        assertEquals(30L, jdbc.queryForObject("select count(*) from iot_devices", Long.class));
+        assertEquals(30L, jdbc.queryForObject("select count(*) from iot_devices d join rooms r on r.id=d.room_id and r.code=d.room_code", Long.class));
+        assertEquals(1L, jdbc.queryForObject("select count(*) from iot_devices where physical_installed", Long.class));
         assertEquals(2L, jdbc.queryForObject("select count(*) from employees", Long.class));
         assertEquals(0L, jdbc.queryForObject("select count(*) from registrations", Long.class));
         assertEquals(0L, jdbc.queryForObject("""

@@ -49,7 +49,7 @@ public class IotDeviceService {
         this.residencyRecordRepository = residencyRecordRepository;
     }
 
-    /** Khi chưa có thiết bị: tạo sẵn thiết bị cho các phòng KTX (dữ liệu khởi tạo). */
+    /** Add missing default devices without overwriting registered device configuration. */
     @PostConstruct
     public void seedInitialDevicesIfEmpty() {
         // Cấu hình gắn thiết bị ESP IoT cho toàn bộ 30 phòng KTX
@@ -98,11 +98,22 @@ public class IotDeviceService {
             String mode = roomDefs[i][3];
 
             String deviceId = String.format("ESP32_IOT_%02d", i + 1);
-            IotDevice dev = iotDeviceRepository.findByDeviceId(deviceId).orElseGet(IotDevice::new);
+            IotDevice existing = iotDeviceRepository.findByDeviceId(deviceId).orElse(null);
+            if (existing != null) {
+                if (existing.getRoom() == null && existing.getRoomCode() != null) {
+                    roomRepository.findByCodeIgnoreCase(existing.getRoomCode()).ifPresent(room -> {
+                        existing.setRoom(room);
+                        iotDeviceRepository.save(existing);
+                    });
+                }
+                continue;
+            }
+            IotDevice dev = new IotDevice();
             dev.setDeviceId(deviceId);
             dev.setName("Bộ đo điện nước thông minh P." + roomCode);
             dev.setType("ENERGY_WATER_METER");
             dev.setRoomCode(roomCode);
+            dev.setRoom(roomRepository.findByCodeIgnoreCase(roomCode).orElse(null));
             dev.setPhysicalInstalled("REAL".equals(mode) || dev.isPhysicalInstalled());
             dev.setBuildingCode(buildingCode);
             dev.setFloor(floor);

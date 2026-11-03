@@ -645,6 +645,27 @@ class EntityRelationshipSimplificationTest {
     }
 
     @Test
+    void iotStartupAddsMissingDefaultsWithoutOverwritingRegisteredDevices() throws Exception {
+        var room = room(floor(building("A"))); room.setCode("A101");
+        var existing = new IotDevice(); existing.setDeviceId("ESP32_IOT_01"); existing.setName("Custom meter");
+        existing.setRoomCode("A101"); existing.setFirmwareVersion("custom-firmware"); existing.setIpAddress("10.0.0.8");
+        existing.setPhysicalInstalled(false); existing.setStatus(IotDeviceStatus.OFFLINE);
+        var lastPing = java.time.OffsetDateTime.parse("2026-01-01T00:00:00Z"); existing.setLastPingAt(lastPing);
+        em.persist(existing); em.flush();
+        var service = testService(fit.se.smartdormitorymanagementsystemserver.service.IotDeviceService.class, Map.of());
+        service.seedInitialDevicesIfEmpty(); em.flush();
+        service.seedInitialDevicesIfEmpty(); em.flush(); em.clear();
+        var devices = new JpaRepositoryFactory(em).getRepository(IotDeviceRepository.class);
+        assertEquals(30, devices.count());
+        var loaded = devices.findByDeviceId("ESP32_IOT_01").orElseThrow();
+        assertEquals(existing.getId(), loaded.getId()); assertEquals("Custom meter", loaded.getName());
+        assertEquals("custom-firmware", loaded.getFirmwareVersion()); assertEquals("10.0.0.8", loaded.getIpAddress());
+        assertFalse(loaded.isPhysicalInstalled()); assertEquals(IotDeviceStatus.OFFLINE, loaded.getStatus());
+        assertEquals(lastPing.toInstant(), loaded.getLastPingAt().toInstant()); assertEquals(room.getId(), loaded.roomId());
+        assertEquals(30, service.getDevices(0, 50, null, null, null).totalElements());
+    }
+
+    @Test
     void processorRelationsAreOptionalLazyAndDoNotCascadeUserLifecycle() throws Exception {
         for (var type : List.of(Registration.class, RoomTransferRequest.class, RoomCheckoutRequest.class, SupportMaintenanceRequest.class)) {
             var field = type.getDeclaredField("processedByUser");

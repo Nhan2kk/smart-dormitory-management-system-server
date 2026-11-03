@@ -228,3 +228,7 @@ Giữ các snapshot building/floor lịch sử và bổ sung 12 FK để không 
 Đã thử reset localhost hai lần thành công, nạp đúng 210 sinh viên, 420 liên hệ, 30 phòng và 2 nhân viên; tài khoản/mật khẩu seed dùng được. 27 test PostgreSQL và 24 test H2 qua. Thử phụ thuộc FK từ schema ngoài đã chặn reset, rollback giữ nguyên 210 sinh viên và bản ghi ngoài phạm vi.
 
 Database nguồn đã được reset theo yêu cầu rõ ràng của người dùng ngày 03/11/2026, sau backup mới. Đã xác nhận Hibernate validate cho 53 entity, 210 sinh viên/420 liên hệ/30 phòng/2 nhân viên/0 đăng ký, 142 FK; audit schema và password seed đều qua. Workspace .env đã đặt validate/never để BE khởi động không xóa seed. Người dùng sẽ tự chạy BE sau reset. Chi tiết: [POSTGRES_CLEAN_RESET.md](POSTGRES_CLEAN_RESET.md).
+
+## 13. Khắc phục thiếu seed IoT
+
+Đã khôi phục đúng 30 thiết bị từ backup trước reset, nối lại room_id theo mã phòng mới và giữ cấu hình cũ. Seed cơ sở vật chất hiện bao gồm 30 thiết bị; reset xác minh số lượng này. IotDeviceService chỉ bổ sung thiết bị còn thiếu và liên kết phòng thiếu, không ghi đè cấu hình/lastPingAt khi BE khởi động. Không reset lại nguồn trong bước sửa này.

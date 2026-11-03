@@ -111,12 +111,12 @@ public final class PostgresSeedReset {
                 for (String seed : SEEDS) { phase = seed; execute(connection, resource("database/" + seed)); }
                 phase = "verify seed";
                 try (var statement = connection.createStatement(); var result = statement.executeQuery(
-                        "select (select count(*) from students), (select count(*) from student_emergency_contacts), (select count(*) from rooms), (select count(*) from registrations)")) {
+                        "select (select count(*) from students), (select count(*) from student_emergency_contacts), (select count(*) from rooms), (select count(*) from registrations), (select count(*) from iot_devices)")) {
                     result.next();
-                    if (result.getLong(1) != 210 || result.getLong(2) != 420 || result.getLong(3) != 30 || result.getLong(4) != 0) {
+                    if (result.getLong(1) != 210 || result.getLong(2) != 420 || result.getLong(3) != 30 || result.getLong(4) != 0 || result.getLong(5) != 30) {
                         throw new IllegalStateException("Unexpected seed counts; entire reset rolled back");
                     }
-                    System.out.println("Verified: 210 students, 420 contacts, 30 rooms, 0 registrations.");
+                    System.out.println("Verified: 210 students, 420 contacts, 30 rooms, 30 IoT devices, 0 registrations.");
                 }
                 connection.commit();
                 System.out.println("RESET COMMITTED. PostgreSQL application tables recreated and default seeds loaded.");

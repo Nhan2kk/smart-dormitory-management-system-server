@@ -39,17 +39,23 @@ Backup chứa dữ liệu ứng dụng hiện tại, nằm trong `target` và kh
 
 ## Kết quả seed mong đợi
 
-- 210 sinh viên, 420 liên hệ khẩn cấp, 30 phòng, 2 hồ sơ nhân viên.
+- 210 sinh viên, 420 liên hệ khẩn cấp, 30 phòng, 30 thiết bị IoT, 2 hồ sơ nhân viên.
 - Đơn đăng ký/lưu trú/chuyển/trả phòng bắt đầu trống; cơ sở vật chất được nạp theo seed. Seed gốc có 7 giường gán sinh viên mẫu nhưng không có lịch sử đăng ký/lưu trú tương ứng; các luồng cần lịch sử phải tạo qua API trước hoặc bổ sung seed nghiệp vụ riêng. Quy trình này không tự tạo giao dịch tài chính giả.
 - Tài khoản mẫu: `admin`, `employee01`, sinh viên đăng nhập bằng MSSV; password seed chung `123456789`. Các kiểm thử đã xác minh BCrypt của cả ba nhóm.
-- 12 cột legacy không tồn tại; 12 FK snapshot và 4 FK người xử lý hợp lệ.
+- 12 cột legacy không tồn tại; 12 FK snapshot và 4 FK người xử lý hợp lệ. Reset phải kiểm tra đủ 30 thiết bị IoT và liên kết đúng phòng.
 
 Không dùng `seed_current.sql` trong quy trình này. Seed mặc định đã được sửa để không tạo lại `rooms.building_id`.
 
 ## Kiểm chứng
 
-Đã reset thành công hai lần trên database PostgreSQL localhost riêng; mỗi lần đều có backup, số lượng seed giữ đúng và không nhân đôi. Đã chạy 24 test H2, 27 test PostgreSQL gồm API/service/repository, startup migration, Hibernate validate và seed/account/schema. Đã thử chặn RLS trên localhost và xác nhận dữ liệu không đổi. Các thử nghiệm không reset database nguồn. Bước backup Supabase ra máy ban đầu bị auto-review từ chối do chưa có sự đồng ý rõ ràng; người dùng sau đó đã cho phép backup cục bộ. Backup nguồn đã tạo và kiểm tra archive thành công (68 bảng public). Reset nguồn vẫn cần xác nhận backend đã dừng và chấp nhận thay dữ liệu bằng seed. Việc reset database đang dùng cần xác nhận target và dừng backend trước.
+Đã reset thành công hai lần trên database PostgreSQL localhost riêng; mỗi lần đều có backup, số lượng seed giữ đúng và không nhân đôi. Đã chạy 24 test H2, 28 test PostgreSQL gồm API/service/repository, startup migration, Hibernate validate và seed/account/schema. Đã thử chặn RLS trên localhost và xác nhận dữ liệu không đổi. Các thử nghiệm không reset database nguồn. Bước backup Supabase ra máy ban đầu bị auto-review từ chối do chưa có sự đồng ý rõ ràng; người dùng sau đó đã cho phép backup cục bộ. Backup nguồn đã tạo và kiểm tra archive thành công (68 bảng public). Reset nguồn vẫn cần xác nhận backend đã dừng và chấp nhận thay dữ liệu bằng seed. Việc reset database đang dùng cần xác nhận target và dừng backend trước.
 
 ## Kết quả áp dụng nguồn
 
 Ngày 03/11/2026, người dùng yêu cầu thực hiện reset và sẽ chạy BE sau đó. Đã tạo backup mới, reset commit trên Supabase PostgreSQL 17.6 và kiểm chứng chỉ đọc: 53 entity Hibernate validate qua, 68 bảng ứng dụng/142 FK, 210 sinh viên/420 liên hệ/30 phòng/2 nhân viên/0 đăng ký. Audit không còn 12 cột legacy; đủ FK snapshot/người xử lý. Password seed admin/employee được xác minh. Workspace .env đặt JPA_DDL_AUTO=validate, SQL_INIT_MODE=never, SCHEMA_MIGRATIONS_ENABLED=true. Không khởi động BE thay người dùng. Backup/biên nhận chứa thông tin vận hành nằm trong target/reset, không commit.
+
+## Bổ sung thiết bị IoT sau reset
+
+Bộ seed SQL ban đầu bỏ sót 30 thiết bị vốn do IotDeviceService tạo khi BE khởi động. Đã khôi phục đúng 30 bản ghi từ backup trước reset vào Supabase, giữ ID/cấu hình/lịch sử ping và remap room_id theo room_code của 30 phòng mới. Không reset lại database.
+
+Đã bổ sung cùng 30 mã ESP32_IOT_01..30 vào seed_facilities.sql, nối room_id ngay lúc seed; reset phải kiểm tra đủ 30 thiết bị. Khởi động BE chỉ bổ sung mã còn thiếu, không ghi đè tên, trạng thái, firmware, IP/MAC, cờ phần cứng và lastPingAt của thiết bị hiện có. Liên kết phòng thiếu có thể được bổ sung theo room_code.
