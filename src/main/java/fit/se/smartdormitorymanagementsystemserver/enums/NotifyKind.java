@@ -6,5 +6,6 @@ public enum NotifyKind {
     SUCCESS,
     WARNING,
     DANGER,
-    SYSTEM
+    SYSTEM,
+    CHAT
 }

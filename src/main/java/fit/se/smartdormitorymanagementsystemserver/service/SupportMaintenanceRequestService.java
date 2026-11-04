@@ -117,6 +117,30 @@ public class SupportMaintenanceRequestService {
     }
 
     /** Tạo yêu cầu sửa chữa cho tài sản có vấn đề khi nhận phòng. */
+    @Transactional
+    public SupportMaintenanceRequestResponse createFromChat(Student student, String title, String description, List<String> attachmentIds) {
+        currentUserService.requireStaff();
+        attachmentService.validateExists(attachmentIds);
+        ResidencyRecord residency = residencyRecordService.findCurrent(student.getId())
+                .filter(r -> r.getRoom() != null)
+                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "Sinh viên chưa có phòng để tạo yêu cầu bảo trì"));
+        SupportMaintenanceRequest request = new SupportMaintenanceRequest();
+        applyStudentSnapshot(request, student);
+        request.setTitle(title); request.setDescription(description);
+        request.setIssueType(SupportMaintenanceIssueType.OTHER);
+        request.setIssueLocation(IssueLocation.ROOM);
+        request.setPriority(SupportMaintenancePriority.MEDIUM);
+        request.setSource(SupportMaintenanceSource.STUDENT_SUBMITTED);
+        request.setBuilding(locations.building(residency.getLocationSnapshot()));
+        request.setRoom(residency.getRoom());
+        request.getAttachmentIds().addAll(attachmentIds);
+        SupportMaintenanceRequest saved = requestRepository.save(request);
+        notifyStaff(saved, "SUBMITTED", "Yêu cầu sửa chữa từ chat", "Nhân viên đã tạo yêu cầu từ cuộc trò chuyện hỗ trợ.");
+        notifyStudent(saved, "SUBMITTED", "Đã tạo yêu cầu sửa chữa", "BQL đã ghi nhận yêu cầu từ cuộc trò chuyện hỗ trợ.", NotifyKind.INFO);
+        return toResponse(saved);
+    }
+
+    /** Tạo yêu cầu sửa chữa cho tài sản có vấn đề khi nhận phòng. */
     public SupportMaintenanceRequest createFromCheckIn(
             Student student, ResidencyRecord residency, Asset asset, String note) {
         SupportMaintenanceRequest request = new SupportMaintenanceRequest();

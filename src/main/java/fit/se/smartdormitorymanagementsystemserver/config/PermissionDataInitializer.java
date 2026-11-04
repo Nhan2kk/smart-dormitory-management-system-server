@@ -32,6 +32,21 @@ public class PermissionDataInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         initializeRole(UserRole.EMPLOYEE, PermissionCatalog.DEFAULT_EMPLOYEE_CODES);
         initializeRole(UserRole.STUDENT, PermissionCatalog.STUDENT_ASSIGNABLE_CODES);
+        // One-time additive upgrade for existing installations, preserving later admin revocations.
+        String chatUpgrade = "RBAC_STUDENT_CHAT_V1";
+        if (!configurationRepository.existsById(chatUpgrade)) {
+            PermissionConfiguration marker = new PermissionConfiguration();
+            marker.setId(chatUpgrade);
+            configurationRepository.save(marker);
+            if (repository.findByRole(UserRole.STUDENT).stream().noneMatch(p ->
+                    p.getPermissionCode().equals(fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes.CHAT_USE))) {
+                RolePermission permission = new RolePermission();
+                permission.setRole(UserRole.STUDENT);
+                permission.setPermissionCode(fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes.CHAT_USE);
+                permission.setConfiguration(configurationRepository.findById(PermissionCatalog.configurationId(UserRole.STUDENT)).orElseThrow());
+                repository.save(permission);
+            }
+        }
     }
 
     /** Quyền mặc định do hệ thống cấp: không có người cấp, thuộc bộ cấu hình RBAC của vai trò. */

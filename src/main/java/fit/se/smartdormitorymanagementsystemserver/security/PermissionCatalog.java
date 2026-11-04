@@ -15,6 +15,9 @@ public final class PermissionCatalog {
     public record Definition(String code, String group, String name, String description) {}
 
     public static final List<Definition> ALL = List.of(
+            permission(PermissionCodes.CHAT_USE, "Tin nhắn hỗ trợ", "Sinh viên nhắn ban quản lý"),
+            permission(PermissionCodes.CHAT_READ, "Tin nhắn hỗ trợ", "Xem hộp thư hỗ trợ"),
+            permission(PermissionCodes.CHAT_REPLY, "Tin nhắn hỗ trợ", "Trả lời và xử lý cuộc trò chuyện"),
             permission(PermissionCodes.DASHBOARD_READ, "Tổng quan", "Xem bảng điều khiển"),
             permission(PermissionCodes.STUDENT_READ, "Sinh viên", "Xem thông tin sinh viên"),
             permission(PermissionCodes.STUDENT_UPDATE, "Sinh viên", "Cập nhật thông tin sinh viên"),
@@ -84,6 +87,7 @@ public final class PermissionCatalog {
 
     /** Permissions that can be applied to endpoints in the student portal. */
     public static final Set<String> STUDENT_ASSIGNABLE_CODES = Set.of(
+            PermissionCodes.CHAT_USE,
             PermissionCodes.DASHBOARD_READ,
             PermissionCodes.STUDENT_READ,
             PermissionCodes.STUDENT_UPDATE,
@@ -101,6 +105,8 @@ public final class PermissionCatalog {
     public static final Set<String> EMPLOYEE_ASSIGNABLE_CODES = ALL.stream()
             .map(Definition::code)
             .filter(code -> !PermissionCodes.ACCESS_CONTROL_MANAGE.equals(code))
+            // Student-only: messaging staff is meaningless for an employee account.
+            .filter(code -> !PermissionCodes.CHAT_USE.equals(code))
             .collect(Collectors.toUnmodifiableSet());
 
     /** Các mã quyền được phép gán cho một vai trò. */

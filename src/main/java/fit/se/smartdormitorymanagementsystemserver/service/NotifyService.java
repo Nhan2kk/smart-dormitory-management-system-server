@@ -60,6 +60,23 @@ public class NotifyService {
     }
 
     /** Gửi thông báo trực tiếp tới người nhận đã chọn; ghi nhật ký. */
+    public void createChatNotify(String conversationId, User recipient) {
+        // One durable notification per conversation, refreshed and marked unread after a new reply.
+        Notify draft = buildNotify(NotifySourceType.SYSTEM, "CHAT:" + conversationId,
+                "Ban quản lý đã trả lời", "Bạn có tin nhắn hỗ trợ mới từ ban quản lý.", NotifyKind.CHAT,
+                NotificationPriority.NORMAL, "/chat", false, null, null, recipient, Instant.now());
+        Notify saved = mongoTemplate.findAndModify(Query.query(Criteria.where("_id").is(draft.getId())),
+                new Update().setOnInsert("recipientId", recipient.getId()).setOnInsert("recipientUsername", recipient.getUsername())
+                        .setOnInsert("sourceType", NotifySourceType.SYSTEM).setOnInsert("sourceId", draft.getSourceId())
+                        .set("title", draft.getTitle()).set("content", draft.getContent()).set("kind", NotifyKind.CHAT)
+                        .set("priority", NotificationPriority.NORMAL).set("targetPath", "/chat").unset("readAt")
+                        .set("createdAt", Instant.now()),
+                org.springframework.data.mongodb.core.FindAndModifyOptions.options().upsert(true).returnNew(true), Notify.class);
+        try { messagingTemplate.convertAndSendToUser(recipient.getUsername(), "/queue/notifies", NotifyResponse.from(saved)); }
+        catch (RuntimeException exception) { log.warn("Cannot push chat notification {}", draft.getId()); }
+    }
+
+    /** Gửi thông báo trực tiếp tới người nhận đã chọn; ghi nhật ký. */
     public NotifyDispatchResponse createDirect(DirectNotifyRequest request) {
         User creator = currentUserService.requireCurrentUser();
         requireManager(creator);

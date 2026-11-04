@@ -100,9 +100,19 @@ public class AccessControlService {
                 .toList();
     }
 
-    /** Thay quyền của vai trò (không sửa được ADMIN); ghi người cấp, nhật ký và báo cho người dùng của vai trò. */
+    /** Thay quyền của vai trò và áp dụng quyền mới cho mọi người thuộc vai trò (hành vi mặc định). */
     @Transactional
     public RoleAccessResponse updateRolePermissions(UserRole role, Set<String> requestedCodes) {
+        return updateRolePermissions(role, requestedCodes, true);
+    }
+
+    /**
+     * Thay quyền của vai trò (không sửa được ADMIN); ghi người cấp, nhật ký và báo cho người dùng của vai trò.
+     * Với EMPLOYEE, {@code applyToUsers=false} nghĩa là quyền vừa bật chỉ "cho phép" ở vai trò:
+     * không nhân viên nào tự có, admin cấp riêng từng người sau.
+     */
+    @Transactional
+    public RoleAccessResponse updateRolePermissions(UserRole role, Set<String> requestedCodes, boolean applyToUsers) {
         if (role == UserRole.ADMIN) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
@@ -139,6 +149,9 @@ public class AccessControlService {
         }
         Set<String> grantedPermissions = difference(requestedCodes, before);
         Set<String> revokedPermissions = difference(before, requestedCodes);
+        if (role == UserRole.EMPLOYEE && !grantedPermissions.isEmpty()) {
+            distributeGrantedEmployeePermissions(before, requestedCodes, grantedPermissions, applyToUsers, actor);
+        }
         if (!grantedPermissions.isEmpty() || !revokedPermissions.isEmpty()) {
             notifier.users("RBAC:ROLE:" + role + ":" + UUID.randomUUID(),
                     userRepository.findByRole(role).stream().map(User::getId).toList(),
@@ -216,31 +229,7 @@ public class AccessControlService {
         }
 
         Set<String> before = permissionService.getEffectivePermissions(target);
-        userPermissionRepository.deleteByUser_Id(userId);
-        userPermissionRepository.flush();
-        PermissionCatalog.orderedCodes(requestedCodes).forEach(code -> {
-            UserPermission permission = new UserPermission();
-            permission.setUser(target);
-            permission.setPermissionCode(code);
-            permission.setGrantedBy(actor);
-            userPermissionRepository.save(permission);
-        });
-
-        UserPermissionConfiguration configuration = userPermissionConfigurationRepository.findById(userId).orElse(null);
-        boolean newConfiguration = configuration == null;
-        if (newConfiguration) {
-            configuration = new UserPermissionConfiguration();
-            configuration.setUser(target);
-        }
-        configuration.setConfiguredBy(actor);
-        configuration.setConfiguredAt(OffsetDateTime.now(ZoneOffset.UTC));
-        // Assigned shared IDs are not a reliable isNew signal. Persist the first configuration;
-        // updating an already managed one avoids Hibernate's transient @MapsId merge path.
-        if (newConfiguration) {
-            entityManager.persist(configuration);
-        } else {
-            userPermissionConfigurationRepository.save(configuration);
-        }
+        replaceIndividualPermissions(target, requestedCodes, actor);
 
         Set<String> effectivePermissions = PermissionCatalog.orderedCodes(requestedCodes);
         if (!before.equals(effectivePermissions)) {
@@ -261,6 +250,57 @@ public class AccessControlService {
                         "grantedPermissions", difference(effectivePermissions, before),
                         "revokedPermissions", difference(before, effectivePermissions)));
         return UserAccessResponse.from(target, effectivePermissions);
+    }
+
+    /**
+     * Phân phối quyền vừa bật ở vai trò EMPLOYEE.
+     * Áp dụng cho tất cả: nhân viên đã có cấu hình riêng được thêm quyền mới (người chưa có cấu hình tự nhận theo vai trò).
+     * Chỉ bật ở vai trò: nhân viên chưa có cấu hình riêng được chốt lại bộ quyền đang có, nên không ai tự nhận quyền mới.
+     */
+    private void distributeGrantedEmployeePermissions(
+            Set<String> before, Set<String> requestedCodes, Set<String> grantedCodes, boolean applyToUsers, User actor) {
+        for (User employee : userRepository.findByRole(UserRole.EMPLOYEE)) {
+            boolean configured = userPermissionConfigurationRepository.existsById(employee.getId());
+            if (applyToUsers && configured) {
+                Set<String> codes = new LinkedHashSet<>(permissionService.getEffectivePermissions(employee));
+                codes.addAll(grantedCodes);
+                replaceIndividualPermissions(employee, codes, actor);
+            } else if (!applyToUsers && !configured) {
+                Set<String> codes = new LinkedHashSet<>(before);
+                codes.retainAll(requestedCodes);
+                replaceIndividualPermissions(employee, codes, actor);
+            }
+        }
+    }
+
+    /** Ghi lại toàn bộ quyền riêng của một nhân viên và đánh dấu nhân viên đó có cấu hình riêng. */
+    private void replaceIndividualPermissions(User target, Set<String> codes, User actor) {
+        userPermissionRepository.deleteByUser_Id(target.getId());
+        userPermissionRepository.flush();
+        PermissionCatalog.orderedCodes(codes).forEach(code -> {
+            UserPermission permission = new UserPermission();
+            permission.setUser(target);
+            permission.setPermissionCode(code);
+            permission.setGrantedBy(actor);
+            userPermissionRepository.save(permission);
+        });
+
+        UserPermissionConfiguration configuration =
+                userPermissionConfigurationRepository.findById(target.getId()).orElse(null);
+        boolean newConfiguration = configuration == null;
+        if (newConfiguration) {
+            configuration = new UserPermissionConfiguration();
+            configuration.setUser(target);
+        }
+        configuration.setConfiguredBy(actor);
+        configuration.setConfiguredAt(OffsetDateTime.now(ZoneOffset.UTC));
+        // Assigned shared IDs are not a reliable isNew signal. Persist the first configuration;
+        // updating an already managed one avoids Hibernate's transient @MapsId merge path.
+        if (newConfiguration) {
+            entityManager.persist(configuration);
+        } else {
+            userPermissionConfigurationRepository.save(configuration);
+        }
     }
 
     /** Khóa/mở khóa tài khoản; không cho khóa quản trị viên cuối cùng, khóa thì thu hồi phiên đăng nhập. */

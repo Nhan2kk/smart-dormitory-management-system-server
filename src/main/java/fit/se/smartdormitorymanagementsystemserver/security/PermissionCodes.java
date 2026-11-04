@@ -2,6 +2,9 @@ package fit.se.smartdormitorymanagementsystemserver.security;
 
 /** Stable authority codes shared by endpoint policies and the access-control API. */
 public final class PermissionCodes {
+    public static final String CHAT_USE = "tin_nhan.su_dung";
+    public static final String CHAT_READ = "tin_nhan.xem";
+    public static final String CHAT_REPLY = "tin_nhan.tra_loi";
     /** Lớp hằng số, không tạo đối tượng. */
     private PermissionCodes() {}
 

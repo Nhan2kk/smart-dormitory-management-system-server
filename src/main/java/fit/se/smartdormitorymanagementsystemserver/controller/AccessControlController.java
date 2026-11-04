@@ -52,7 +52,7 @@ public class AccessControlController {
     public RoleAccessResponse updateRolePermissions(
             @PathVariable UserRole role,
             @Valid @RequestBody RolePermissionUpdateRequest request) {
-        return service.updateRolePermissions(role, request.permissionCodes());
+        return service.updateRolePermissions(role, request.permissionCodes(), request.applyToUsers());
     }
 
     /** Tài khoản sinh viên kèm vai trò, trạng thái và quyền. */
