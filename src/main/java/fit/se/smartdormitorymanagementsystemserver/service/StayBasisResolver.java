@@ -9,6 +9,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepos
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -20,8 +21,8 @@ import org.springframework.stereotype.Component;
  * Căn cứ tính tiền của lần ở hiện tại, dùng chung cho chuyển phòng và trả phòng:
  * <ul>
  *   <li>Đơn theo kỳ lưu trú: tổng = N của đơn, mốc = ngày bắt đầu kỳ của đợt, giá = giá tháng đang áp dụng đã lưu.</li>
- *   <li>Đơn cũ 6/12 tháng: tổng = 6/12, mốc = ngày bắt đầu ở của biên bản nhận phòng đăng ký, giá = giá hiện tại của
- *       phòng (monthlyPrice null).</li>
+ *   <li>Đơn cũ 6/12 tháng: tổng = 6/12, mốc = ngày bắt đầu ở của biên bản nhận phòng đăng ký, giá = giá tháng đã chốt lúc
+ *       đăng ký (monthlyPrice, hoặc totalAmount / số tháng với đơn rất cũ).</li>
  * </ul>
  */
 @Component
@@ -45,7 +46,7 @@ public class StayBasisResolver {
     /**
      * @param totalMonths  tổng số tháng của kỳ (N, hoặc 6/12 với đơn cũ)
      * @param periodStart  mốc tính số tháng đã ở
-     * @param monthlyPrice giá tháng đang áp dụng; null = dùng giá hiện tại của phòng (đơn cũ)
+     * @param monthlyPrice giá tháng đang áp dụng (đã chốt); null = không có dữ liệu giá
      */
     public record StayBasis(
             Registration registration, BigDecimal totalMonths, LocalDate periodStart, BigDecimal monthlyPrice,
@@ -77,7 +78,23 @@ public class StayBasisResolver {
                 .map(checkIn -> new StayBasis(
                         checkIn.getRegistration(),
                         BigDecimal.valueOf(checkIn.getRegistration().getPricingPeriod().getMonths()),
-                        checkIn.getStayStartDate(), null, false));
+                        checkIn.getStayStartDate(), snapshotMonthlyPrice(checkIn.getRegistration()), false));
+    }
+
+    /**
+     * Giá tháng đã chốt của đơn cũ 6/12 tháng: monthlyPrice lưu lúc đăng ký, đơn rất cũ chưa lưu thì suy từ số tiền đã
+     * chốt (totalAmount / số tháng). Không đọc lại giá hiện tại của phòng để BQL đổi giá không làm sai tiền đã thu.
+     */
+    static BigDecimal snapshotMonthlyPrice(Registration registration) {
+        if (registration.getMonthlyPrice() != null) {
+            return registration.getMonthlyPrice();
+        }
+        if (registration.getTotalAmount() == null || registration.getPricingPeriod() == null
+                || registration.getPricingPeriod().getMonths() <= 0) {
+            return null;
+        }
+        return registration.getTotalAmount()
+                .divide(BigDecimal.valueOf(registration.getPricingPeriod().getMonths()), 0, RoundingMode.HALF_UP);
     }
 
     /**

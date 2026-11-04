@@ -957,7 +957,7 @@ public class RoomCheckoutRequestService {
      * </pre>
      * Đơn theo kỳ lưu trú: totalMonths = N của kỳ, mốc = ngày bắt đầu kỳ, giá = giá tháng đang áp dụng đã lưu (BQL đổi
      * giá phòng giữa kỳ không làm sai tiền hoàn); tiền hoàn không vượt số đã đóng. Đơn cũ 6/12 tháng: mốc = ngày bắt
-     * đầu ở của biên bản đăng ký, giá = giá phòng đang ở. Yêu cầu Hết kỳ hoàn 0. Không có căn cứ thì không hoàn. */
+     * đầu ở của biên bản đăng ký, giá = giá tháng đã chốt lúc đăng ký. Yêu cầu Hết kỳ hoàn 0. Không có căn cứ thì không hoàn. */
     private RentRefund calculateRentRefund(RoomCheckoutRequest request) {
         var basis = stayBasisResolver.resolve(request.studentId());
         BigDecimal monthlyPrice = basis.map(StayBasisResolver.StayBasis::monthlyPrice)

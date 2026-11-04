@@ -6,6 +6,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.FloorStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
+import fit.se.smartdormitorymanagementsystemserver.enums.PriceSource;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
@@ -14,6 +15,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -108,9 +111,13 @@ public class FloorService {
     @Transactional
     public FloorResponse updateFloor(String id, FloorRequest request) {
         Floor floor = findOrThrow(id);
-        applyRequest(floor, request);
+        boolean priceChanged = applyRequest(floor, request);
         Floor saved = floorRepository.save(floor);
-
+        if (priceChanged) {
+            // Giá tầng mới nhất ghi đè mọi phòng của tầng (kể cả phòng đang có giá riêng).
+            roomRepository.applyPriceToFloor(
+                    saved.getId(), saved.getBaseRoomPrice(), PriceSource.FLOOR, saved.getPriceUpdatedAt());
+        }
         return toResponse(saved);
     }
 
@@ -126,8 +133,8 @@ public class FloorService {
         floorRepository.delete(floor);
     }
 
-    /** Gán dữ liệu gửi lên vào tầng (tòa phải tồn tại). */
-    private void applyRequest(Floor floor, FloorRequest request) {
+    /** Gán dữ liệu gửi lên vào tầng (tòa phải tồn tại); trả về true nếu tầng đã có mà giá đổi (cần áp xuống phòng). */
+    private boolean applyRequest(Floor floor, FloorRequest request) {
         Building building = buildingRepository
                 .findById(request.buildingId())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tòa"));
@@ -137,7 +144,7 @@ public class FloorService {
         floor.setSymbol(request.symbol());
         floor.setBuilding(building);
         floor.setTemplate(request.template());
-        floor.setBaseRoomPrice(request.baseRoomPrice());
+        boolean priceChanged = applyPrice(floor, building, request.baseRoomPrice());
         // Phân khu giới tính chỉ chỉnh ở quản lý tòa (updateFloorGenders); màn quản lý tầng chỉ thừa kế:
         // tầng mới / tầng chuyển sang tòa khác nhận giới tính của tòa, còn lại giữ nguyên (bỏ qua request.gender).
         if (buildingChanged) {
@@ -149,6 +156,28 @@ public class FloorService {
         } else if (floor.getStatus() == null) {
             floor.setStatus(FloorStatus.ACTIVE);
         }
+        return priceChanged;
+    }
+
+    /**
+     * Giá tầng. Tầng mới: không nhập hoặc nhập bằng giá tòa → theo tòa; khác → giá riêng. Tầng đã có: chỉ khi số tiền
+     * khác giá đang áp dụng mới là bản cập nhật mới (giá riêng, áp xuống phòng); bằng hoặc không gửi → giữ nguyên.
+     */
+    private boolean applyPrice(Floor floor, Building building, BigDecimal requested) {
+        OffsetDateTime now = FacilityPricing.now();
+        if (floor.getId() == null) {
+            if (FacilityPricing.changed(building.getBaseRoomPrice(), requested)) {
+                FacilityPricing.setOwnPrice(floor, requested, now);
+            } else {
+                FacilityPricing.inheritBuilding(floor, building, now);
+            }
+            return false;
+        }
+        if (FacilityPricing.changed(FacilityPricing.effectiveFloorPrice(floor), requested)) {
+            FacilityPricing.setOwnPrice(floor, requested, now);
+            return true;
+        }
+        return false;
     }
 
     /** Gán tầng cho nam/nữ (null = bỏ phân khu). Không cho đổi khi tầng đang có sinh viên ở hoặc giữ chỗ

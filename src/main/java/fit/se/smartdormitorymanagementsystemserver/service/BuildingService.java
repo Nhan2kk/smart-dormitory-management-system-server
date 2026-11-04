@@ -6,6 +6,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
+import fit.se.smartdormitorymanagementsystemserver.enums.PriceSource;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
@@ -15,6 +16,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -88,9 +91,23 @@ public class BuildingService {
     @Transactional
     public BuildingResponse updateBuilding(String id, BuildingRequest request) {
         Building building = findOrThrow(id);
+        BigDecimal previousPrice = building.getBaseRoomPrice();
         applyRequest(building, request);
+        // Lưu lại cùng số tiền không phải bản cập nhật giá mới: giữ nguyên giá riêng của tầng/phòng.
+        boolean priceChanged = FacilityPricing.changed(previousPrice, request.baseRoomPrice());
+        OffsetDateTime now = FacilityPricing.now();
+        if (priceChanged) {
+            building.setPriceUpdatedAt(now);
+        } else {
+            building.setBaseRoomPrice(previousPrice);
+        }
         Building saved = buildingRepository.save(building);
         applyGender(saved, request.gender());
+        if (priceChanged) {
+            // Giá tòa mới nhất ghi đè mọi tầng và phòng của tòa.
+            floorRepository.applyPriceToBuilding(saved.getId(), saved.getBaseRoomPrice(), PriceSource.BUILDING, now);
+            roomRepository.applyPriceToBuilding(saved.getId(), saved.getBaseRoomPrice(), PriceSource.BUILDING, now);
+        }
         return toResponse(saved);
     }
 

@@ -1,8 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.floor;
 
 import fit.se.smartdormitorymanagementsystemserver.models.Floor;
+import fit.se.smartdormitorymanagementsystemserver.service.FacilityPricing;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.OffsetDateTime;
 
 /** Tầng kèm số phòng, tổng giường và giường đang có người. */
 public record FloorResponse(
@@ -18,7 +20,11 @@ public record FloorResponse(
         String template,
         BigDecimal baseRoomPrice,
         /** "male" | "female" | null (không phân khu giới tính). */
-        String gender) {
+        String gender,
+        /** Nguồn giá đang áp dụng: "building" (theo tòa) | "floor" (giá riêng của tầng). */
+        String priceSource,
+        /** Thời điểm giá tầng thay đổi lần cuối. */
+        OffsetDateTime priceUpdatedAt) {
 
     /** Tạo dữ liệu trả về từ Floor. */
     public static FloorResponse from(Floor floor, int rooms, int totalBeds, int occupiedBeds) {
@@ -38,7 +44,9 @@ public record FloorResponse(
                 occupancyRate,
                 floor.getStatus().name().toLowerCase(),
                 floor.getTemplate(),
-                floor.getBaseRoomPrice() != null ? floor.getBaseRoomPrice() : floor.getBuilding().getBaseRoomPrice(),
-                floor.getGender() != null ? floor.getGender().toWireValue() : null);
+                FacilityPricing.effectiveFloorPrice(floor),
+                floor.getGender() != null ? floor.getGender().toWireValue() : null,
+                FacilityPricing.effectiveFloorSource(floor).toWireValue(),
+                floor.getPriceUpdatedAt());
     }
 }

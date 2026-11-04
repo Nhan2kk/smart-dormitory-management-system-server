@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.PriceSource;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -60,8 +61,18 @@ public class Room {
     @Column(nullable = false, length = 30)
     private RoomStatus status = RoomStatus.EMPTY;
 
+    /** Giá tháng đang áp dụng (theo tòa, theo tầng hoặc giá riêng của phòng, xem priceSource). */
     @Column(precision = 14, scale = 2)
     private BigDecimal price;
+
+    /** Cấp đặt ra giá hiện tại: BUILDING, FLOOR hoặc ROOM (giá riêng của phòng). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "price_source", length = 20)
+    private PriceSource priceSource;
+
+    /** Thời điểm giá phòng thay đổi giá trị lần cuối (do sửa phòng hoặc do giá tòa/tầng áp xuống). */
+    @Column(name = "price_updated_at")
+    private OffsetDateTime priceUpdatedAt;
 
     @Column(columnDefinition = "TEXT")
     private String notes;

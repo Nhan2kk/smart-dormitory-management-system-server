@@ -42,6 +42,10 @@ public class Building {
     @Column(name = "base_room_price", nullable = false, precision = 14, scale = 2)
     private BigDecimal baseRoomPrice;
 
+    /** Thời điểm giá tòa thay đổi giá trị lần cuối (không đổi khi sửa trường khác hoặc lưu lại cùng giá). */
+    @Column(name = "price_updated_at")
+    private OffsetDateTime priceUpdatedAt;
+
     /** Tòa chỉ dành cho nam/nữ (áp cho mọi tầng và là mặc định của tầng tạo mới); null = phân khu theo từng tầng. */
     @Enumerated(EnumType.STRING)
     @Column(length = 10)
@@ -68,6 +72,9 @@ public class Building {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         createdAt = now;
         updatedAt = now;
+        if (priceUpdatedAt == null) {
+            priceUpdatedAt = now;
+        }
     }
 
     /** Trước khi cập nhật: ghi thời điểm cập nhật. */

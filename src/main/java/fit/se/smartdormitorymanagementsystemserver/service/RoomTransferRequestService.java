@@ -946,7 +946,7 @@ public class RoomTransferRequestService {
             BigDecimal totalMonths) {}
 
     /** Đơn theo kỳ lưu trú: tổng = N của kỳ, mốc = ngày bắt đầu kỳ, giá cũ = giá tháng đang áp dụng đã lưu. Đơn cũ
-     * 6/12 tháng: mốc = ngày bắt đầu ở của biên bản đăng ký, giá cũ = giá hiện tại của phòng. "Hôm nay" theo giờ
+     * 6/12 tháng: mốc = ngày bắt đầu ở của biên bản đăng ký, giá cũ = giá tháng đã chốt lúc đăng ký. "Hôm nay" theo giờ
      * Việt Nam; ngày chuyển tính cho phòng mới (đã ở = Tính(mốc, hôm qua)). */
     private PriceBreakdown calculatePriceBreakdown(String studentId, Room oldRoom, Room newRoom) {
         if (oldRoom == null || newRoom == null) {

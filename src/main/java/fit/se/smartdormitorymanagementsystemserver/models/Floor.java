@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.models;
 
 import fit.se.smartdormitorymanagementsystemserver.enums.FloorStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
+import fit.se.smartdormitorymanagementsystemserver.enums.PriceSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -55,8 +56,18 @@ public class Floor {
     @Column(length = 10)
     private Gender gender;
 
+    /** Giá phòng đang áp dụng cho tầng (theo tòa hoặc giá riêng của tầng, xem priceSource). */
     @Column(name = "base_room_price", precision = 14, scale = 2)
     private BigDecimal baseRoomPrice;
+
+    /** Cấp đặt ra giá hiện tại: BUILDING (theo tòa) hoặc FLOOR (giá riêng của tầng). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "price_source", length = 20)
+    private PriceSource priceSource;
+
+    /** Thời điểm giá tầng thay đổi giá trị lần cuối (do sửa tầng hoặc do giá tòa áp xuống). */
+    @Column(name = "price_updated_at")
+    private OffsetDateTime priceUpdatedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

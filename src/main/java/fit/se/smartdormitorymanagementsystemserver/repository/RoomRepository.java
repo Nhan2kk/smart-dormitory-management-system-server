@@ -1,7 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.PriceSource;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -25,6 +29,26 @@ public interface RoomRepository
     /** Id và mã các phòng cho ô lọc màn hình chọn trưởng phòng. */
     @Query("select item.id,item.code from Room item order by item.code")
     List<Object[]> findRepresentativeFilterOptions();
+
+    /** Áp giá tòa xuống mọi phòng của tòa (ghi đè giá riêng của tầng/phòng). */
+    @Modifying(flushAutomatically = true)
+    @Query("update Room r set r.price = :price, r.priceSource = :source, r.priceUpdatedAt = :at, r.updatedAt = :at"
+            + " where r.floor.id in (select f.id from Floor f where f.building.id = :buildingId)")
+    int applyPriceToBuilding(
+            @Param("buildingId") String buildingId,
+            @Param("price") BigDecimal price,
+            @Param("source") PriceSource source,
+            @Param("at") OffsetDateTime at);
+
+    /** Áp giá tầng xuống mọi phòng của tầng (ghi đè giá riêng của phòng). */
+    @Modifying(flushAutomatically = true)
+    @Query("update Room r set r.price = :price, r.priceSource = :source, r.priceUpdatedAt = :at, r.updatedAt = :at"
+            + " where r.floor.id = :floorId")
+    int applyPriceToFloor(
+            @Param("floorId") String floorId,
+            @Param("price") BigDecimal price,
+            @Param("source") PriceSource source,
+            @Param("at") OffsetDateTime at);
 
     /** Phòng theo id, khóa ghi để chốt/phát hành điện nước không chạy trùng. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -256,6 +256,8 @@ public class RegistrationService {
         } else {
             PricingPeriod pricingPeriod = parsePricingPeriod(requestDto.pricingPeriod());
             registration.setPricingPeriod(pricingPeriod);
+            // Chốt luôn giá tháng lúc đăng ký: đổi giá tòa/tầng/phòng sau này không làm đổi tiền của đơn đã tạo.
+            registration.setMonthlyPrice(room.getPrice() != null ? room.getPrice() : BigDecimal.ZERO);
             registration.setTotalAmount(computeTotalAmount(room, pricingPeriod));
         }
         registration.setStatus(RegistrationStatus.PENDING_PAYMENT);

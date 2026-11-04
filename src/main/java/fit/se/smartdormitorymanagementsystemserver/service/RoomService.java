@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.PriceSource;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
@@ -24,6 +25,8 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy.Deletability;
 import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -231,19 +234,38 @@ public class RoomService {
         if (!floor.getBuilding().getId().equals(building.getId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tầng không thuộc tòa đã chọn");
         }
+        boolean followsParent = !isCreate
+                && !room.getFloor().getId().equals(floor.getId())
+                && FacilityPricing.effectiveRoomSource(room) != PriceSource.ROOM;
         room.setCode(request.code().trim());
         room.setFloor(floor);
+        applyPrice(room, floor, request.price(), isCreate, followsParent);
         room.setType(request.type());
         room.setArea(request.area());
         room.setCapacity(request.capacity());
         room.setHasBunkBeds(request.hasBunkBeds());
-        room.setPrice(request.price());
         room.setNotes(request.notes());
         RoomStatus status = parseStatus(request.status());
         if (status != null) {
             room.setStatus(status);
         } else if (isCreate) {
             room.setStatus(RoomStatus.EMPTY);
+        }
+    }
+
+    /**
+     * Giá phòng. Phòng mới: không nhập hoặc nhập bằng giá tầng → theo tầng; khác → giá riêng. Phòng đã có: số tiền
+     * khác giá đang áp dụng → giá riêng (bản cập nhật mới nhất); bằng hoặc không gửi → giữ nguyên, trừ khi phòng
+     * chuyển sang tầng khác mà đang theo giá tòa/tầng thì nhận giá của tầng mới.
+     */
+    private void applyPrice(
+            Room room, Floor floor, BigDecimal requested, boolean isCreate, boolean movedWhileInheriting) {
+        OffsetDateTime now = FacilityPricing.now();
+        BigDecimal reference = isCreate ? FacilityPricing.effectiveFloorPrice(floor) : room.getPrice();
+        if (FacilityPricing.changed(reference, requested)) {
+            FacilityPricing.setOwnPrice(room, requested, now);
+        } else if (isCreate || movedWhileInheriting) {
+            FacilityPricing.inheritFloor(room, floor, now);
         }
     }
 
