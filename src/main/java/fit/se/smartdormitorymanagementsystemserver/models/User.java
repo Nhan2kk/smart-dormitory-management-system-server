@@ -72,6 +72,14 @@ public class User {
     @Column(name = "last_login_at")
     private OffsetDateTime lastLoginAt;
 
+    /** Ảnh đại diện trên Cloudinary (null = hiển thị chữ cái đầu). */
+    @Column(name = "avatar_url", length = 500)
+    private String avatarUrl;
+
+    /** Public id Cloudinary của ảnh đại diện, dùng để xóa ảnh cũ khi đổi/gỡ. */
+    @Column(name = "avatar_public_id", length = 255)
+    private String avatarPublicId;
+
     /** Inverse side of UserPermission.user; ownership and writes remain on the child. */
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
     @ToString.Exclude

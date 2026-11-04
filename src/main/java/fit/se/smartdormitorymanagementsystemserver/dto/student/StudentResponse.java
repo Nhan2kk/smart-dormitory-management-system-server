@@ -59,7 +59,8 @@ public record StudentResponse(
         String dormFinancialStatus,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
-        List<StudentEmergencyContactResponse> emergencyContacts) {
+        List<StudentEmergencyContactResponse> emergencyContacts,
+        String avatarUrl) {
 
     /** Hồ sơ sinh viên không kèm người liên hệ khẩn cấp. */
     public static StudentResponse from(Student student) {
@@ -130,7 +131,8 @@ public record StudentResponse(
                 student.getUpdatedAt(),
                 emergencyContacts.stream()
                         .map(StudentEmergencyContactResponse::from)
-                        .toList());
+                        .toList(),
+                student.getAvatarUrl());
     }
 
     /** Chuẩn hóa giới tính về male/female. */

@@ -59,6 +59,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/auth/logout", "/auth/session", "/auth/change-password").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/auth/avatar", "/auth/avatar/remove").authenticated()
                         .requestMatchers("/student/**").authenticated()
                         .requestMatchers("/chat-ai/**").authenticated()
                         .requestMatchers("/management/**").hasAnyRole("ADMIN", "EMPLOYEE")

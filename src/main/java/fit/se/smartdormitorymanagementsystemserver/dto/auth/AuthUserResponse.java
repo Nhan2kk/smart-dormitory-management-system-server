@@ -18,7 +18,8 @@ public record AuthUserResponse(
         String role,
         Set<String> permissions,
         boolean active,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        String avatarUrl) {
 
     /** Tạo dữ liệu trả về từ tài khoản và tập quyền hiệu lực. */
     public static AuthUserResponse from(User user, Set<String> permissions) {
@@ -34,6 +35,7 @@ public record AuthUserResponse(
                 user.getRole().name(),
                 permissions,
                 user.isActive(),
-                user.getCreatedAt());
+                user.getCreatedAt(),
+                user.getAvatarUrl());
     }
 }
