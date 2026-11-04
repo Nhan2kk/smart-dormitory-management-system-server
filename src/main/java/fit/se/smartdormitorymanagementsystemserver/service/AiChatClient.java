@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.chatai.ChatAiMessageResponse;
+import fit.se.smartdormitorymanagementsystemserver.exception.AiRateLimitException;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiAgentStep;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolExecutor;
@@ -73,8 +74,7 @@ public class AiChatClient {
             HttpResponse<String> response =
                     httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new ApiException(
-                        HttpStatus.BAD_GATEWAY, extractAiServiceErrorMessage(response.body()));
+                throw aiServiceFailure(response);
             }
             return mapChatResponse(objectMapper.readTree(response.body()));
         } catch (InterruptedException exception) {
@@ -102,8 +102,7 @@ public class AiChatClient {
             HttpResponse<String> response =
                     httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new ApiException(
-                        HttpStatus.BAD_GATEWAY, extractAiServiceErrorMessage(response.body()));
+                throw aiServiceFailure(response);
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
@@ -173,8 +172,7 @@ public class AiChatClient {
             HttpResponse<String> response =
                     httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new ApiException(
-                        HttpStatus.BAD_GATEWAY, extractAiServiceErrorMessage(response.body()));
+                throw aiServiceFailure(response);
             }
             return objectMapper.readTree(response.body());
         } catch (InterruptedException exception) {
@@ -248,6 +246,37 @@ public class AiChatClient {
     /** Thêm service token nếu có cấu hình. */
     private void addServiceToken(HttpRequest.Builder request) {
         if (!serviceToken.isBlank()) request.header("X-Service-Token", serviceToken);
+    }
+
+    /** Giữ mã 429 và thời gian thử lại khi AI service vượt hạn mức nhà cung cấp. */
+    private ApiException aiServiceFailure(HttpResponse<String> response) {
+        String message = extractAiServiceErrorMessage(response.body());
+        if (response.statusCode() != 429) {
+            return new ApiException(HttpStatus.BAD_GATEWAY, message);
+        }
+        String code = "AI_RATE_LIMITED";
+        Long retryAfter = parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null));
+        try {
+            JsonNode json = objectMapper.readTree(response.body());
+            if ("ai_quota_exhausted".equals(json.path("code").asText())) {
+                code = "AI_QUOTA_EXHAUSTED";
+            }
+            if (retryAfter == null) {
+                retryAfter = parseRetryAfter(json.path("retry_after_seconds").asText());
+            }
+        } catch (RuntimeException ignored) {
+            // Even a non-JSON quota response must retain HTTP 429.
+        }
+        return new AiRateLimitException(message, code, retryAfter);
+    }
+
+    private static Long parseRetryAfter(String value) {
+        if (value == null || !value.matches("[0-9]+")) return null;
+        try {
+            return Long.valueOf(value);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     /** Thông điệp lỗi trong phản hồi AI (gồm lỗi kiểm tra dữ liệu). */

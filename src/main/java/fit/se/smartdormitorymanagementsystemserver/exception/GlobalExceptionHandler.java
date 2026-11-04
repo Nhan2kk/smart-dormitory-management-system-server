@@ -40,6 +40,17 @@ public class GlobalExceptionHandler {
                 .body(response.getBody());
     }
 
+    /** Vượt hạn mức AI: giữ mã lỗi và header Retry-After từ dịch vụ AI. */
+    @ExceptionHandler(AiRateLimitException.class)
+    public ResponseEntity<ApiErrorResponse> handleAiRateLimit(
+            AiRateLimitException exception, HttpServletRequest request) {
+        var response = handleApiException(exception, request);
+        if (exception.getRetryAfterSeconds() == null) return response;
+        return ResponseEntity.status(response.getStatusCode())
+                .header("Retry-After", Long.toString(exception.getRetryAfterSeconds()))
+                .body(response.getBody());
+    }
+
     /** Lỗi nghiệp vụ: trả đúng mã HTTP, mã lỗi và chi tiết của ApiException. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(
