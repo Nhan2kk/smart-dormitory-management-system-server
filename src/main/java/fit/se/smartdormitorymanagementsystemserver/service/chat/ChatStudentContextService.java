@@ -22,6 +22,7 @@ public class ChatStudentContextService {
     private final RegistrationRepository registrations;
     private final SupportMaintenanceRequestRepository maintenance;
     private final List<PaymentLedgerSource> ledgerSources;
+    private final ChatResponseMapper responses;
     @Transactional(readOnly=true)
     public StudentContext context(String conversationId) {
         User actor=access.view(); var c=conversations.require(conversationId);
@@ -42,6 +43,6 @@ public class ChatStudentContextService {
     }
     @Transactional(readOnly=true)
     public ConversationDetail detail(String id) {
-        access.view(); return new ConversationDetail(ConversationResponse.from(conversations.require(id)),context(id));
+        access.view(); return new ConversationDetail(responses.conversation(conversations.require(id)),context(id));
     }
 }

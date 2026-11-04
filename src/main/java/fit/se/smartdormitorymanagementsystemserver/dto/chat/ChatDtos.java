@@ -53,10 +53,13 @@ public final class ChatDtos {
     public record BuildingResponse(String id, String name) {}
     public record MessageResponse(String id, String conversationId, String senderId, ChatSenderRole senderRole,
             String senderName, ChatMessageType type, String linkedRequestId, String content,
-            List<ChatAttachment> attachments, String clientMessageId, Instant createdAt) {
-        public static MessageResponse from(ChatMessage m) {
+            List<ChatAttachment> attachments, String clientMessageId, Instant createdAt, String senderAvatarUrl) {
+        public static MessageResponse from(ChatMessage m) { return from(m, java.util.Map.of()); }
+        /** Ảnh đại diện tra lúc trả về (không lưu vào tin), nên đổi ảnh thì tin cũ cũng hiện ảnh mới. */
+        public static MessageResponse from(ChatMessage m, java.util.Map<String, String> avatars) {
             return new MessageResponse(m.getId(),m.getConversationId(),m.getSenderId(),m.getSenderRole(),m.getSenderName(),
-                    m.getType(),m.getLinkedRequestId(),m.getContent(),m.getAttachments(),m.getClientMessageId(),m.getCreatedAt());
+                    m.getType(),m.getLinkedRequestId(),m.getContent(),m.getAttachments(),m.getClientMessageId(),m.getCreatedAt(),
+                    m.getSenderId()==null?null:avatars.get(m.getSenderId()));
         }
     }
     public record MessagePage(List<MessageResponse> items, boolean hasMore) {}
@@ -65,13 +68,17 @@ public final class ChatDtos {
             ChatConversationStatus status, String lastMessagePreview, Instant lastMessageAt, ChatSenderRole lastSenderRole,
             int unreadByStudent, int unreadByStaff, Instant studentLastReadAt, Instant staffLastReadAt,
             Instant waitingSince, Instant lastStudentMessageAt, Instant lastStaffMessageAt, Instant firstResponseAt,
-            Integer rating, String ratingComment, Instant closedAt, ChatCloseReason closeReason, Instant createdAt) {
-        public static ConversationResponse from(ChatConversation c) {
+            Integer rating, String ratingComment, Instant closedAt, ChatCloseReason closeReason, Instant createdAt,
+            String studentAvatarUrl, String assignedEmployeeAvatarUrl) {
+        public static ConversationResponse from(ChatConversation c) { return from(c, java.util.Map.of()); }
+        public static ConversationResponse from(ChatConversation c, java.util.Map<String, String> avatars) {
             return new ConversationResponse(c.getId(),c.getStudentId(),c.getStudentCode(),c.getStudentName(),c.getBuildingId(),
                     c.getBuildingName(),c.getRoomCode(),c.getAssignedEmployeeId(),c.getAssignedEmployeeName(),c.getStatus(),
                     c.getLastMessagePreview(),c.getLastMessageAt(),c.getLastSenderRole(),c.getUnreadByStudent(),c.getUnreadByStaff(),
                     c.getStudentLastReadAt(),c.getStaffLastReadAt(),c.getWaitingSince(),c.getLastStudentMessageAt(),
-                    c.getLastStaffMessageAt(),c.getFirstResponseAt(),c.getRating(),c.getRatingComment(),c.getClosedAt(),c.getCloseReason(),c.getCreatedAt());
+                    c.getLastStaffMessageAt(),c.getFirstResponseAt(),c.getRating(),c.getRatingComment(),c.getClosedAt(),c.getCloseReason(),c.getCreatedAt(),
+                    c.getStudentId()==null?null:avatars.get(c.getStudentId()),
+                    c.getAssignedEmployeeId()==null?null:avatars.get(c.getAssignedEmployeeId()));
         }
     }
     public record InfoResponse(String greeting, String emergencyHotline, String emergencyNote, boolean isWorkingHours,

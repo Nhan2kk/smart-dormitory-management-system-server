@@ -26,7 +26,7 @@ class ChatConversationServiceTest {
     ChatParticipantResolver participants=mock(ChatParticipantResolver.class);
     ChatRealtimePublisher realtime=mock(ChatRealtimePublisher.class);
     AuditLogService audit=mock(AuditLogService.class);
-    ChatConversationService service=new ChatConversationService(mongo,repository,access,participants,realtime,audit);
+    ChatConversationService service=new ChatConversationService(mongo,repository,access,participants,realtime,audit,new ChatResponseMapper(mock(fit.se.smartdormitorymanagementsystemserver.repository.UserRepository.class)));
     User actor=new User(); ChatConversation c=new ChatConversation();
     @BeforeEach void setup() {
         actor.setId("actor"); c.setId("conversation"); c.setStudentId("actor");

@@ -37,6 +37,7 @@ public class ChatMessageService {
     private final ChatPresenceTracker presence;
     private final NotifyService notifies;
     private final RedisReadRateLimiter limiter;
+    private final ChatResponseMapper responses;
     @Value("${app.chat.messages-per-minute:20}") private int messagesPerMinute=20;
     /** Same switch as the global read limiter, so local runs without Redis can still send. */
     @Value("${app.rate-limit.enabled:true}") private boolean rateLimitEnabled=true;
@@ -57,7 +58,7 @@ public class ChatMessageService {
             else q.addCriteria(where("createdAt").lt(r.before()));
         }
         var found=mongo.find(q.with(Sort.by(Sort.Direction.DESC,"createdAt","_id")).limit(size+1),ChatMessage.class);
-        return new MessagePage(found.stream().limit(size).map(MessageResponse::from).toList(),found.size()>size);
+        return new MessagePage(responses.messages(found.stream().limit(size).toList()),found.size()>size);
     }
     public MessageResponse send(SendRequest r,boolean student,boolean note) {
         User actor=student?access.student():access.reply();
@@ -70,7 +71,7 @@ public class ChatMessageService {
             if(existing.isPresent()) {
                 ChatMessage m=existing.get();
                 if(!actor.getId().equals(m.getSenderId()) || student && m.getType()==ChatMessageType.NOTE) ChatAccessPolicy.forbidden();
-                return MessageResponse.from(m);
+                return responses.message(m);
             }
             String content=r.content()==null?"":r.content().trim();
             if(content.length()>2000) throw bad("Tin nhắn tối đa 2000 ký tự");
@@ -96,7 +97,7 @@ public class ChatMessageService {
             try { m=messages.insert(m); } catch(DuplicateKeyException e) {
                 ChatMessage duplicate=messages.findByConversationIdAndClientMessageId(id,r.clientMessageId()).orElseThrow(() -> e);
                 if(!duplicate.getSenderId().equals(actor.getId())) ChatAccessPolicy.forbidden();
-                return MessageResponse.from(duplicate);
+                return responses.message(duplicate);
             }
             if(!note) {
                 String preview=content.isBlank()?files.getFirst().fileName():content;
@@ -115,7 +116,7 @@ public class ChatMessageService {
                         .ifPresent(u -> notifies.createChatNotify(id,u)); }
                 catch(RuntimeException e) { org.slf4j.LoggerFactory.getLogger(ChatMessageService.class).warn("Cannot persist chat notification for conversation {}",id); }
             }
-            return MessageResponse.from(m);
+            return responses.message(m);
         });
     }
     private void sendOffHours(ChatConversation c,Instant now) {

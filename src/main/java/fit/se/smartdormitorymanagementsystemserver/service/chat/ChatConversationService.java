@@ -32,6 +32,7 @@ public class ChatConversationService {
     private final ChatParticipantResolver participants;
     private final ChatRealtimePublisher realtime;
     private final AuditLogService audit;
+    private final ChatResponseMapper responses;
     private final Object[] locks=java.util.stream.IntStream.range(0,256).mapToObj(i -> new Object()).toArray();
 
     public <T> T locked(String id,Supplier<T> action) {
@@ -60,7 +61,7 @@ public class ChatConversationService {
     }
     public ConversationResponse mine() {
         ChatConversation c=mineDocument();
-        return locked(c.getId(),() -> { refreshLocation(c.getId()); return ConversationResponse.from(require(c.getId())); });
+        return locked(c.getId(),() -> { refreshLocation(c.getId()); return responses.conversation(require(c.getId())); });
     }
     public void refreshLocation(String id) {
         ChatConversation c=require(id); participants.refreshStudent(c);
@@ -109,8 +110,9 @@ public class ChatConversationService {
                         new org.bson.Document("$ne",Arrays.asList(new org.bson.Document("$ifNull",Arrays.asList("$waitingSince",null)),null)))),0,1)))));
         pipeline.add(new org.bson.Document("$sort",new org.bson.Document("_priority",1).append("waitingSince",1).append("lastMessageAt",-1).append("_id",1)));
         pipeline.add(new org.bson.Document("$skip",(long)page*size)); pipeline.add(new org.bson.Document("$limit",size));
-        var items=mongo.getCollection("chat_conversations").aggregate(pipeline).into(new ArrayList<>()).stream()
-                .map(doc -> mongo.getConverter().read(ChatConversation.class,doc)).map(ConversationResponse::from).toList();
+        var documents=mongo.getCollection("chat_conversations").aggregate(pipeline).into(new ArrayList<>()).stream()
+                .map(doc -> mongo.getConverter().read(ChatConversation.class,doc)).toList();
+        var items=responses.conversations(documents);
         return new PageResponse<>(items,page,size,count,(int)Math.ceil((double)count/size),page==0,(long)(page+1)*size>=count);
     }
     public UnreadResponse unread(boolean student) {
@@ -137,21 +139,21 @@ public class ChatConversationService {
             if(!transfer && before.getAssignedEmployeeId()!=null && !before.getAssignedEmployeeId().equals(targetId))
                 throw new ApiException(HttpStatus.CONFLICT,"Cuộc trò chuyện đã có người nhận. Hãy dùng chuyển người xử lý.");
             if(before.getStatus()==ChatConversationStatus.CLOSED) throw new ApiException(HttpStatus.CONFLICT,"Hãy mở lại cuộc trò chuyện trước");
-            if(targetId.equals(before.getAssignedEmployeeId())) return ConversationResponse.from(before);
+            if(targetId.equals(before.getAssignedEmployeeId())) return responses.conversation(before);
             ChatConversation after=update(r.id(),new Update().set("assignedEmployeeId",targetId).set("assignedEmployeeName",target.getFullName()));
             if(transfer && r.note()!=null && !r.note().isBlank()) internalNote(after,actor,r.note().trim());
             system(after,"Nhân viên "+target.getFullName()+" đang hỗ trợ bạn",null);
             record(transfer?"TRANSFER":"ASSIGN",before,after,actor);
-            realtime.publish("CONVERSATION_UPDATED",after,null); return ConversationResponse.from(after);
+            realtime.publish("CONVERSATION_UPDATED",after,null); return responses.conversation(after);
         });
     }
     public ConversationResponse close(String id) {
         User actor=access.reply(); return locked(id,() -> {
             ChatConversation before=require(id);
-            if(before.getStatus()==ChatConversationStatus.CLOSED) return ConversationResponse.from(before);
+            if(before.getStatus()==ChatConversationStatus.CLOSED) return responses.conversation(before);
             ChatConversation after=closeDocument(id,actor.getId(),ChatCloseReason.RESOLVED);
             system(after,"Cuộc trò chuyện đã được giải quyết. Bạn có thể đánh giá chất lượng hỗ trợ.",null);
-            record("CLOSE",before,after,actor); realtime.publish("CONVERSATION_UPDATED",after,null); return ConversationResponse.from(after);
+            record("CLOSE",before,after,actor); realtime.publish("CONVERSATION_UPDATED",after,null); return responses.conversation(after);
         });
     }
     public ChatConversation closeDocument(String id,String actor,ChatCloseReason reason) {
@@ -162,7 +164,7 @@ public class ChatConversationService {
         User actor=access.reply(); return locked(id,() -> {
             ChatConversation before=require(id),after=openDocument(before);
             if(before.getStatus()==ChatConversationStatus.CLOSED) { system(after,"Cuộc trò chuyện đã được mở lại",null); record("REOPEN",before,after,actor); }
-            realtime.publish("CONVERSATION_UPDATED",after,null); return ConversationResponse.from(after);
+            realtime.publish("CONVERSATION_UPDATED",after,null); return responses.conversation(after);
         });
     }
     public ChatConversation openDocument(ChatConversation c) {
@@ -178,7 +180,7 @@ public class ChatConversationService {
             if(c.getStatus()!=ChatConversationStatus.CLOSED || c.getRating()!=null) throw new ApiException(HttpStatus.CONFLICT,"Chỉ đánh giá một lần sau khi đóng");
             if(r.rating()<1 || r.rating()>5) throw new ApiException(HttpStatus.BAD_REQUEST,"Điểm đánh giá từ 1 đến 5");
             c=update(id,new Update().set("rating",r.rating()).set("ratingComment",r.comment()==null?null:r.comment().trim()));
-            realtime.publish("CONVERSATION_UPDATED",c,null); return ConversationResponse.from(c);
+            realtime.publish("CONVERSATION_UPDATED",c,null); return responses.conversation(c);
         });
     }
     public ChatMessage system(ChatConversation c,String content,String linkedRequestId) {

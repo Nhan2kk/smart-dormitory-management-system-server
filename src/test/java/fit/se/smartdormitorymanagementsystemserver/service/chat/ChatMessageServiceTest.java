@@ -34,7 +34,7 @@ class ChatMessageServiceTest {
     ChatPresenceTracker presence=mock(ChatPresenceTracker.class);
     NotifyService notifies=mock(NotifyService.class);
     RedisReadRateLimiter limiter=mock(RedisReadRateLimiter.class);
-    ChatMessageService service=new ChatMessageService(mongo,messages,attachments,conversations,access,settings,hours,realtime,participants,presence,notifies,limiter);
+    ChatMessageService service=new ChatMessageService(mongo,messages,attachments,conversations,access,settings,hours,realtime,participants,presence,notifies,limiter,new ChatResponseMapper(mock(fit.se.smartdormitorymanagementsystemserver.repository.UserRepository.class)));
     User actor=new User(); ChatConversation conversation=new ChatConversation();
     String uuid=UUID.randomUUID().toString();
     @BeforeEach void setup() {

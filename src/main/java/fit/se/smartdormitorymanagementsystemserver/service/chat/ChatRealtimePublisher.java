@@ -16,8 +16,9 @@ public class ChatRealtimePublisher {
     private static final Logger LOG=LoggerFactory.getLogger(ChatRealtimePublisher.class);
     private final SimpMessagingTemplate messaging;
     private final ChatParticipantResolver participants;
+    private final ChatResponseMapper responses;
     public void publish(String event,ChatConversation c,ChatMessage m) {
-        RealtimeEvent payload=new RealtimeEvent(event,c.getId(),m==null?null:MessageResponse.from(m),ConversationResponse.from(c));
+        RealtimeEvent payload=new RealtimeEvent(event,c.getId(),m==null?null:responses.message(m),responses.conversation(c));
         Runnable send=() -> {
             try {
                 for(var staff:participants.staff()) messaging.convertAndSendToUser(staff.getUsername(),"/queue/chat",payload);

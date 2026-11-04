@@ -13,7 +13,7 @@ import static org.mockito.ArgumentMatchers.*;
 class ChatRealtimePublisherTest {
     SimpMessagingTemplate messaging=mock(SimpMessagingTemplate.class);
     ChatParticipantResolver participants=mock(ChatParticipantResolver.class);
-    ChatRealtimePublisher publisher=new ChatRealtimePublisher(messaging,participants);
+    ChatRealtimePublisher publisher=new ChatRealtimePublisher(messaging,participants,new ChatResponseMapper(mock(fit.se.smartdormitorymanagementsystemserver.repository.UserRepository.class)));
     ChatConversation conversation=new ChatConversation();
     User student=new User(),staff=new User();
     @BeforeEach void setup() {

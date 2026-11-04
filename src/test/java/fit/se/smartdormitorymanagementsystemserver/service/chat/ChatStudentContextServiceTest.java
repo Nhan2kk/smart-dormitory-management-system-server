@@ -18,7 +18,7 @@ class ChatStudentContextServiceTest {
         User staff=new User(); when(access.view()).thenReturn(staff);
         ChatConversation c=new ChatConversation(); c.setStudentId("student"); when(conversations.require("chat")).thenReturn(c);
         Student student=new Student(); student.setPhone("private"); when(students.findById("student")).thenReturn(Optional.of(student));
-        var service=new ChatStudentContextService(conversations,access,students,registrations,maintenance,List.of(ledger));
+        var service=new ChatStudentContextService(conversations,access,students,registrations,maintenance,List.of(ledger),new ChatResponseMapper(mock(fit.se.smartdormitorymanagementsystemserver.repository.UserRepository.class)));
         var context=service.context("chat");
         assertNull(context.phone()); assertNull(context.registration()); assertNull(context.outstandingAmount()); assertNull(context.maintenanceRequests());
         verifyNoInteractions(registrations,maintenance,ledger);
