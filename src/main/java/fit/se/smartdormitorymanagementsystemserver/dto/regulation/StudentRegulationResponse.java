@@ -8,6 +8,7 @@ public record StudentRegulationResponse(
         String title,
         String categoryName,
         String fileUrl,
+        String originalFilename,
         String contentType,
         OffsetDateTime updatedAt) {
     /** Rút gọn văn bản nội quy để hiển thị cho sinh viên. */
@@ -17,6 +18,7 @@ public record StudentRegulationResponse(
                 document.title(),
                 document.categoryName(),
                 document.fileUrl(),
+                document.originalFilename(),
                 document.contentType(),
                 document.updatedAt());
     }
