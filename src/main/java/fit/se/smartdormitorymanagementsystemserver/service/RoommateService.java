@@ -61,6 +61,7 @@ public class RoommateService {
                             normalizeGender(student.getGender()),
                             student.getFaculty(),
                             student.getClassName(),
+                            student.getAvatarUrl(),
                             bed.getCode(),
                             student.getId().equals(studentId),
                             student.getId().equals(representativeId));

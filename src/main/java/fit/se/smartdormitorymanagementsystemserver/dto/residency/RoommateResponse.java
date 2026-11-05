@@ -8,6 +8,7 @@ public record RoommateResponse(
         String gender,
         String faculty,
         String className,
+        String avatarUrl,
         String bedCode,
         boolean me,
         boolean representative) {}
