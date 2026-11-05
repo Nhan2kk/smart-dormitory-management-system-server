@@ -64,6 +64,13 @@ public class RegulationService {
     @Transactional(readOnly = true)
     public PageResponse<RegulationDocumentResponse> list(
             int page, int size, String keyword, String categoryId, RegulationStatus status) {
+        return list(page, size, keyword, categoryId, status, Sort.by(Sort.Direction.DESC, "updatedAt"));
+    }
+
+    /** Danh sách văn bản theo bộ lọc với thứ tự sắp xếp cho trước. */
+    @Transactional(readOnly = true)
+    public PageResponse<RegulationDocumentResponse> list(
+            int page, int size, String keyword, String categoryId, RegulationStatus status, Sort sort) {
         if (page < 0 || size < 1 || size > 500) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Phân trang không hợp lệ");
         }
@@ -81,7 +88,7 @@ public class RegulationService {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
         }
         var result = documentRepository.findAll(
-                spec, PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt")));
+                spec, PageRequest.of(page, size, sort));
         return PageResponse.from(result.map(RegulationDocumentResponse::from));
     }
 
@@ -198,7 +205,22 @@ public class RegulationService {
         storage.deleteQuietly(document.getCloudinaryPublicId());
     }
 
-    /** Danh mục quy định kèm số văn bản. */
+    /** Danh mục kèm số văn bản đã công bố (cho sinh viên). */
+    @Transactional(readOnly = true)
+    public List<RegulationCategoryResponse> publishedCategories() {
+        return categoryRepository.findAllByOrderByDisplayOrderAscNameAsc().stream()
+                .map(item -> RegulationCategoryResponse.from(
+                        item, documentRepository.countByCategoryIdAndStatus(item.getId(), RegulationStatus.PUBLISHED)))
+                .toList();
+    }
+
+    /** Tổng số văn bản đã công bố. */
+    @Transactional(readOnly = true)
+    public long publishedCount() {
+        return documentRepository.countByStatus(RegulationStatus.PUBLISHED);
+    }
+
+    /** Danh mục kèm số văn bản (mọi trạng thái), dùng cho trang quản trị. */
     @Transactional(readOnly = true)
     public List<RegulationCategoryResponse> categories() {
         return categoryRepository.findAllByOrderByDisplayOrderAscNameAsc().stream()

@@ -2,7 +2,8 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationDocumentResponse;
-import fit.se.smartdormitorymanagementsystemserver.dto.regulation.RegulationSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.regulation.StudentRegulationCategoriesResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.regulation.StudentRegulationSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.regulation.StudentRegulationResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegulationStatus;
 import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
@@ -29,10 +30,11 @@ public class StudentRegulationController {
     @ReadRateLimit(key = "studentRegulation.list")
     @PostMapping("/search")
     public PageResponse<StudentRegulationResponse> list(
-            @RequestBody(required = false) RegulationSearchRequest request) {
-        RegulationSearchRequest filter = request == null ? RegulationSearchRequest.defaults() : request;
+            @RequestBody(required = false) StudentRegulationSearchRequest request) {
+        StudentRegulationSearchRequest filter = request == null ? StudentRegulationSearchRequest.defaults() : request;
         PageResponse<RegulationDocumentResponse> page = service.list(
-                filter.page(), filter.size(), filter.keyword(), filter.categoryId(), RegulationStatus.PUBLISHED);
+                filter.page(), filter.size(), filter.keyword(), filter.categoryId(), RegulationStatus.PUBLISHED,
+                filter.toSort());
         return new PageResponse<>(
                 page.content().stream().map(StudentRegulationResponse::from).toList(),
                 page.page(),
@@ -41,5 +43,12 @@ public class StudentRegulationController {
                 page.totalPages(),
                 page.first(),
                 page.last());
+    }
+
+    /** Danh mục nội quy để sinh viên lọc văn bản, kèm số văn bản đã công bố. */
+    @ReadRateLimit(key = "studentRegulation.categories")
+    @PostMapping("/categories/search")
+    public StudentRegulationCategoriesResponse categories() {
+        return new StudentRegulationCategoriesResponse(service.publishedCount(), service.publishedCategories());
     }
 }
