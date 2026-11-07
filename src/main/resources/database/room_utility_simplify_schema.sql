@@ -2,9 +2,8 @@
 --   * Cấu hình lịch chỉ còn: ngày chốt, ngày thanh toán, số ngày được đóng trễ, số ngày nhắc trước hạn.
 --   * Hóa đơn còn 4 trạng thái: UNPAID, OVERDUE, PAID, PAID_LATE (quá hạn = hết thời gian được đóng trễ).
 --   * Bỏ ghi lỗi vi phạm, đề nghị kỷ luật, tạm ngưng dịch vụ (BQL xử lý ngoài hệ thống).
--- SchemaMigrations tự chạy file này mỗi lần khởi động, trước Hibernate. Idempotent: chạy lại an toàn.
--- Có khối DO $$ … $$ nên gửi cả file như một câu lệnh (không tách theo dấu chấm phẩy):
--- @statement-separator: EOF
+-- Chạy tay một lần trước khi deploy bản mới (đã chạy trên DB ngày 07/11/2026); server không tự chạy file này.
+-- Idempotent: chạy lại an toàn. Có khối DO $$ … $$ nên chạy cả file như một câu lệnh.
 
 BEGIN;
 
