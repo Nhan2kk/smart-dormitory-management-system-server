@@ -7,11 +7,10 @@ import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
 /**
- * Một phiên bản cấu hình lịch chốt, hạn đóng và các mốc xử lý khi chậm đóng điện nước. Mỗi lần BQL
- * lưu là một phiên bản mới có ngày hiệu lực ở tương lai; hóa đơn dùng phiên bản có hiệu lực lúc chốt.
+ * Một phiên bản cấu hình lịch chốt và thanh toán điện nước. Mỗi lần BQL lưu là một phiên bản mới có
+ * ngày hiệu lực ở tương lai; hóa đơn dùng phiên bản có hiệu lực lúc chốt.
  *
- * <p>Các trường kiểu đối tượng (Integer/Boolean) có thể null ở phiên bản cũ: khi đó dùng giá trị mặc
- * định trong RoomUtilityPolicy.
+ * <p>Giờ cố định: chốt lúc 00:00, hạn thanh toán và hạn đóng trễ lúc 23:59 (giờ Việt Nam).
  */
 @Data
 @Entity
@@ -19,50 +18,20 @@ import lombok.ToString;
 public class RoomUtilitySchedule {
   @Id private String id;
 
-  /** Ngày chốt chỉ số mỗi tháng (1–31). Tháng ngắn hơn thì chốt vào ngày cuối tháng. */
+  /** Ngày chốt chỉ số mỗi tháng (1–28). */
   private int closeDay;
 
-  /** Giờ chốt chỉ số (0–23). */
-  private int closeHour;
+  /**
+   * Ngày thanh toán (1–28). Lớn hơn ngày chốt thì là ngày trong cùng tháng chốt, ngược lại là ngày của
+   * tháng sau.
+   */
+  private int dueDay;
 
-  /** Hạn đóng = ngày chốt + số ngày này, lúc {@link #dueHour}:{@link #dueMinute}. */
-  private int paymentDays;
+  /** Số ngày được đóng trễ sau ngày thanh toán. Hết số ngày này mà chưa đóng thì hóa đơn quá hạn. */
+  private int lateDays;
 
-  /** Giờ của hạn đóng (0–23). */
-  private int dueHour;
-
-  /** Phút của hạn đóng (0–59). Null ở phiên bản cũ = 0. */
-  private Integer dueMinute;
-
-  /** Chỉ có ở phiên bản lưu theo kiểu "hạn là ngày X trong tháng"; phiên bản mới để null. */
-  private Integer dueDayOfMonth;
-
-  /** Chỉ có ở phiên bản cũ ("thời gian đóng tối thiểu"); null = phát hành trễ tính paymentDays từ ngày phát hành. */
-  private Integer minPaymentDays;
-
-  /** Số giờ trước hạn bắt đầu nhắc "sắp hết hạn". */
-  private Integer dueSoonWarningHours;
-
-  /** Giờ trong ngày (0–23) gửi nhắc nợ hằng ngày sau khi quá hạn. */
-  private Integer dailyReminderHour;
-
-  /** Số ngày ân hạn sau hạn đóng. Hết ân hạn thì ghi lỗi vi phạm. */
-  private Integer gracePeriodDays;
-
-  /** Gửi cảnh báo cuối trước khi hết ân hạn bao nhiêu giờ. */
-  private Integer finalWarningHoursBeforeGraceEnd;
-
-  /** Có đề nghị tạm ngưng điện nước khi hết ân hạn mà phòng vẫn chưa đóng hay không. */
-  private Boolean suspensionEnabled;
-
-  /** Quá hạn bao nhiêu ngày thì đề nghị kỷ luật cả phòng. */
-  private Integer disciplineOverdueDays;
-
-  /** Sinh viên có bao nhiêu lỗi còn hiệu lực thì đề nghị kỷ luật sinh viên đó. */
-  private Integer disciplineViolationCount;
-
-  /** Khoảng thời gian (tháng) dùng để đếm lỗi tái phạm. */
-  private Integer disciplineWindowMonths;
+  /** Nhắc trước ngày thanh toán bao nhiêu ngày. */
+  private int reminderDays;
 
   /** Tự động chốt và phát hành hóa đơn khi tới lịch. */
   private boolean automaticIssue;
@@ -78,8 +47,8 @@ public class RoomUtilitySchedule {
 
   private Instant createdAt;
 
-    /** Id người tạo (đọc từ quan hệ, không nạp entity). */
-    public String createdById() {
-        return creator == null ? null : creator.getId();
-    }
+  /** Id người tạo (đọc từ quan hệ, không nạp entity). */
+  public String createdById() {
+    return creator == null ? null : creator.getId();
+  }
 }

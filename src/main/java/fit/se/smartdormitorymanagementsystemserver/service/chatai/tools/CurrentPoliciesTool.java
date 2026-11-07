@@ -98,8 +98,8 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
     @Override
     public String description() {
         return "Quy định và thời hạn ĐANG CẤU HÌNH trong hệ thống (có thể thay đổi theo thời gian, không có trong "
-                + "tài liệu nội quy): ngày/giờ chốt chỉ số điện nước, hạn đóng tiền điện nước, ân hạn và mức xử lý "
-                + "khi chậm đóng, mốc của kỳ này và kỳ sau, lịch mới sắp áp dụng; số đợt đăng ký KTX đang mở/sắp "
+                + "tài liệu nội quy): ngày chốt chỉ số điện nước, ngày thanh toán, số ngày được đóng trễ trước khi quá hạn, "
+                + "mốc của kỳ này và kỳ sau, lịch mới sắp áp dụng; số đợt đăng ký KTX đang mở/sắp "
                 + "mở với thời gian bắt đầu/kết thúc đăng ký và kỳ lưu trú; hạn thanh toán đơn đăng ký, hạn tất "
                 + "toán khi chuyển phòng, số ngày tự xác nhận yêu cầu bảo trì. Giá "
                 + "điện nước dùng bieu_gia_dien_nuoc; đơn đăng ký của chính sinh viên dùng xem_dang_ky_ktx.";
@@ -122,7 +122,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
     }
 
     /**
-     * Thực thi công cụ: quy định và thời hạn ĐANG CẤU HÌNH trong hệ thống (có thể thay đổi theo thời gian, không có trong tài liệu nội quy): ngày/giờ chốt chỉ số điện nước, hạn đóng tiền điện nước, ân hạn và mức xử lý khi chậm đóng, mốc của kỳ này và kỳ sau, lịch mới sắp áp dụng.
+     * Thực thi công cụ: quy định và thời hạn ĐANG CẤU HÌNH trong hệ thống (có thể thay đổi theo thời gian, không có trong tài liệu nội quy): ngày chốt chỉ số điện nước, ngày thanh toán, số ngày được đóng trễ trước khi quá hạn, mốc của kỳ này và kỳ sau, lịch mới sắp áp dụng.
      */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
@@ -138,7 +138,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
 
     // ---------------------------------------------------------------- Điện nước
 
-    /** Chính sách điện nước đang áp dụng: ngày/giờ chốt, hạn đóng, ân hạn, mốc kỳ này/kỳ sau. */
+    /** Chính sách điện nước đang áp dụng: ngày chốt, ngày thanh toán, số ngày được trễ, mốc kỳ này/kỳ sau. */
     private Map<String, Object> utilityPolicy(List<Map<String, Object>> rows) {
         Instant now = Instant.now();
         RoomUtilitySchedule active = utilitySchedules.activeAt(now).orElse(null);
@@ -152,40 +152,32 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
         utility.put("effectiveFrom", active == null ? null : DATE_TIME.format(active.getEffectiveFrom()));
         utility.put("rule", describe(policy));
         utility.put("closeDay", policy.closeDay());
-        utility.put("closeHour", policy.closeHour());
-        utility.put("paymentDaysAfterClose", policy.dueDayOfMonth() == null ? policy.paymentDays() : null);
-        utility.put("dueDayOfMonth", policy.dueDayOfMonth());
-        utility.put("dueTime", String.format("%02d:%02d", policy.dueHour(), policy.dueMinute()));
-        utility.put("lateIssueRule", lateIssueRule(policy));
-        utility.put("gracePeriodDays", policy.gracePeriodDays());
-        utility.put("suspensionEnabled", policy.suspensionEnabled());
-        utility.put("disciplineOverdueDays", policy.disciplineOverdueDays());
-        utility.put("disciplineViolationCount", policy.disciplineViolationCount());
-        utility.put("disciplineWindowMonths", policy.disciplineWindowMonths());
+        utility.put("closeTime", "00:00");
+        utility.put("dueDay", policy.dueDay());
+        utility.put("dueTime", "23:59");
+        utility.put("lateDays", policy.lateDays());
+        utility.put("reminderDaysBeforeDue", policy.reminderDays());
         utility.put("thisPeriod", milestones(current));
         utility.put("nextPeriod", milestones(next));
         utility.put("upcomingChanges", upcomingUtilityVersions(now));
 
         rows.add(row("Điện nước", "Quy định hiện hành", describe(policy)));
-        rows.add(row("Điện nước", "Hóa đơn phát hành trễ", lateIssueRule(policy)));
         rows.add(row("Điện nước", "Chốt chỉ số tháng " + current.month(), DATE_TIME.format(current.closeAt())));
         rows.add(row("Điện nước", "Hạn đóng kỳ tháng " + current.month(), DATE_TIME.format(current.dueAt())));
-        rows.add(row("Điện nước", "Hết ân hạn kỳ tháng " + current.month(), format(current.graceEndsAt())));
+        rows.add(row("Điện nước", "Hết hạn đóng trễ kỳ tháng " + current.month(), format(current.lateUntil())));
         rows.add(row("Điện nước", "Chốt chỉ số tháng " + next.month(), DATE_TIME.format(next.closeAt())));
         rows.add(row("Điện nước", "Hạn đóng kỳ tháng " + next.month(), DATE_TIME.format(next.dueAt())));
         return utility;
     }
 
-    /** Các mốc (chốt, hạn đóng, hết ân hạn) của một kỳ điện nước. */
+    /** Các mốc (chốt, nhắc, hạn thanh toán, hết hạn đóng trễ) của một kỳ điện nước. */
     private static Map<String, Object> milestones(SchedulePreview preview) {
         Map<String, Object> milestones = new LinkedHashMap<>();
         milestones.put("month", preview.month());
         milestones.put("closeAt", format(preview.closeAt()));
-        milestones.put("dueSoonAt", format(preview.dueSoonAt()));
+        milestones.put("reminderAt", format(preview.reminderAt()));
         milestones.put("dueAt", format(preview.dueAt()));
-        milestones.put("finalWarningAt", format(preview.finalWarningAt()));
-        milestones.put("graceEndsAt", format(preview.graceEndsAt()));
-        milestones.put("disciplineAt", format(preview.disciplineAt()));
+        milestones.put("lateUntil", format(preview.lateUntil()));
         return milestones;
     }
 
@@ -202,27 +194,15 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
                 .toList();
     }
 
-    /** "chốt chỉ số 00:00 ngày 1 hằng tháng, hạn đóng 23:59, 9 ngày sau ngày chốt, ân hạn 5 ngày". */
+    /** "chốt chỉ số 00:00 ngày 1 hằng tháng, thanh toán tới 23:59 ngày 10, được đóng trễ 5 ngày, nhắc trước 3 ngày". */
     private static String describe(RoomUtilityPolicy policy) {
-        String close = String.format("chốt chỉ số %02d:00 %s hằng tháng", policy.closeHour(), dayText(policy.closeDay()));
-        String due = policy.dueDayOfMonth() == null
-                ? String.format("hạn đóng %02d:%02d, %d ngày sau ngày chốt",
-                        policy.dueHour(), policy.dueMinute(), policy.paymentDays())
-                : String.format("hạn đóng %02d:%02d %s", policy.dueHour(), policy.dueMinute(),
-                        dayText(policy.dueDayOfMonth()));
-        return close + ", " + due + ", ân hạn " + policy.gracePeriodDays() + " ngày";
+        return String.format(
+                "chốt chỉ số 00:00 ngày %d hằng tháng, thanh toán tới 23:59 ngày %d%s, được đóng trễ %d ngày"
+                        + " (sau đó hóa đơn quá hạn), nhắc trước hạn %d ngày",
+                policy.closeDay(), policy.dueDay(), policy.dueDay() <= policy.closeDay() ? " tháng sau" : "",
+                policy.lateDays(), policy.reminderDays());
     }
 
-    /** Hóa đơn phát hành trễ (thiếu số công tơ) được tính hạn lại từ ngày phát hành. */
-    private static String lateIssueRule(RoomUtilityPolicy policy) {
-        int days = policy.minPaymentDays() == null ? policy.paymentDays() : policy.minPaymentDays();
-        return "Hóa đơn phát hành trễ có hạn đóng " + days + " ngày kể từ ngày phát hành";
-    }
-
-    /** Ngày trong tháng dạng chữ (ngày cuối tháng hiển thị riêng). */
-    private static String dayText(int day) {
-        return day >= 31 ? "ngày cuối tháng" : "ngày " + day;
-    }
 
     // ---------------------------------------------------------------- Đợt đăng ký
 

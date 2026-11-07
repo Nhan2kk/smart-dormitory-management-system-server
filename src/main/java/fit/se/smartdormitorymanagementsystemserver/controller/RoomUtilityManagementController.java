@@ -3,9 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
-import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityDisciplineService;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityReportService;
-import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityViolationService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -26,8 +24,6 @@ import org.springframework.web.bind.annotation.*;
 public class RoomUtilityManagementController {
   private final RoomUtilityService service;
   private final RoomUtilityReportService reports;
-  private final RoomUtilityViolationService violations;
-  private final RoomUtilityDisciplineService discipline;
 
   /** Tài khoản điện nước của các phòng (đại diện, mốc chốt, công nợ). */
   @ReadRateLimit(key = "roomUtilityManagement.rooms")
@@ -131,55 +127,5 @@ public class RoomUtilityManagementController {
   @PatchMapping("/reports/review")
   public Report review(@Valid @RequestBody ReportReview r) {
     return reports.review(r);
-  }
-
-  // ── Lỗi vi phạm ─────────────────────────────────────────────────────────────────────
-
-  /** Các vi phạm đóng tiền điện nước (quá hạn) theo bộ lọc. */
-  @ReadRateLimit(key = "roomUtilityManagement.violations")
-  @PostMapping("/violations")
-  public List<Violation> violations(@RequestBody(required = false) ViolationSearch r) {
-    return violations.search(r);
-  }
-
-  /** Thu hồi một lỗi vi phạm (bắt buộc lý do). */
-  @PatchMapping("/violations/revoke")
-  public Violation revoke(@Valid @RequestBody ViolationRevoke r) {
-    return violations.revoke(r);
-  }
-
-  // ── Tạm ngưng dịch vụ: BQL thao tác ngoài thực tế rồi xác nhận ──────────────────────
-
-  /** Xác nhận đã tạm ngưng điện nước của phòng. */
-  @PatchMapping("/service/suspend")
-  public Bill suspend(@Valid @RequestBody ServiceAction r) {
-    return service.confirmSuspended(r);
-  }
-
-  /** Quyết định không tạm ngưng (bắt buộc lý do). */
-  @PatchMapping("/service/skip")
-  public Bill skip(@Valid @RequestBody ServiceAction r) {
-    return service.skipSuspension(r);
-  }
-
-  /** Xác nhận đã khôi phục điện nước sau khi phòng đóng tiền. */
-  @PatchMapping("/service/restore")
-  public Bill restore(@Valid @RequestBody ServiceAction r) {
-    return service.confirmRestored(r);
-  }
-
-  // ── Đề nghị kỷ luật ─────────────────────────────────────────────────────────────────
-
-  /** Đề xuất kỷ luật do vi phạm đóng tiền nhiều lần. */
-  @ReadRateLimit(key = "roomUtilityManagement.disciplineProposals")
-  @PostMapping("/discipline-proposals")
-  public List<Discipline> disciplineProposals(@RequestBody(required = false) DisciplineSearch r) {
-    return discipline.search(r);
-  }
-
-  /** Đánh dấu đã xử lý một đề nghị kỷ luật, kèm ghi chú cách xử lý. */
-  @PatchMapping("/discipline-proposals/handle")
-  public Discipline handle(@Valid @RequestBody DisciplineHandle r) {
-    return discipline.handle(r);
   }
 }

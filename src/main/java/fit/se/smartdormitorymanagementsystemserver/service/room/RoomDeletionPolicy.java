@@ -7,8 +7,6 @@ import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityAccount;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityReport;
-import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityViolation;
-import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityDisciplineProposal;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -49,7 +47,7 @@ public class RoomDeletionPolicy {
     private static final Set<Class<?>> IGNORED = Set.of(Bed.class, IotDevice.class, RoomUtilityAccount.class);
 
     private static final Set<Class<?>> ROOM_THROUGH_BILL = Set.of(
-            RoomUtilityReport.class, RoomUtilityViolation.class, RoomUtilityDisciplineProposal.class);
+            RoomUtilityReport.class);
 
     private static final Map<String, UsageLabel> LABELS = Map.ofEntries(
             Map.entry("Registration", new UsageLabel("REGISTRATIONS", "Đơn đăng ký")),
@@ -61,8 +59,6 @@ public class RoomDeletionPolicy {
             Map.entry("Asset", new UsageLabel("ASSETS", "Tài sản")),
             Map.entry("RoomUtilityBill", new UsageLabel("UTILITY_BILLS", "Hóa đơn điện nước")),
             Map.entry("RoomUtilityReport", new UsageLabel("UTILITY_REPORTS", "Báo cáo điện nước")),
-            Map.entry("RoomUtilityViolation", new UsageLabel("UTILITY_VIOLATIONS", "Vi phạm điện nước")),
-            Map.entry("RoomUtilityDisciplineProposal", new UsageLabel("UTILITY_DISCIPLINE", "Đề xuất kỷ luật")),
             Map.entry("RoomUtilityHandover", new UsageLabel("UTILITY_HANDOVERS", "Lịch sử bàn giao")),
             Map.entry("IotIncident", new UsageLabel("IOT_INCIDENTS", "Sự cố IoT")));
 

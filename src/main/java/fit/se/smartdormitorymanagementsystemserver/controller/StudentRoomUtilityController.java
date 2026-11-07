@@ -6,7 +6,6 @@ import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityReportService;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityScheduleService;
-import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityViolationService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +23,6 @@ import org.springframework.web.bind.annotation.*;
 public class StudentRoomUtilityController {
   private final RoomUtilityService service;
   private final RoomUtilityReportService reports;
-  private final RoomUtilityViolationService violations;
   private final RoomUtilityScheduleService schedules;
 
   /** Tài khoản điện nước phòng của sinh viên (đại diện, công nợ, kỳ gần nhất). */
@@ -95,7 +93,7 @@ public class StudentRoomUtilityController {
     return schedules.policy();
   }
 
-  /** Báo một người trong phòng (trưởng phòng hoặc thành viên) khi hóa đơn quá hạn, trước hết ân hạn. */
+  /** Báo một người trong phòng (trưởng phòng hoặc thành viên) khi đã qua ngày thanh toán mà chưa đóng. */
   @PostMapping("/report")
   public Report report(@Valid @RequestBody ReportInput r) {
     return reports.submit(r);
@@ -112,12 +110,5 @@ public class StudentRoomUtilityController {
   @PostMapping("/reports")
   public List<Report> reports(@Valid @RequestBody Id r) {
     return reports.forBill(r.id());
-  }
-
-  /** Các lỗi vi phạm nội quy tài chính của chính sinh viên. */
-  @ReadRateLimit(key = "studentRoomUtility.violations")
-  @PostMapping("/violations")
-  public List<Violation> violations() {
-    return violations.mine();
   }
 }

@@ -1,7 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.repository.*;
-import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityEscalationService;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityReminderService;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -11,8 +11,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Ba tác vụ định kỳ của điện nước phòng, chạy mỗi 60 giây trên scheduler riêng: xử lý giai đoạn và
- * nhắc nợ của hóa đơn chưa đóng, tự động chốt kỳ, gửi thông báo trong outbox. Lỗi của một hóa đơn
+ * Ba tác vụ định kỳ của điện nước phòng, chạy mỗi 60 giây trên scheduler riêng: gửi nhắc trước hạn và
+ * chuyển quá hạn cho hóa đơn chưa đóng, tự động chốt kỳ, gửi thông báo trong outbox. Lỗi của một hóa đơn
  * hoặc một phòng không dừng các mục còn lại.
  */
 @Component
@@ -24,14 +24,14 @@ public class RoomUtilityScheduler {
   private final RoomUtilityBillRepository bills;
   private final RoomUtilityNotificationRepository outbox;
   private final RoomUtilityNotificationService delivery;
-  private final RoomUtilityEscalationService escalation;
+  private final RoomUtilityReminderService reminders;
 
   /** Mỗi phút: đẩy các mốc nhắc/quá hạn của hóa đơn điện nước chưa thanh toán. */
   @Scheduled(fixedDelay = 60000, initialDelay = 60000, scheduler = "roomUtilityTaskScheduler")
   public void scanReminders() {
     for (var bill : bills.findByStatusInOrderByDueAtAsc(List.of("PENDING", "OVERDUE"))) {
       try {
-        escalation.advance(bill.getId(), Instant.now());
+        reminders.advance(bill.getId(), Instant.now());
       } catch (Exception e) {
         LOG.warn("Room utility reminder {} failed: {}", bill.getId(), e.getMessage());
       }

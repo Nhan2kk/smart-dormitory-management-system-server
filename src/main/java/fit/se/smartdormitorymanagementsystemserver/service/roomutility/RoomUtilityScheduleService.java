@@ -3,7 +3,6 @@ package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
-import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilitySchedule;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityScheduleRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
@@ -19,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Quản lý các phiên bản cấu hình lịch chốt và mốc xử lý: lưu, xem lịch sử, xem trước mốc của một
+ * Quản lý các phiên bản cấu hình lịch chốt và thanh toán: lưu, xem lịch sử, xem trước mốc của một
  * tháng mẫu, và trả quy định đang áp dụng cho sinh viên.
  */
 @Service
@@ -38,36 +37,6 @@ public class RoomUtilityScheduleService {
     return schedules.findByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(at).stream()
         .filter(version -> !RoomUtilityPolicy.DEFAULT_SCHEDULE_ID.equals(version.getId()))
         .findFirst();
-  }
-
-  /** Quy tắc có hiệu lực tại {@code at}; chưa có cấu hình nào thì dùng mặc định. */
-  public RoomUtilityPolicy policyAt(Instant at) {
-    return RoomUtilityPolicy.of(activeAt(at).orElse(null));
-  }
-
-  /**
-   * Quy tắc của một hóa đơn, đọc theo snapshot {@code scheduleId} đã lưu:
-   *
-   * <ul>
-   *   <li>{@link RoomUtilityPolicy#DEFAULT_SCHEDULE_ID}: lúc chốt chưa có cấu hình, dùng mặc định —
-   *       không tra lại theo thời gian dù sau này đã có cấu hình.
-   *   <li>ID phiên bản: đọc đúng phiên bản đó (phiên bản không bao giờ bị sửa hay xóa).
-   *   <li>null: hóa đơn cũ trước bản 3 chưa có snapshot, lấy phiên bản có hiệu lực lúc phát hành.
-   * </ul>
-   */
-  public RoomUtilityPolicy policyOfBill(RoomUtilityBill bill) {
-    String id = bill.scheduleId();
-    if (id == null) return policyAt(bill.getIssuedAt());
-    if (RoomUtilityPolicy.DEFAULT_SCHEDULE_ID.equals(id)) return RoomUtilityPolicy.DEFAULT;
-    return schedules.findById(id).map(RoomUtilityPolicy::of).orElse(RoomUtilityPolicy.DEFAULT);
-  }
-
-  /**
-   * Giá trị snapshot cho hóa đơn chốt/phát hành theo cấu hình có hiệu lực tại {@code at}: ID phiên
-   * bản, hoặc {@link RoomUtilityPolicy#DEFAULT_SCHEDULE_ID} nếu lúc đó chưa có cấu hình.
-   */
-  public String snapshotIdAt(Instant at) {
-    return activeAt(at).map(RoomUtilitySchedule::getId).orElse(RoomUtilityPolicy.DEFAULT_SCHEDULE_ID);
   }
 
   /**
@@ -105,8 +74,7 @@ public class RoomUtilityScheduleService {
     for (; !month.isAfter(last); month = month.plusMonths(1)) {
       Instant best = null;
       for (var version : versions) {
-        Instant cutoff =
-            BillMilestoneCalculator.closeAt(month, version.getCloseDay(), version.getCloseHour());
+        Instant cutoff = BillMilestoneCalculator.closeAt(month, version.getCloseDay());
         if (!cutoff.isAfter(after)) continue;
         if (!version.getId().equals(activeIn(versions, cutoff))) continue;
         if (best == null || cutoff.isBefore(best)) best = cutoff;
@@ -150,21 +118,9 @@ public class RoomUtilityScheduleService {
     var s = new RoomUtilitySchedule();
     s.setId(UUID.randomUUID().toString());
     s.setCloseDay(req.closeDay());
-    s.setCloseHour(req.closeHour());
-    // Hạn đóng tính theo số ngày kể từ ngày chốt; không còn "ngày X trong tháng" và thời gian đóng tối thiểu.
-    s.setDueDayOfMonth(null);
-    s.setDueHour(req.dueHour());
-    s.setDueMinute(req.dueMinute());
-    s.setPaymentDays(req.paymentDays());
-    s.setMinPaymentDays(null);
-    s.setDueSoonWarningHours(req.dueSoonWarningHours());
-    s.setDailyReminderHour(req.dailyReminderHour());
-    s.setGracePeriodDays(req.gracePeriodDays());
-    s.setFinalWarningHoursBeforeGraceEnd(req.finalWarningHoursBeforeGraceEnd());
-    s.setSuspensionEnabled(req.suspensionEnabled());
-    s.setDisciplineOverdueDays(req.disciplineOverdueDays());
-    s.setDisciplineViolationCount(req.disciplineViolationCount());
-    s.setDisciplineWindowMonths(req.disciplineWindowMonths());
+    s.setDueDay(req.dueDay());
+    s.setLateDays(req.lateDays());
+    s.setReminderDays(req.reminderDays());
     s.setAutomaticIssue(req.automaticIssue());
     s.setEffectiveFrom(req.effectiveFrom());
     s.setCreator(references.user(current.getCurrentUserId()));
@@ -185,7 +141,7 @@ public class RoomUtilityScheduleService {
     var recipients = directory.residentIds();
     if (recipients.isEmpty()) return;
     String firstClose =
-        RoomUtilityNotifier.TIME.format(firstCloseFrom(next.getCloseDay(), next.getCloseHour(), next.getEffectiveFrom()));
+        RoomUtilityNotifier.TIME.format(firstCloseFrom(next.getCloseDay(), next.getEffectiveFrom()));
     String text =
         (previous == null ? "" : "Lịch cũ: " + describe(previous) + ". ")
             + "Lịch mới: "
@@ -205,30 +161,25 @@ public class RoomUtilityScheduleService {
         false);
   }
 
-  /** Mốc chốt đầu tiên theo ngày/giờ chốt, không sớm hơn {@code from}. */
-  static Instant firstCloseFrom(int closeDay, int closeHour, Instant from) {
+  /** Mốc chốt đầu tiên theo ngày chốt, không sớm hơn {@code from}. */
+  static Instant firstCloseFrom(int closeDay, Instant from) {
     YearMonth month = YearMonth.from(from.atZone(BillMilestoneCalculator.ZONE));
-    Instant close = BillMilestoneCalculator.closeAt(month, closeDay, closeHour);
-    return close.isBefore(from)
-        ? BillMilestoneCalculator.closeAt(month.plusMonths(1), closeDay, closeHour)
-        : close;
+    Instant close = BillMilestoneCalculator.closeAt(month, closeDay);
+    return close.isBefore(from) ? BillMilestoneCalculator.closeAt(month.plusMonths(1), closeDay) : close;
   }
 
-  /** Mô tả ngắn một phiên bản lịch: "chốt chỉ số 14:00 ngày 24 hằng tháng, hạn đóng 23:59 ngày 10". */
+  /**
+   * Mô tả ngắn một phiên bản lịch: "chốt chỉ số ngày 1, thanh toán tới ngày 10, được đóng trễ 5 ngày,
+   * nhắc trước 3 ngày".
+   */
   static String describe(RoomUtilitySchedule s) {
-    String due =
-        s.getDueDayOfMonth() == null
-            ? String.format(
-                "hạn đóng %02d:%02d, %d ngày sau ngày chốt",
-                s.getDueHour(), s.getDueMinute() == null ? 0 : s.getDueMinute(), s.getPaymentDays())
-            : String.format(
-                "hạn đóng %02d:%02d %s", s.getDueHour(), s.getDueMinute(), dayText(s.getDueDayOfMonth()));
-    return String.format("chốt chỉ số %02d:00 %s hằng tháng, %s", s.getCloseHour(), dayText(s.getCloseDay()), due);
-  }
-
-  /** Ngày trong tháng dạng chữ (31 là ngày cuối tháng). */
-  private static String dayText(int day) {
-    return day >= 31 ? "ngày cuối tháng" : "ngày " + day;
+    return String.format(
+        "chốt chỉ số ngày %d hằng tháng, thanh toán tới ngày %d%s, được đóng trễ %d ngày, nhắc trước %d ngày",
+        s.getCloseDay(),
+        s.getDueDay(),
+        s.getDueDay() <= s.getCloseDay() ? " tháng sau" : "",
+        s.getLateDays(),
+        s.getReminderDays());
   }
 
   /** Tính thử các mốc của cấu hình (chưa lưu) cho một tháng mẫu. */
@@ -255,62 +206,31 @@ public class RoomUtilityScheduleService {
         example(policy, YearMonth.now(BillMilestoneCalculator.ZONE)));
   }
 
-  /** Các mốc khi chốt đúng lịch trong {@code month} và phát hành ngay lúc chốt. */
+  /** Các mốc khi chốt đúng lịch trong {@code month}. */
   public SchedulePreview example(RoomUtilityPolicy policy, YearMonth month) {
-    Instant close = BillMilestoneCalculator.closeAt(month, policy.closeDay(), policy.closeHour());
-    Instant due = calculator.dueAt(policy, close, close);
-    var m = calculator.milestones(policy, due);
+    Instant close = BillMilestoneCalculator.closeAt(month, policy.closeDay());
+    Instant due = calculator.dueAt(policy, close);
     return new SchedulePreview(
         month.toString(),
         close,
-        m.dueSoonAt(),
+        calculator.reminderAt(policy, due),
         due,
-        calculator.firstDailyReminderAt(due, policy.dailyReminderHour()),
-        m.finalWarningAt(),
-        m.graceEndsAt(),
-        m.disciplineAt(),
-        calculator.paymentDaysOf(policy, month));
+        calculator.lateUntil(policy, due));
   }
 
   /** Chính sách điện nước từ dữ liệu lịch gửi lên. */
-  private RoomUtilityPolicy policyOf(ScheduleInput r) {
-    return new RoomUtilityPolicy(
-        r.closeDay(),
-        r.closeHour(),
-        null,
-        r.dueHour(),
-        r.dueMinute(),
-        r.paymentDays(),
-        null,
-        r.dueSoonWarningHours(),
-        r.dailyReminderHour(),
-        r.gracePeriodDays(),
-        r.finalWarningHoursBeforeGraceEnd(),
-        r.suspensionEnabled(),
-        r.disciplineOverdueDays(),
-        r.disciplineViolationCount(),
-        r.disciplineWindowMonths());
+  private static RoomUtilityPolicy policyOf(ScheduleInput r) {
+    return new RoomUtilityPolicy(r.closeDay(), r.dueDay(), r.lateDays(), r.reminderDays());
   }
 
-  /** Lịch chốt trả về kèm mô tả mốc. */
+  /** Phiên bản lịch trả về. */
   private Schedule dto(RoomUtilitySchedule s) {
-    var p = RoomUtilityPolicy.of(s);
     return new Schedule(
         s.getId(),
         s.getCloseDay(),
-        s.getCloseHour(),
-        s.getDueDayOfMonth(),
-        s.getDueHour(),
-        p.dueMinute(),
-        s.getPaymentDays(),
-        p.dueSoonWarningHours(),
-        p.dailyReminderHour(),
-        p.gracePeriodDays(),
-        p.finalWarningHoursBeforeGraceEnd(),
-        p.suspensionEnabled(),
-        p.disciplineOverdueDays(),
-        p.disciplineViolationCount(),
-        p.disciplineWindowMonths(),
+        s.getDueDay(),
+        s.getLateDays(),
+        s.getReminderDays(),
         s.isAutomaticIssue(),
         s.getEffectiveFrom(),
         s.getCreatedAt());

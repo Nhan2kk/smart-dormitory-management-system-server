@@ -1,13 +1,9 @@
 package fit.se.smartdormitorymanagementsystemserver.models;
 
-import fit.se.smartdormitorymanagementsystemserver.enums.RoomServiceState;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomUtilityBillStage;
-import fit.se.smartdormitorymanagementsystemserver.enums.ViolationTarget;
-import fit.se.smartdormitorymanagementsystemserver.models.converter.ViolationTargetConverter;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
@@ -33,7 +29,7 @@ public class RoomUtilityBill {
   /** Chưa đóng, chưa tới hạn. */
   public static final String STATUS_PENDING = "PENDING";
 
-  /** Chưa đóng, đã quá hạn. */
+  /** Chưa đóng, đã hết thời gian được đóng trễ. */
   public static final String STATUS_OVERDUE = "OVERDUE";
 
   /** Đã đóng. */
@@ -102,7 +98,7 @@ public class RoomUtilityBill {
   @EqualsAndHashCode.Exclude
   private Student payer;
 
-  // ── Mốc kế hoạch: tính một lần lúc phát hành (BillMilestoneCalculator) ─────────────────
+  // ── Mốc thời gian: tính một lần lúc phát hành (BillMilestoneCalculator) ────────────────
 
   /** Phiên bản cấu hình đã dùng để tính các mốc. */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
@@ -111,90 +107,26 @@ public class RoomUtilityBill {
   @EqualsAndHashCode.Exclude
   private RoomUtilitySchedule schedule;
 
-  /** Bắt đầu nhắc sắp hết hạn. */
+  /** Gửi nhắc sắp tới hạn thanh toán. */
   private Instant dueSoonAt;
 
-  /** Hạn đóng. */
+  /** Hạn thanh toán. */
   @Column(nullable = false)
   private Instant dueAt;
 
-  /** Gửi cảnh báo cuối trước khi hết ân hạn. */
-  private Instant finalWarningAt;
-
-  /** Hết ân hạn: ghi lỗi vi phạm, đề nghị tạm ngưng. Cũng là hạn cuối gửi báo cáo. */
+  /** Hết thời gian được đóng trễ: chưa đóng sau mốc này thì hóa đơn quá hạn. */
   private Instant graceEndsAt;
 
-  /** Đề nghị kỷ luật cả phòng vì quá hạn quá lâu. */
-  private Instant disciplineAt;
-
-  /** Giờ gửi nhắc nợ hằng ngày (snapshot cấu hình). */
-  private Integer dailyReminderHour;
-
-  /** Có đề nghị tạm ngưng dịch vụ khi hết ân hạn hay không (snapshot cấu hình). */
-  private Boolean suspensionEnabled;
-
-  // ── Trạng thái xử lý ───────────────────────────────────────────────────────────────
-
-  /** Giai đoạn hiện tại, luôn được cập nhật bằng {@link #refreshStage()}. */
+  /** Trạng thái hiển thị, luôn được cập nhật bằng {@link #refreshStage()}. */
   @Enumerated(EnumType.STRING)
   @Column(length = 40)
   private RoomUtilityBillStage stage;
 
-  /** Trạng thái dịch vụ điện nước gắn với hóa đơn này. Null = NORMAL. */
-  @Enumerated(EnumType.STRING)
-  @Column(length = 30)
-  private RoomServiceState serviceState;
-
-  /** Ai bị ghi lỗi: cả phòng hay chỉ người bị báo cáo. Null = chưa ghi lỗi. */
-  @Convert(converter = ViolationTargetConverter.class)
-  @Column(length = 20)
-  private ViolationTarget violationTarget;
-
-  // ── Mốc đã xảy ra (null = chưa xảy ra) ────────────────────────────────────────────
-
-  /** Đã gửi nhắc sắp hết hạn. */
+  /** Đã gửi nhắc sắp tới hạn. */
   private Instant dueSoonNotifiedAt;
 
   /** Đã chuyển sang quá hạn và báo phòng, BQL. */
   private Instant overdueNotifiedAt;
-
-  /** Ngày (giờ Việt Nam) đã gửi nhắc nợ hằng ngày gần nhất. Mỗi ngày gửi tối đa một lần. */
-  private LocalDate lastDailyReminderOn;
-
-  /** Đã gửi cảnh báo cuối. */
-  private Instant finalWarningNotifiedAt;
-
-  /** Hết ân hạn nhưng còn báo cáo chờ xét: thời điểm bắt đầu hoãn ghi lỗi. */
-  private Instant violationReviewHeldAt;
-
-  /** Đã ghi lỗi vi phạm. */
-  private Instant violationRecordedAt;
-
-  /** Hệ thống đã đề nghị tạm ngưng dịch vụ. */
-  private Instant suspensionProposedAt;
-
-  /** BQL xác nhận đã tạm ngưng dịch vụ. */
-  private Instant serviceSuspendedAt;
-
-  /** Phòng đã đóng tiền khi đang bị tạm ngưng: yêu cầu BQL khôi phục. */
-  private Instant restoreRequestedAt;
-
-  /** BQL xác nhận đã khôi phục dịch vụ. */
-  private Instant serviceRestoredAt;
-
-  /** Người BQL thực hiện thao tác dịch vụ gần nhất (tạm ngưng / không tạm ngưng / khôi phục). */
-  @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(name = "service_action_by", nullable = true, columnDefinition = "varchar(36)")
-  @ToString.Exclude
-  @EqualsAndHashCode.Exclude
-  private User serviceActionBy;
-
-  /** Ghi chú của thao tác dịch vụ gần nhất. */
-  @Column(columnDefinition = "TEXT")
-  private String serviceNote;
-
-  /** Đã đề nghị kỷ luật cả phòng vì quá hạn quá lâu. */
-  private Instant disciplineProposedAt;
 
   // ── Thanh toán ─────────────────────────────────────────────────────────────────────
 
@@ -224,33 +156,24 @@ public class RoomUtilityBill {
     return !STATUS_PAID.equals(status);
   }
 
-  /** Trạng thái dịch vụ, coi null là NORMAL. */
-  public RoomServiceState currentServiceState() {
-    return serviceState == null ? RoomServiceState.NORMAL : serviceState;
+  /** Hết thời gian được đóng trễ; hóa đơn cũ chưa có mốc này thì dùng hạn thanh toán. */
+  public Instant lateUntil() {
+    return graceEndsAt == null ? dueAt : graceEndsAt;
   }
 
-  /**
-   * Suy ra giai đoạn từ các mốc đã xảy ra rồi lưu vào {@link #stage}. Gọi sau mỗi thay đổi trạng
-   * thái để giai đoạn luôn khớp dữ liệu.
-   */
+  /** Suy ra trạng thái hiển thị rồi lưu vào {@link #stage}. Gọi sau mỗi thay đổi trạng thái. */
   public RoomUtilityBillStage refreshStage() {
     stage = computeStage();
     return stage;
   }
 
-  /** Giai đoạn suy ra từ các mốc đã xảy ra, không ghi vào entity (dùng khi chỉ đọc). */
+  /** Trạng thái hiển thị suy ra từ status và thời điểm thanh toán, không ghi vào entity. */
   public RoomUtilityBillStage computeStage() {
-    RoomUtilityBillStage value;
-    if (!isUnpaid()) value = RoomUtilityBillStage.PAID;
-    else if (disciplineProposedAt != null) value = RoomUtilityBillStage.DISCIPLINE_PROPOSED;
-    else if (violationRecordedAt != null) value = RoomUtilityBillStage.VIOLATION_RECORDED;
-    else if (violationReviewHeldAt != null) value = RoomUtilityBillStage.VIOLATION_PENDING_REVIEW;
-    else if (finalWarningNotifiedAt != null) value = RoomUtilityBillStage.GRACE_FINAL_WARNING;
-    else if (overdueNotifiedAt != null || STATUS_OVERDUE.equals(status))
-      value = RoomUtilityBillStage.OVERDUE_IN_GRACE;
-    else if (dueSoonNotifiedAt != null) value = RoomUtilityBillStage.DUE_SOON;
-    else value = RoomUtilityBillStage.IN_TERM;
-    return value;
+    if (isUnpaid())
+      return STATUS_OVERDUE.equals(status) ? RoomUtilityBillStage.OVERDUE : RoomUtilityBillStage.UNPAID;
+    return paidAt != null && paidAt.isAfter(lateUntil())
+        ? RoomUtilityBillStage.PAID_LATE
+        : RoomUtilityBillStage.PAID;
   }
 
     /** Id phòng (đọc từ quan hệ, không nạp entity). */
@@ -271,11 +194,6 @@ public class RoomUtilityBill {
     /** Id người thanh toán (đọc từ quan hệ, không nạp entity). */
     public String paidById() {
         return payer == null ? null : payer.getId();
-    }
-
-    /** Id người xử lý tạm ngưng điện nước (đọc từ quan hệ, không nạp entity). */
-    public String serviceActionById() {
-        return serviceActionBy == null ? null : serviceActionBy.getId();
     }
 
     /** Id người thu tiền mặt (đọc từ quan hệ, không nạp entity). */

@@ -21,14 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
  * Báo cáo tách trách nhiệm trong phòng.
  *
  * <ul>
- *   <li>Ai gửi: thành viên của kỳ hóa đơn, từ lúc quá hạn tới lúc hết ân hạn.
+ *   <li>Ai gửi: thành viên của kỳ hóa đơn, khi đã qua ngày thanh toán mà phòng chưa đóng.
  *   <li>Báo ai: trưởng phòng hoặc thành viên khác của kỳ, không báo chính mình. Loại báo cáo tự xác
  *       định theo người bị báo.
  *   <li>Mỗi người một báo cáo cho mỗi hóa đơn; đã rút thì được gửi lại.
- *   <li>BQL xét (chấp nhận / bác bỏ, bắt buộc lý do). Người bị báo không thấy tên người báo.
+ *   <li>BQL xét (chấp nhận / bác bỏ, bắt buộc lý do) để ghi nhận ai chịu trách nhiệm; việc xử lý
+ *       tiếp theo BQL làm ngoài hệ thống. Người bị báo không thấy tên người báo.
  * </ul>
- *
- * Sau khi xét hoặc rút, gọi lại RoomUtilityEscalationService để ghi lỗi nếu hóa đơn đang hoãn.
  */
 @Service
 @RequiredArgsConstructor
@@ -39,7 +38,6 @@ public class RoomUtilityReportService {
   private final RoomUtilityBillRepository bills;
   private final RoomUtilityDirectory directory;
   private final RoomUtilityNotifier notifier;
-  private final RoomUtilityEscalationService escalation;
   private final CurrentUserService current;
   private final RoomUtilityClock clock;
 
@@ -54,10 +52,7 @@ public class RoomUtilityReportService {
     if (!b.isUnpaid()) throw conflict("Hóa đơn đã thanh toán");
     var now = clock.now();
     if (now.isBefore(b.getDueAt()))
-      throw conflict("Chỉ gửi báo cáo khi hóa đơn đã quá hạn mà phòng chưa đóng");
-    if (b.getViolationRecordedAt() != null
-        || (b.getGraceEndsAt() != null && !now.isBefore(b.getGraceEndsAt())))
-      throw conflict("Đã hết ân hạn, không thể gửi báo cáo cho kỳ này");
+      throw conflict("Chỉ gửi báo cáo khi đã qua ngày thanh toán mà phòng chưa đóng");
     String accused = req.accusedStudentId();
     if (actor.equals(accused)) throw conflict("Không thể tự báo cáo chính mình");
     if (!members.contains(accused)) throw conflict("Người bị báo không thuộc kỳ hóa đơn này");
@@ -87,7 +82,6 @@ public class RoomUtilityReportService {
     r.setReviewedBy(null);
     r.setReviewNote(null);
     reports.save(r);
-    String deadline = RoomUtilityNotifier.TIME.format(b.getGraceEndsAt());
     notifier.notifyStaff(
         b,
         "STAFF_REPORT:" + actor + ":" + now.toEpochMilli(),
@@ -99,8 +93,6 @@ public class RoomUtilityReportService {
                 ? " (trưởng phòng) đã thu tiền nhưng chưa đóng: "
                 : " không góp tiền điện nước: ")
             + r.getContent()
-            + ". Cần xét trước "
-            + deadline
             + ".");
     notifier.notifyStudents(
         b,
@@ -109,9 +101,7 @@ public class RoomUtilityReportService {
         "Bạn bị báo cáo chưa đóng tiền điện nước",
         "Một thành viên phòng "
             + b.getRoomCode()
-            + " đã báo cáo bạn. Nếu BQL chấp nhận, chỉ bạn bị ghi lỗi vi phạm khi hết ân hạn ("
-            + deadline
-            + "). Hãy đóng "
+            + " đã báo cáo bạn chưa đóng góp tiền điện nước. Hãy đóng "
             + RoomUtilityNotifier.money(b.getAmount())
             + " hoặc liên hệ BQL.");
     notifier.audit(
@@ -132,7 +122,6 @@ public class RoomUtilityReportService {
     r.setStatus(UtilityReportStatus.WITHDRAWN);
     r.setWithdrawnAt(clock.now());
     notifier.audit("WITHDRAW_ROOM_UTILITY_REPORT", r.getId(), Map.of("billId", r.billId()));
-    escalation.advance(b.getId(), clock.now());
     return dto(r, b, actor, false);
   }
 
@@ -146,8 +135,6 @@ public class RoomUtilityReportService {
     if (r.currentStatus() != UtilityReportStatus.PENDING)
       throw conflict("Báo cáo này không còn ở trạng thái chờ xét");
     var b = lockedBill(r.billId());
-    if (b.getViolationRecordedAt() != null)
-      throw conflict("Hóa đơn đã ghi lỗi, không thể xét báo cáo này");
     var now = clock.now();
     r.setStatus(req.decision());
     r.setReviewedAt(now);
@@ -160,15 +147,14 @@ public class RoomUtilityReportService {
         List.of(r.reporterId(), r.accused()),
         accepted ? "BQL đã chấp nhận báo cáo" : "BQL đã bác bỏ báo cáo",
         (accepted
-                ? "Khi hết ân hạn mà phòng chưa đóng, chỉ "
+                ? "BQL ghi nhận "
                     + directory.name(r.accused())
-                    + " bị ghi lỗi vi phạm."
+                    + " chịu trách nhiệm khoản tiền điện nước của kỳ này."
                 : "Báo cáo về " + directory.name(r.accused()) + " không được tính.")
             + " Lý do: "
             + r.getReviewNote());
     notifier.audit(
         "REVIEW_ROOM_UTILITY_REPORT", r.getId(), Map.of("decision", r.getStatus(), "note", r.getReviewNote()));
-    escalation.advance(b.getId(), now);
     return dto(r, b, current.getCurrentUserId(), true);
   }
 
@@ -232,7 +218,6 @@ public class RoomUtilityReportService {
         r.getReviewedAt(),
         r.reviewedById() == null ? null : directory.name(r.reviewedById()),
         r.getReviewNote(),
-        b.getGraceEndsAt(),
         mine,
         aboutMe);
   }

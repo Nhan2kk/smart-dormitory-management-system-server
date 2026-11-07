@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.RoomUtilityPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
+import fit.se.smartdormitorymanagementsystemserver.dto.utilitytariff.TariffDtos;
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.CheckInRecord;
@@ -33,9 +34,8 @@ import tools.jackson.databind.ObjectMapper;
  * Điện nước theo phòng: người đại diện (trưởng phòng), chốt và phát hành hóa đơn, thanh toán (QR,
  * tiền mặt), tìm kiếm, ràng buộc khi chuyển/trả phòng.
  *
- * <p>Các phần xử lý khi chậm đóng nằm ở package service.roomutility: RoomUtilityEscalationService
- * (giai đoạn, nhắc nợ), RoomUtilityViolationService (ghi lỗi), RoomUtilityReportService (báo cáo),
- * RoomUtilitySuspensionService (tạm ngưng dịch vụ), RoomUtilityDisciplineService (kỷ luật).
+ * <p>Nhắc trước hạn và chuyển quá hạn nằm ở RoomUtilityReminderService; báo cáo giữa các thành viên ở
+ * RoomUtilityReportService (package service.roomutility).
  */
 @Service
 @RequiredArgsConstructor
@@ -62,7 +62,6 @@ public class RoomUtilityService {
   private final RegistrationPaymentPublisher paymentPublisher;
   private final BillMilestoneCalculator calculator;
   private final RoomUtilityScheduleService schedules;
-  private final RoomUtilitySuspensionService suspension;
   private final RoomUtilityBillAssembler assembler;
   private final CheckInRecordRepository checkIns;
 
@@ -451,11 +450,6 @@ public class RoomUtilityService {
 
   // ── Chốt và phát hành hóa đơn ──────────────────────────────────────────────────────
 
-  /** Giữ lại cho mã cũ: thời điểm chốt của một tháng (xem BillMilestoneCalculator#closeAt). */
-  public static Instant closeAt(YearMonth month, int day, int hour) {
-    return BillMilestoneCalculator.closeAt(month, day, hour);
-  }
-
   /** Mốc chốt phải tròn giờ. */
   private void validateHour(Instant t) {
     if (t == null || t.getNano() != 0 || t.getEpochSecond() % 3600 != 0)
@@ -488,6 +482,7 @@ public class RoomUtilityService {
           BigDecimal.ZERO,
           BigDecimal.ZERO,
           BigDecimal.ZERO,
+          List.of(),
           "{}");
     }
     if (!to.isAfter(a.getLastClosedAt()) || to.isAfter(Instant.now()))
@@ -517,8 +512,8 @@ public class RoomUtilityService {
     }
     var e = pricing.calculate(et, electric);
     var w = pricing.calculate(wt, water);
-    // Hạn đóng theo cấu hình (ngày trong tháng), không sớm hơn lúc phát hành + số ngày tối thiểu.
-    Instant due = calculator.dueAt(RoomUtilityPolicy.of(schedule), to, Instant.now());
+    // Hạn thanh toán theo ngày thanh toán của cấu hình; chốt thủ công trễ cũng không lùi hạn.
+    Instant due = calculator.dueAt(RoomUtilityPolicy.of(schedule), to);
     return new Preview(
         accountDto(room, a),
         from,
@@ -527,7 +522,19 @@ public class RoomUtilityService {
         electric,
         water,
         e.estimatedCost().add(w.estimatedCost()),
+        List.of(
+            new Charge(RoomUtilityChargeReader.ELECTRICITY, "kWh", electric, e.estimatedCost(), lines(e)),
+            new Charge(RoomUtilityChargeReader.WATER, "m³", water, w.estimatedCost(), lines(w))),
         mapper.writeValueAsString(Map.of("electricity", e, "water", w, "telemetry", data)));
+  }
+
+  /** Tiền từng bậc giá của một kết quả tính. */
+  private static List<ChargeLine> lines(TariffDtos.Calculation c) {
+    return c.lines() == null
+        ? List.of()
+        : c.lines().stream()
+            .map(l -> new ChargeLine(l.from(), l.to(), l.quantity(), l.unitPrice(), l.amount()))
+            .toList();
   }
 
   /** Nhân viên chốt và phát hành hóa đơn điện nước. */
@@ -560,7 +567,6 @@ public class RoomUtilityService {
     bill.setRoomCode(room.getCode());
     bill.setPeriodFrom(p.from());
     bill.setPeriodTo(p.to());
-    bill.setDueAt(p.dueAt());
     bill.setIssuedAt(Instant.now());
     bill.setRepresentative(references.student(a.representativeId()));
     bill.setMemberIds(String.join(",", members(room.getId())));
@@ -570,7 +576,6 @@ public class RoomUtilityService {
     bill.setPricingSnapshot(p.pricingSnapshot());
     bill.setStatus(
         p.amount().signum() == 0 ? RoomUtilityBill.STATUS_PAID : RoomUtilityBill.STATUS_PENDING);
-    bill.setServiceState(RoomServiceState.NORMAL);
     // Chụp các mốc xử lý theo cấu hình có hiệu lực lúc chốt; đổi cấu hình sau này không ảnh hưởng.
     var schedule = schedules.activeAt(req.to()).orElse(null);
     calculator.apply(
@@ -578,7 +583,7 @@ public class RoomUtilityService {
         RoomUtilityPolicy.of(schedule),
         schedule == null ? RoomUtilityPolicy.DEFAULT_SCHEDULE_ID : schedule.getId());
     if (p.amount().signum() == 0) {
-      bill.setPaidAt(Instant.now());
+      bill.setPaidAt(bill.getIssuedAt());
       bill.setPaymentMethod("ZERO");
     }
     bill.refreshStage();
@@ -600,7 +605,9 @@ public class RoomUtilityService {
               + RoomUtilityNotifier.money(
                   RoomUtilityBillAssembler.share(
                       bill.getAmount(), directory.billMembers(bill).size()))
-              + " (tham khảo) để trưởng phòng đóng trước hạn.",
+              + " (tham khảo). Hạn thanh toán "
+              + RoomUtilityNotifier.TIME.format(bill.getDueAt())
+              + ".",
           true);
     return assembler.toDto(bill);
   }
@@ -634,7 +641,7 @@ public class RoomUtilityService {
       // Chưa ai nhận phòng thì chưa có gì để tính. Đã có người ở mà thiếu mốc thì báo BQL trong ngày
       // chốt của tháng này (bộ quét bắt lỗi và gửi cảnh báo, mỗi phòng một lần mỗi ngày).
       Instant cutoff =
-          BillMilestoneCalculator.closeAt(YearMonth.now(ZONE), s.getCloseDay(), s.getCloseHour());
+          BillMilestoneCalculator.closeAt(YearMonth.now(ZONE), s.getCloseDay());
       boolean closingDay = !now.isBefore(cutoff) && now.isBefore(cutoff.plus(Duration.ofDays(1)));
       if (closingDay && !checkedInMembers(roomId).isEmpty()) throw RoomClosingIssue.NO_START.exception();
       return;
@@ -683,11 +690,6 @@ public class RoomUtilityService {
                     req.stages() == null
                         || req.stages().isEmpty()
                         || req.stages().contains(b.computeStage()))
-            .filter(
-                b ->
-                    req.serviceStates() == null
-                        || req.serviceStates().isEmpty()
-                        || req.serviceStates().contains(b.currentServiceState()))
             .sorted(Comparator.comparing(RoomUtilityBill::getPeriodTo).reversed())
             .map(assembler::toDto);
     if (Boolean.TRUE.equals(req.pendingReportsOnly()))
@@ -702,11 +704,6 @@ public class RoomUtilityService {
     lock(b.roomId());
     String actor = current.getCurrentUserId();
     member(b.roomId(), actor);
-    // Quá hạn: mọi thành viên được đóng thay để phòng không bị kẹt khi trưởng phòng vắng mặt.
-    if (!actor.equals(account(b.roomId()).representativeId())
-        && !RoomUtilityBill.STATUS_OVERDUE.equals(b.getStatus()))
-      throw new ApiException(
-          HttpStatus.FORBIDDEN, "Chỉ đại diện hiện tại được tạo QR thanh toán toàn bộ hóa đơn");
     if (!b.isUnpaid()) throw conflict("Hóa đơn đã thanh toán");
     if (!sepay.isEnabled()) throw conflict("Thanh toán SePay chưa được bật");
     var now = Instant.now();
@@ -810,11 +807,10 @@ public class RoomUtilityService {
     return assembler.toDto(b);
   }
 
-  /** Đánh dấu đã thanh toán: dừng mọi bước xử lý, cập nhật trạng thái dịch vụ và báo realtime cho cả phòng. */
+  /** Đánh dấu đã thanh toán: dừng nhắc nợ và báo realtime cho cả phòng. */
   private void markPaid(RoomUtilityBill b, Instant now) {
     b.setStatus(RoomUtilityBill.STATUS_PAID);
     b.setPaidAt(now);
-    suspension.onBillPaid(b, now);
     b.refreshStage();
     // Đẩy realtime sau commit cho mọi thành viên: ai đang mở QR của hóa đơn này đều chuyển sang đã thanh toán.
     paymentPublisher.publishRoomUtility(
@@ -822,23 +818,6 @@ public class RoomUtilityService {
         new RoomUtilityPaymentEvent(
             b.getId(), b.roomId(), b.getStatus(), b.getPaymentMethod(), now,
             b.getAmount().longValueExact()));
-  }
-
-  // ── Tạm ngưng dịch vụ (BQL xác nhận) ───────────────────────────────────────────────
-
-  /** BQL xác nhận đã tạm ngưng dịch vụ. */
-  public Bill confirmSuspended(ServiceAction req) {
-    return assembler.toDto(suspension.confirmSuspended(req));
-  }
-
-  /** BQL bỏ qua tạm ngưng dịch vụ. */
-  public Bill skipSuspension(ServiceAction req) {
-    return assembler.toDto(suspension.skipSuspension(req));
-  }
-
-  /** BQL xác nhận đã khôi phục dịch vụ. */
-  public Bill confirmRestored(ServiceAction req) {
-    return assembler.toDto(suspension.confirmRestored(req));
   }
 
   // ── Ràng buộc chuyển/trả phòng ─────────────────────────────────────────────────────

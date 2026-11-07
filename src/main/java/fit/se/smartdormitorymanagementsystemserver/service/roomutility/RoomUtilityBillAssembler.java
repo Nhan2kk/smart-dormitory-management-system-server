@@ -18,8 +18,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
- * Dựng DTO hóa đơn cho UI theo người đang xem: giai đoạn, các mốc, mốc tiếp theo, số tiền mỗi người,
- * quyền thanh toán, quyền báo cáo, người bị ghi lỗi, trạng thái dịch vụ.
+ * Dựng DTO hóa đơn cho UI theo người đang xem: trạng thái, tiền điện/nước, các mốc, số tiền mỗi
+ * người, quyền thanh toán và quyền báo cáo.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,10 +31,10 @@ public class RoomUtilityBillAssembler {
   private final BillMilestoneCalculator calculator;
   private final RoomUtilityReportRepository reports;
   private final RoomUtilityReportService reportService;
-  private final RoomUtilityViolationService violations;
   private final AttachmentService attachments;
   private final CurrentUserService current;
   private final RoomUtilityClock clock;
+  private final RoomUtilityChargeReader charges;
 
   /** Hóa đơn điện nước trả về: giai đoạn, các mốc, thành viên, phản ánh và quyền thanh toán theo người xem. */
   public Bill toDto(RoomUtilityBill b) {
@@ -51,16 +51,8 @@ public class RoomUtilityBillAssembler {
     Milestone next =
         unpaid ? milestones.stream().filter(m -> !m.reached()).findFirst().orElse(null) : null;
 
-    // Ai được thanh toán: trước hạn chỉ trưởng phòng, quá hạn mọi thành viên đang ở phòng.
-    var payableBy =
-        RoomUtilityBill.STATUS_OVERDUE.equals(b.getStatus())
-            ? RoomUtilityPayer.ALL_MEMBERS
-            : RoomUtilityPayer.REPRESENTATIVE_ONLY;
-    boolean canPay =
-        unpaid
-            && viewer != null
-            && directory.members(b.roomId()).contains(viewer)
-            && (viewer.equals(representative) || payableBy == RoomUtilityPayer.ALL_MEMBERS);
+    // Thành viên nào đang ở phòng cũng được đóng thay cả phòng.
+    boolean canPay = unpaid && viewer != null && directory.members(b.roomId()).contains(viewer);
 
     // Báo cáo.
     var billReports = reports.findByBill_IdOrderByCreatedAtAsc(b.getId());
@@ -82,11 +74,8 @@ public class RoomUtilityBillAssembler {
             billReports.stream()
                 .filter(r -> r.currentStatus() == UtilityReportStatus.PENDING)
                 .count();
-    boolean reportWindowOpen =
-        unpaid
-            && !now.isBefore(b.getDueAt())
-            && b.getViolationRecordedAt() == null
-            && (b.getGraceEndsAt() == null || now.isBefore(b.getGraceEndsAt()));
+    // Mở nhận báo cáo khi đã qua ngày thanh toán mà phòng chưa đóng.
+    boolean reportWindowOpen = unpaid && !now.isBefore(b.getDueAt());
     boolean canReport =
         !staff
             && viewer != null
@@ -120,6 +109,7 @@ public class RoomUtilityBillAssembler {
         b.getElectricityKwh(),
         b.getWaterM3(),
         b.getAmount(),
+        charges.read(b.getPricingSnapshot()),
         b.getStatus(),
         b.getPaidAt(),
         b.getPricingSnapshot(),
@@ -127,30 +117,17 @@ public class RoomUtilityBillAssembler {
         b.computeStage(),
         milestones,
         next,
-        unpaid ? calculator.overdueDays(b.getDueAt(), now) : 0,
+        b.lateUntil(),
+        unpaid ? calculator.daysPastDue(b.getDueAt(), now) : 0,
         billMembers.size(),
         share(b.getAmount(), billMembers.size()),
-        payableBy,
         canPay,
         canReport,
-        b.getGraceEndsAt(),
         reportable,
         mine,
         againstMe,
         billReports.size(),
         pendingCount,
-        b.getViolationTarget(),
-        b.getViolationRecordedAt(),
-        b.getViolationReviewHeldAt(),
-        b.getViolationRecordedAt() == null ? List.of() : violations.ofBill(b.getId()),
-        Boolean.TRUE.equals(b.getSuspensionEnabled()),
-        b.currentServiceState(),
-        b.getSuspensionProposedAt(),
-        b.getServiceSuspendedAt(),
-        b.getRestoreRequestedAt(),
-        b.getServiceRestoredAt(),
-        b.getServiceNote(),
-        b.getDisciplineProposedAt(),
         b.getPaymentMethod(),
         b.paidById(),
         b.paidById() == null ? null : directory.name(b.paidById()),
@@ -164,9 +141,8 @@ public class RoomUtilityBillAssembler {
     var list = new ArrayList<Milestone>();
     add(list, BillMilestoneKey.DUE_SOON, b.getDueSoonAt(), now);
     add(list, BillMilestoneKey.DUE, b.getDueAt(), now);
-    add(list, BillMilestoneKey.FINAL_WARNING, b.getFinalWarningAt(), now);
-    add(list, BillMilestoneKey.GRACE_END, b.getGraceEndsAt(), now);
-    add(list, BillMilestoneKey.DISCIPLINE, b.getDisciplineAt(), now);
+    if (b.getGraceEndsAt() != null && b.getGraceEndsAt().isAfter(b.getDueAt()))
+      add(list, BillMilestoneKey.LATE_END, b.getGraceEndsAt(), now);
     return list;
   }
 
