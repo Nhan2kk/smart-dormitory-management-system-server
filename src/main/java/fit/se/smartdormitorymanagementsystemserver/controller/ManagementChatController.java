@@ -53,6 +53,6 @@ public class ManagementChatController {
     @PostMapping("/settings/detail") public SettingsResponse settings() { return settings.detail(); }
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/settings/save") public SettingsResponse saveSettings(@Valid @RequestBody SettingsRequest r) { return settings.save(r); }
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('bao_cao.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tin_nhan.xem')")
     @PostMapping("/stats") public StatsResponse stats(@Valid @RequestBody StatsRequest r) { return statistics.stats(r); }
 }

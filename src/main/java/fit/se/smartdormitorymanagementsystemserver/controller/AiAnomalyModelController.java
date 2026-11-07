@@ -37,14 +37,14 @@ public class AiAnomalyModelController {
 
     /** Trạng thái mô hình AI phát hiện bất thường đang dùng (phiên bản, thời điểm huấn luyện). */
     @PostMapping("/status")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<JsonNode> getStatus() {
         return ResponseEntity.ok(aiAnomalyModelClient.getStatus());
     }
 
     /** Kết quả đánh giá độ chính xác của mô hình hiện tại. */
     @PostMapping("/evaluation")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<JsonNode> getEvaluation() {
         return ResponseEntity.ok(aiAnomalyModelClient.getEvaluation());
     }
@@ -52,7 +52,7 @@ public class AiAnomalyModelController {
     /** Danh sách lượt huấn luyện lại gần nhất (mặc định 50, theo {@code limit}). */
     @ReadRateLimit(key = "aiAnomalyModel.listJobs")
     @PostMapping("/jobs")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<JsonNode> listJobs(@RequestBody(required = false) JsonNode request) {
         int limit = request != null && request.has("limit") ? request.path("limit").asInt(50) : 50;
         return ResponseEntity.ok(aiAnomalyModelClient.listJobs(limit));
@@ -60,7 +60,7 @@ public class AiAnomalyModelController {
 
     /** Chi tiết một lượt huấn luyện theo {@code id}; id rỗng hoặc dài quá 100 ký tự bị từ chối. */
     @PostMapping("/jobs/details")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<JsonNode> getJob(@RequestBody JsonNode request) {
         String id = request == null ? "" : request.path("id").asText("").trim();
         if (id.isEmpty() || id.length() > 100) {
@@ -71,7 +71,7 @@ public class AiAnomalyModelController {
 
     /** Cách model chấm điểm, train, test và cổng chất lượng. */
     @PostMapping("/methodology")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<JsonNode> getMethodology() {
         return ResponseEntity.ok(aiAnomalyModelClient.getMethodology());
     }
@@ -79,7 +79,7 @@ public class AiAnomalyModelController {
     /** Các tập test dùng để đo độ tin cậy của model. */
     @ReadRateLimit(key = "aiAnomalyModel.getTestSets")
     @PostMapping("/test-sets")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<JsonNode> getTestSets() {
         return ResponseEntity.ok(aiAnomalyModelClient.getTestSets());
     }
@@ -87,7 +87,7 @@ public class AiAnomalyModelController {
     /** Các giờ của một phòng trong tập test, kèm điểm model đang chạy chấm. */
     @ReadRateLimit(key = "aiAnomalyModel.getTestSeries")
     @PostMapping("/test-sets/series")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<JsonNode> getTestSeries(@RequestBody JsonNode request) {
         String set = testSetName(request);
         String room = request.path("room").asText("").trim();
@@ -99,7 +99,7 @@ public class AiAnomalyModelController {
 
     /** Tải file tập test (gzip, mỗi dòng một phòng). */
     @PostMapping("/test-sets/download")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<byte[]> downloadTestSet(@RequestBody JsonNode request) {
         String set = testSetName(request);
         return ResponseEntity.ok()
@@ -121,14 +121,14 @@ public class AiAnomalyModelController {
 
     /** Độ chính xác thực tế từ kết luận của nhân viên khi đóng sự cố. */
     @PostMapping("/real-accuracy")
-    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('iot.xem', 'ai.xem')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.xem')")
     public ResponseEntity<Map<String, Object>> getRealAccuracy() {
         return ResponseEntity.ok(iotIncidentService.realAccuracy());
     }
 
     /** Yêu cầu AI service huấn luyện lại mô hình, ghi nhận người thực hiện. */
     @PostMapping("/retrain")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.huan_luyen')")
     public ResponseEntity<JsonNode> retrain() {
         User actor = currentUserService.requireCurrentUser();
         JsonNode job = aiAnomalyModelClient.retrain(

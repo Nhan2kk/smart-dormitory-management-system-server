@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/management/refund-logs")
-@PreAuthorize("hasRole('ADMIN') or hasAuthority('nhat_ky_he_thong.xem')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('nhat_ky_hoan_tien.xem')")
 public class RefundLogController {
   private final RefundLogService service;
 

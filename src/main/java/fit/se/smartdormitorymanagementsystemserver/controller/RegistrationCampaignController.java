@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** API quản lý đợt đăng ký ở KTX. */
 @RestController
 @RequestMapping("/management/registration-campaigns")
-@PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('dot_dang_ky.quan_ly'))")
+@PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('dot_dang_ky.xem', 'dot_dang_ky.quan_ly'))")
 public class RegistrationCampaignController {
     private final RegistrationCampaignService service;
 
@@ -50,6 +50,7 @@ public class RegistrationCampaignController {
     }
 
     /** Tạo đợt đăng ký (thời gian, đối tượng, chỉ tiêu theo tòa). */
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('dot_dang_ky.quan_ly')")
     @PostMapping
     public ResponseEntity<RegistrationCampaignResponse> create(
             @RequestBody RegistrationCampaignSaveRequest request) {
@@ -57,6 +58,7 @@ public class RegistrationCampaignController {
     }
 
     /** Cập nhật đợt đăng ký chưa kết thúc. */
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('dot_dang_ky.quan_ly')")
     @PostMapping("/{id}/update")
     public ResponseEntity<RegistrationCampaignResponse> update(
             @PathVariable String id, @RequestBody RegistrationCampaignSaveRequest request) {
@@ -70,18 +72,21 @@ public class RegistrationCampaignController {
     }
 
     /** Tham số gợi ý để điền sẵn form "Tạo đợt kỳ sau" (không lưu). */
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('dot_dang_ky.quan_ly')")
     @PostMapping("/{id}/next-suggestion")
     public ResponseEntity<NextCampaignSuggestionResponse> nextSuggestion(@PathVariable String id) {
         return ResponseEntity.ok(service.nextSuggestion(id));
     }
 
     /** Đóng đợt đăng ký sớm. */
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('dot_dang_ky.quan_ly')")
     @PostMapping("/{id}/close")
     public ResponseEntity<RegistrationCampaignResponse> closeEarly(@PathVariable String id) {
         return ResponseEntity.ok(service.closeEarly(id));
     }
 
     /** Hủy đợt đăng ký. */
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('dot_dang_ky.quan_ly')")
     @PostMapping("/{id}/cancel")
     public ResponseEntity<RegistrationCampaignResponse> cancel(@PathVariable String id) {
         return ResponseEntity.ok(service.cancel(id));

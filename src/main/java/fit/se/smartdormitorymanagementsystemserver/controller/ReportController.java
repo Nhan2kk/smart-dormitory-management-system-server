@@ -22,13 +22,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/management/reports")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('bao_cao.xem'))")
+@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 public class ReportController {
   private final OccupancyReportService occupancy;
   private final FinanceReportService finance;
 
   /** Tình trạng từng phòng theo học kỳ, kèm số người ở từng tháng. */
   @ReadRateLimit(key = "report.rooms")
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('bao_cao_phong.xem')")
   @PostMapping("/rooms")
   public RoomsResponse rooms(@RequestBody(required = false) AcademicYearRequest request) {
     return occupancy.rooms(request);
@@ -36,6 +37,7 @@ public class ReportController {
 
   /** Công suất theo tòa nhà, loại phòng và tháng của năm học và năm học trước. */
   @ReadRateLimit(key = "report.occupancy")
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('bao_cao_cong_suat.xem')")
   @PostMapping("/occupancy")
   public OccupancyResponse occupancy(@RequestBody(required = false) AcademicYearRequest request) {
     return occupancy.occupancy(request);
@@ -43,6 +45,7 @@ public class ReportController {
 
   /** Các khoản đã thu của năm học và năm học trước. */
   @ReadRateLimit(key = "report.revenue")
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('bao_cao_doanh_thu.xem')")
   @PostMapping("/revenue")
   public RevenueResponse revenue(@RequestBody(required = false) AcademicYearRequest request) {
     return finance.revenue(request);
@@ -50,6 +53,7 @@ public class ReportController {
 
   /** Các khoản phải thu phát sinh trong năm học. */
   @ReadRateLimit(key = "report.debts")
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('bao_cao_cong_no.xem')")
   @PostMapping("/debts")
   public DebtResponse debts(@RequestBody(required = false) AcademicYearRequest request) {
     return finance.debts(request);

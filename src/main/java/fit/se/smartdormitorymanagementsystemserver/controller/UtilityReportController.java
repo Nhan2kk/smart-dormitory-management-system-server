@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/management/reports/utilities")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('bao_cao.xem'))")
+@PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('bao_cao_dien_nuoc.xem'))")
 public class UtilityReportController {
   private final UtilityReportService service;
 

@@ -56,7 +56,7 @@ public class IotIncidentsTool extends ManagementChatAiTool {
     /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
-        return Set.of(PermissionCodes.IOT_READ, PermissionCodes.AI_READ);
+        return Set.of(PermissionCodes.AI_READ);
     }
 
     /** Tham số model được truyền khi gọi công cụ. */

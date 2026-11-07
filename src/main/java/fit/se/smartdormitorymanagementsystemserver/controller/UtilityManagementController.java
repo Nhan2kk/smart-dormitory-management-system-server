@@ -30,7 +30,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** API điện nước toàn KTX cho ban quản lý: lấy số đo từ IoT Service và tính tiền theo biểu giá. */
 @RestController
 @RequestMapping("/management/utilities")
-@PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.xem')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_tin_dien_nuoc.xem')")
 public class UtilityManagementController {
     private static final String PRICE_CONFIGURED = "CONFIGURED";
     private static final String MISSING_READINGS = "MISSING_READINGS";
@@ -175,7 +175,7 @@ public class UtilityManagementController {
 
     /** Tạo hóa đơn điện nước theo tháng và tòa (chức năng cũ, giữ để tương thích). */
     @PostMapping("/bills/generate")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('iot.quan_ly') or hasAuthority('hoa_don.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
     public ResponseEntity<Map<String, Object>> generateUtilityBills(
             @RequestBody(required = false) Map<String, Object> payload) {
         String month = payload != null ? String.valueOf(payload.getOrDefault("month", "9")) : "9";

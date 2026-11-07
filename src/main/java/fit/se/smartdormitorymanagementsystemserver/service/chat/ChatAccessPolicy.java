@@ -37,7 +37,7 @@ public class ChatAccessPolicy {
     public User admin() { User u=current.requireCurrentUser(); if(u.getRole()!=UserRole.ADMIN) forbidden(); return u; }
     public User stats() {
         User u=current.requireCurrentUser();
-        if((u.getRole()!=UserRole.ADMIN && u.getRole()!=UserRole.EMPLOYEE) || !has(u,PermissionCodes.REPORT_READ)) forbidden();
+        if((u.getRole()!=UserRole.ADMIN && u.getRole()!=UserRole.EMPLOYEE) || !has(u,PermissionCodes.CHAT_READ)) forbidden();
         return u;
     }
     public void own(ChatConversation c, User u) {

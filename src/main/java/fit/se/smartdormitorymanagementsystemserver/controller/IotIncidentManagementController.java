@@ -40,7 +40,7 @@ public class IotIncidentManagementController {
     /** Tìm sự cố theo phòng, trạng thái, mức độ; nhận bộ lọc từ body hoặc tham số, phân trang. */
     @ReadRateLimit(key = "iotIncidentManagement.searchIncidentsPost")
     @PostMapping({"/search", "/list"})
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('iot.xem', 'ai.xem'))")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('ai.xem'))")
     public ResponseEntity<PageResponse<IotIncidentResponse>> searchIncidentsPost(
             @RequestBody(required = false) Map<String, Object> body,
             @RequestParam(defaultValue = "0") int page,
@@ -77,7 +77,7 @@ public class IotIncidentManagementController {
 
     /** Chi tiết một sự cố. */
     @PostMapping("/details")
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAnyAuthority('iot.xem', 'ai.xem'))")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('ai.xem'))")
     public ResponseEntity<IotIncidentResponse> getIncidentDetailPost(
             @Valid @RequestBody IotIncidentDetailsRequest request) {
         return ResponseEntity.ok(iotIncidentService.getIncidentById(request.id()));
@@ -85,7 +85,7 @@ public class IotIncidentManagementController {
 
     /** Xác nhận đã tiếp nhận sự cố (ghi người tiếp nhận). */
     @PostMapping("/{id}/acknowledge")
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('iot.quan_ly'))")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('ai.xu_ly'))")
     public ResponseEntity<IotIncidentResponse> acknowledgeIncident(@PathVariable String id) {
         User currentUser = currentUserService.requireCurrentUser();
         return ResponseEntity.ok(iotIncidentService.acknowledgeIncident(id, currentUser));
@@ -93,7 +93,7 @@ public class IotIncidentManagementController {
 
     /** Đóng sự cố kèm kết luận đúng/sai cảnh báo để đo độ chính xác của AI. */
     @PostMapping("/{id}/resolve")
-    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('iot.quan_ly'))")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and hasAuthority('ai.xu_ly'))")
     public ResponseEntity<IotIncidentResponse> resolveIncident(
             @PathVariable String id,
             @Valid @RequestBody ResolveIncidentRequest request) {

@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @PreAuthorize(
     "(hasRole('ADMIN') or hasRole('EMPLOYEE')) and (hasRole('ADMIN') or"
-        + " hasAuthority('hoa_don.quan_ly') or hasAuthority('iot.quan_ly'))")
+        + " hasAnyAuthority('hoa_don_dien_nuoc.xem', 'hoa_don_dien_nuoc.quan_ly'))")
 /** API điện nước theo phòng cho ban quản lý: đại diện, chốt kỳ, hóa đơn, vi phạm. */
 public class RoomUtilityManagementController {
   private final RoomUtilityService service;
@@ -39,24 +39,28 @@ public class RoomUtilityManagementController {
   }
 
   /** Chỉ định trưởng phòng đóng tiền điện nước. */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
   @PostMapping("/assign")
   public Account assign(@Valid @RequestBody Assignment r) {
     return service.assign(r);
   }
 
   /** Xác nhận công nợ điện nước của phòng. */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
   @PostMapping("/confirm-debt")
   public Account confirm(@Valid @RequestBody Confirmation r) {
     return service.confirmDebt(r);
   }
 
   /** Khởi tạo mốc đầu kỳ điện nước cho phòng. */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
   @PostMapping("/initialize")
   public Account initialize(@Valid @RequestBody Initialize r) {
     return service.initialize(r);
   }
 
   /** Khởi tạo mốc đầu kỳ cho nhiều phòng (sau khi BQL xem gợi ý ở màn trạng thái). */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
   @PostMapping("/initialize-many")
   public List<Account> initializeMany(@Valid @RequestBody InitializeMany r) {
     return service.initializeMany(r.rooms());
@@ -77,12 +81,14 @@ public class RoomUtilityManagementController {
   }
 
   /** Xem trước hóa đơn điện nước tới mốc chốt (sản lượng, tiền, hạn đóng). */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
   @PostMapping("/preview")
   public Preview preview(@Valid @RequestBody Issue r) {
     return service.preview(r);
   }
 
   /** Phát hành hóa đơn điện nước tới mốc chốt. */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
   @PostMapping("/issue")
   public Bill issue(@Valid @RequestBody Issue r) {
     return service.issue(r);
@@ -102,6 +108,7 @@ public class RoomUtilityManagementController {
   }
 
   /** Thu tiền mặt tại văn phòng BQL, kèm số biên lai và chứng từ đã upload qua /attachments. */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
   @PostMapping("/cash-payment")
   public Bill cashPayment(@Valid @RequestBody CashPayment r) {
     return service.cashPayment(r);
@@ -124,6 +131,7 @@ public class RoomUtilityManagementController {
   }
 
   /** Chấp nhận hoặc bác bỏ một báo cáo (bắt buộc lý do). */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('hoa_don_dien_nuoc.quan_ly')")
   @PatchMapping("/reports/review")
   public Report review(@Valid @RequestBody ReportReview r) {
     return reports.review(r);

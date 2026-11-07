@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @PreAuthorize(
     "(hasRole('ADMIN') or hasRole('EMPLOYEE')) and (hasRole('ADMIN') or"
-        + " hasAuthority('gia_dien_nuoc.quan_ly'))")
+        + " hasAnyAuthority('gia_dien_nuoc.xem', 'gia_dien_nuoc.quan_ly'))")
 /** API cấu hình lịch chốt điện nước (ngày, giờ chốt, hạn đóng, tự phát hành). */
 public class RoomUtilityScheduleController {
   private final RoomUtilityScheduleService service;
@@ -28,6 +28,7 @@ public class RoomUtilityScheduleController {
   }
 
   /** Lưu một phiên bản cấu hình mới (có hiệu lực từ thời điểm tương lai). */
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('gia_dien_nuoc.quan_ly')")
   @PostMapping("/configure")
   public Schedule configure(@Valid @RequestBody ScheduleInput r) {
     return service.configure(r);

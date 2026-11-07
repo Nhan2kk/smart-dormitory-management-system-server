@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** API quản lý tầng trong tòa nhà. */
 @RestController
 @RequestMapping("/management/floors")
-@PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.xem')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('tang.xem')")
 public class FloorController {
     private final FloorService floorService;
 
@@ -46,14 +46,14 @@ public class FloorController {
 
     /** Thêm tầng. */
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tang.quan_ly')")
     public ResponseEntity<FloorResponse> createFloor(@Valid @RequestBody FloorRequest request) {
         return ResponseEntity.ok(floorService.createFloor(request));
     }
 
     /** Cập nhật tầng. */
     @PostMapping("/update")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tang.quan_ly')")
     public ResponseEntity<FloorResponse> updateFloor(
             @Valid @RequestBody UpdateRequest<FloorRequest> request) {
         return ResponseEntity.ok(floorService.updateFloor(request.id(), request.data()));
@@ -61,7 +61,7 @@ public class FloorController {
 
     /** Xóa tầng. */
     @PostMapping("/delete")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tang.quan_ly')")
     public ResponseEntity<Void> deleteFloor(@Valid @RequestBody IdRequest request) {
         floorService.deleteFloor(request.id());
         return ResponseEntity.noContent().build();

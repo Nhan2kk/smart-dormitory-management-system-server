@@ -53,7 +53,7 @@ public class VacantRoomsTool extends ManagementChatAiTool {
     /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
-        return Set.of(PermissionCodes.FACILITY_READ);
+        return Set.of(PermissionCodes.ROOM_READ);
     }
 
     /** Tham số model được truyền khi gọi công cụ. */

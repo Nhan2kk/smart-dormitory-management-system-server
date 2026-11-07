@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** API quản lý tòa nhà. */
 @RestController
 @RequestMapping("/management/buildings")
-@PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.xem')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('toa_nha.xem')")
 public class BuildingController {
     private final BuildingService buildingService;
 
@@ -49,14 +49,14 @@ public class BuildingController {
 
     /** Thêm tòa nhà. */
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('toa_nha.quan_ly')")
     public ResponseEntity<BuildingResponse> createBuilding(@Valid @RequestBody BuildingRequest request) {
         return ResponseEntity.ok(buildingService.createBuilding(request));
     }
 
     /** Cập nhật tòa nhà. */
     @PostMapping("/update")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('toa_nha.quan_ly')")
     public ResponseEntity<BuildingResponse> updateBuilding(
             @Valid @RequestBody UpdateRequest<BuildingRequest> request) {
         return ResponseEntity.ok(buildingService.updateBuilding(request.id(), request.data()));
@@ -64,7 +64,7 @@ public class BuildingController {
 
     /** Phân khu giới tính từng tầng của tòa — chỉ chỉnh ở đây, màn quản lý tầng chỉ thừa kế. */
     @PostMapping("/floor-genders")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('toa_nha.quan_ly')")
     public ResponseEntity<BuildingResponse> updateFloorGenders(
             @Valid @RequestBody BuildingFloorGenderRequest request) {
         Map<String, String> genders = new LinkedHashMap<>();
@@ -74,7 +74,7 @@ public class BuildingController {
 
     /** Xóa tòa nhà. */
     @PostMapping("/delete")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('toa_nha.quan_ly')")
     public ResponseEntity<Void> deleteBuilding(@Valid @RequestBody IdRequest request) {
         buildingService.deleteBuilding(request.id());
         return ResponseEntity.noContent().build();

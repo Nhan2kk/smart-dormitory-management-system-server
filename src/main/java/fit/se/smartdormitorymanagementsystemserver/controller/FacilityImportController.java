@@ -41,7 +41,7 @@ public class FacilityImportController {
 
     /** Nhập phòng từ file Excel; trả số dòng thành công và danh sách lỗi. */
     @PostMapping("/rooms/import")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.quan_ly')")
     public Result rooms(@Valid @RequestBody Request request) {
         return importer.run("rooms", request);
     }
@@ -62,7 +62,7 @@ public class FacilityImportController {
 
     /** Tải file Excel mẫu để nhập phòng. */
     @PostMapping("/rooms/import-template")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.quan_ly')")
     public ResponseEntity<byte[]> roomTemplate() {
         return file(writer.template("rooms"), "mau-phong.xlsx");
     }
@@ -76,7 +76,7 @@ public class FacilityImportController {
 
     /** Xuất các dòng lỗi của lần nhập ra file Excel để sửa và nhập lại. */
     @PostMapping("/imports/errors/export")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('tai_san.quan_ly') or hasAuthority('phong.quan_ly')")
     public ResponseEntity<byte[]> errors(@Valid @RequestBody ErrorExport request) {
         return file(writer.errors(request.errors()), "loi-nhap-du-lieu.xlsx");
     }

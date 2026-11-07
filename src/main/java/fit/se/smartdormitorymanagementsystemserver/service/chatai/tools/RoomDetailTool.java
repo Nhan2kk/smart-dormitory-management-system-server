@@ -44,7 +44,7 @@ public class RoomDetailTool extends ManagementChatAiTool {
     /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
     @Override
     public Set<String> requiredAuthorities() {
-        return Set.of(PermissionCodes.FACILITY_READ);
+        return Set.of(PermissionCodes.ROOM_READ);
     }
 
     /** Nguồn dữ liệu (bật/tắt ở trang cấu hình chat AI) của công cụ. */
@@ -89,7 +89,7 @@ public class RoomDetailTool extends ManagementChatAiTool {
             data.put("totalAssets", assets.total());
             blocks.add(reader.entityTable("assets", assets));
         }
-        if (caller.has(PermissionCodes.IOT_READ)) {
+        if (caller.has(PermissionCodes.UTILITY_INFO_READ)) {
             StructuredQueryExecutor.Result devices =
                     reader.list("iot_devices", List.of(new Filter("room", "eq", code)));
             data.put("devices", devices.rows());

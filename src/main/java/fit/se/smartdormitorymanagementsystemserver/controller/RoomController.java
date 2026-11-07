@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** API quản lý phòng và giường. */
 @RestController
 @RequestMapping("/management/rooms")
-@PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.xem')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.xem')")
 public class RoomController {
     private final RoomService roomService;
 
@@ -65,14 +65,14 @@ public class RoomController {
 
     /** Thêm phòng và tạo giường theo sức chứa. */
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.quan_ly')")
     public ResponseEntity<RoomResponse> createRoom(@Valid @RequestBody RoomRequest request) {
         return ResponseEntity.ok(roomService.createRoom(request));
     }
 
     /** Cập nhật phòng. */
     @PostMapping("/update")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.quan_ly')")
     public ResponseEntity<RoomResponse> updateRoom(
             @Valid @RequestBody UpdateRequest<RoomRequest> request) {
         return ResponseEntity.ok(roomService.updateRoom(request.id(), request.data()));
@@ -80,7 +80,7 @@ public class RoomController {
 
     /** Xóa phòng. */
     @PostMapping("/delete")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.quan_ly')")
     public ResponseEntity<Void> deleteRoom(@Valid @RequestBody IdRequest request) {
         roomService.deleteRoom(request.id());
         return ResponseEntity.noContent().build();
@@ -88,21 +88,21 @@ public class RoomController {
 
     /** Phòng có xóa được không và lý do nếu không (đang có người ở, có hóa đơn...). */
     @PostMapping("/deletability")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.quan_ly')")
     public Deletability deletability(@Valid @RequestBody IdRequest request) {
         return roomService.deletability(request.id());
     }
 
     /** Xóa nhiều phòng; trả danh sách đã xóa và bị bỏ qua kèm lý do. */
     @PostMapping("/delete-batch")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.quan_ly')")
     public RoomService.BatchDeletion deleteBatch(@Valid @RequestBody RoomBatchDeleteRequest request) {
         return roomService.deleteBatch(request.ids());
     }
 
     /** Đổi trạng thái một giường (trống, bảo trì, khóa). */
     @PostMapping("/beds/update")
-    @PreAuthorize("hasRole('ADMIN') or hasAuthority('co_so_vat_chat.quan_ly')")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('phong.quan_ly')")
     public ResponseEntity<RoomResponse> updateBed(
             @Valid @RequestBody BedStatusChangeRequest request) {
         return ResponseEntity.ok(roomService.updateBedStatus(
