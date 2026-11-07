@@ -410,26 +410,6 @@ SELECT 'room_utility_bill.sepay_transaction_id' AS relationship, COALESCE(to_jso
 FROM room_utility_bill s LEFT JOIN sepay_transactions t ON t.id = s.sepay_transaction_id
 WHERE s.sepay_transaction_id IS NOT NULL AND t.id IS NULL
 UNION ALL
-SELECT 'room_utility_bill.service_action_by' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.service_action_by AS text) AS referenced_id
-FROM room_utility_bill s LEFT JOIN users t ON t.id = s.service_action_by
-WHERE s.service_action_by IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_discipline_proposal.bill_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.bill_id AS text) AS referenced_id
-FROM room_utility_discipline_proposal s LEFT JOIN room_utility_bill t ON t.id = s.bill_id
-WHERE s.bill_id IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_discipline_proposal.handled_by' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.handled_by AS text) AS referenced_id
-FROM room_utility_discipline_proposal s LEFT JOIN users t ON t.id = s.handled_by
-WHERE s.handled_by IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_discipline_proposal.room_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.room_id AS text) AS referenced_id
-FROM room_utility_discipline_proposal s LEFT JOIN rooms t ON t.id = s.room_id
-WHERE s.room_id IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_discipline_proposal.student_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.student_id AS text) AS referenced_id
-FROM room_utility_discipline_proposal s LEFT JOIN students t ON t.user_id = s.student_id
-WHERE s.student_id IS NOT NULL AND t.user_id IS NULL
-UNION ALL
 SELECT 'room_utility_handover.actor_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.actor_id AS text) AS referenced_id
 FROM room_utility_handover s LEFT JOIN users t ON t.id = s.actor_id
 WHERE s.actor_id IS NOT NULL AND t.id IS NULL
@@ -489,26 +469,6 @@ UNION ALL
 SELECT 'room_utility_schedule.created_by' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.created_by AS text) AS referenced_id
 FROM room_utility_schedule s LEFT JOIN users t ON t.id = s.created_by
 WHERE s.created_by IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_violation.bill_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.bill_id AS text) AS referenced_id
-FROM room_utility_violation s LEFT JOIN room_utility_bill t ON t.id = s.bill_id
-WHERE s.bill_id IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_violation.report_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.report_id AS text) AS referenced_id
-FROM room_utility_violation s LEFT JOIN room_utility_report t ON t.id = s.report_id
-WHERE s.report_id IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_violation.revoked_by' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.revoked_by AS text) AS referenced_id
-FROM room_utility_violation s LEFT JOIN users t ON t.id = s.revoked_by
-WHERE s.revoked_by IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_violation.room_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.room_id AS text) AS referenced_id
-FROM room_utility_violation s LEFT JOIN rooms t ON t.id = s.room_id
-WHERE s.room_id IS NOT NULL AND t.id IS NULL
-UNION ALL
-SELECT 'room_utility_violation.student_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.student_id AS text) AS referenced_id
-FROM room_utility_violation s LEFT JOIN students t ON t.user_id = s.student_id
-WHERE s.student_id IS NOT NULL AND t.user_id IS NULL
 UNION ALL
 SELECT 'sepay_transactions.bill_id' AS relationship, COALESCE(to_jsonb(s)->>'id', to_jsonb(s)->>'user_id', to_jsonb(s)->>'room_id', s.ctid::text) AS source_id, CAST(s.bill_id AS text) AS referenced_id
 FROM sepay_transactions s LEFT JOIN bills t ON t.id = s.bill_id
