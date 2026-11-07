@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordSummary;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
@@ -231,17 +232,38 @@ public class ResidencyRecordService {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
         }
-        ResidencyRecordType recordType = parseRecordType(recordTypeValue);
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "effectiveDate"));
+        Specification<ResidencyRecord> specification =
+                filter(studentId, keyword, schoolYear).and(typeFilter(parseRecordType(recordTypeValue)));
+        Page<ResidencyRecord> records = residencyRecordRepository.findAll(specification, pageable);
+        locations.prefetch(records.getContent().stream().flatMap(record -> java.util.stream.Stream.of(
+                record.getLocationSnapshot(), record.getOldLocationSnapshot())).toList());
+        Map<String, String> names = studentNames(records.getContent());
+        return PageResponse.from(
+                records.map(record -> ResidencyRecordResponse.from(locations, record, names.get(record.studentId()))));
+    }
+
+    /**
+     * Số hồ sơ theo từng loại với cùng bộ lọc sinh viên, từ khóa, niên khóa: dùng cho số đếm trên các tab
+     * của màn danh sách, thay cho việc gọi tìm kiếm một lần cho mỗi loại.
+     */
+    @Transactional(readOnly = true)
+    public ResidencyRecordSummary summarize(String studentId, String keyword, String schoolYear) {
+        Specification<ResidencyRecord> base = filter(studentId, keyword, schoolYear);
+        long created = residencyRecordRepository.count(base.and(typeFilter(ResidencyRecordType.NEW)));
+        long transferred = residencyRecordRepository.count(base.and(typeFilter(ResidencyRecordType.ROOM_TRANSFER)));
+        long checkedOut = residencyRecordRepository.count(base.and(typeFilter(ResidencyRecordType.CHECKOUT)));
+        return new ResidencyRecordSummary(created + transferred + checkedOut, created, transferred, checkedOut);
+    }
+
+    /** Bộ lọc chung theo sinh viên, từ khóa và niên khóa (bỏ trống = không lọc). */
+    private static Specification<ResidencyRecord> filter(String studentId, String keyword, String schoolYear) {
         Specification<ResidencyRecord> specification = (root, query, cb) -> cb.conjunction();
         if (studentId != null && !studentId.isBlank()) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("student").get("id"), studentId));
         }
         if (keyword != null && !keyword.isBlank()) {
             specification = specification.and(keywordFilter(keyword.trim().toLowerCase(Locale.ROOT)));
-        }
-        if (recordType != null) {
-            specification = specification.and((root, query, cb) -> cb.equal(root.get("recordType"), recordType));
         }
         if (schoolYear != null && !schoolYear.isBlank() && !schoolYear.equalsIgnoreCase("all")) {
             Integer startYear = StudentCohortResolver.startYear(schoolYear);
@@ -250,12 +272,12 @@ public class ResidencyRecordService {
             }
             specification = specification.and(cohortFilter(startYear));
         }
-        Page<ResidencyRecord> records = residencyRecordRepository.findAll(specification, pageable);
-        locations.prefetch(records.getContent().stream().flatMap(record -> java.util.stream.Stream.of(
-                record.getLocationSnapshot(), record.getOldLocationSnapshot())).toList());
-        Map<String, String> names = studentNames(records.getContent());
-        return PageResponse.from(
-                records.map(record -> ResidencyRecordResponse.from(locations, record, names.get(record.studentId()))));
+        return specification;
+    }
+
+    /** Lọc theo loại hồ sơ; null = mọi loại. */
+    private static Specification<ResidencyRecord> typeFilter(ResidencyRecordType recordType) {
+        return (root, query, cb) -> recordType == null ? cb.conjunction() : cb.equal(root.get("recordType"), recordType);
     }
 
     /** Lọc hồ sơ lưu trú theo niên khóa (năm học nhập học) của sinh viên. */

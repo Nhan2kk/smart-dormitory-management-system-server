@@ -3,6 +3,8 @@ package fit.se.smartdormitorymanagementsystemserver.controller;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordSearchRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordSummary;
+import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecordSummaryRequest;
 import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.ResidencyRecordService;
 import org.springframework.http.ResponseEntity;
@@ -32,5 +34,15 @@ public class ResidencyRecordController {
         ResidencyRecordSearchRequest filter = request == null ? ResidencyRecordSearchRequest.defaults() : request;
         return ResponseEntity.ok(residencyRecordService.getRecords(
                 filter.page(), filter.size(), filter.studentId(), filter.keyword(), filter.recordType(), filter.schoolYear()));
+    }
+
+    /** Số hồ sơ theo từng loại (tất cả, vào ở mới, chuyển phòng, trả phòng) với cùng bộ lọc. */
+    @ReadRateLimit(key = "residencyRecord.summary")
+    @PostMapping("/summary")
+    public ResponseEntity<ResidencyRecordSummary> summary(
+            @RequestBody(required = false) ResidencyRecordSummaryRequest request) {
+        ResidencyRecordSummaryRequest filter = request == null ? ResidencyRecordSummaryRequest.defaults() : request;
+        return ResponseEntity.ok(
+                residencyRecordService.summarize(filter.studentId(), filter.keyword(), filter.schoolYear()));
     }
 }
