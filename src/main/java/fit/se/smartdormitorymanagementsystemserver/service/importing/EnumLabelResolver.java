@@ -26,7 +26,6 @@ public class EnumLabelResolver {
             Map.entry("ngung lam", "INACTIVE"),
             Map.entry("trong", "EMPTY"),
             Map.entry("con cho trong", "EMPTY"),
-            Map.entry("nghi phep", "ON_LEAVE"),
             Map.entry("nhan vien", "EMPLOYEE"),
             Map.entry("quan tri vien", "ADMIN"));
 

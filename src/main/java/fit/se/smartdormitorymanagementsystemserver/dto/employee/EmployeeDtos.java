@@ -53,14 +53,14 @@ public final class EmployeeDtos {
     /** Trạng thái làm việc mới của nhân viên. */
     public record Status(
             @NotBlank String id,
-            @NotBlank @Pattern(regexp = "(?i)ACTIVE|ON_LEAVE|INACTIVE") String status,
+            @NotBlank @Pattern(regexp = "(?i)ACTIVE|INACTIVE") String status,
             @NotBlank String reason) {}
 
     /** {@code temporaryPassword} chỉ trả một lần khi hệ thống tự sinh mật khẩu. */
     public record Created(EmployeeResponse employee, String temporaryPassword) {}
 
     /** Số nhân viên theo trạng thái. */
-    public record Statistics(long total, long active, long onLeave, long inactive) {}
+    public record Statistics(long total, long active, long inactive) {}
 
     /** Tòa nhà nhân viên phụ trách. */
     public record Building(String id, String name) {}

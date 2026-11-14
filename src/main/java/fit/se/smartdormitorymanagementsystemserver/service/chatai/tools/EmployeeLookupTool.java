@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Công cụ chat AI: chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/ON_LEAVE/INACTIVE và tòa phụ trách. */
+/** Công cụ chat AI: chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/INACTIVE và tòa phụ trách. */
 @Component
 public class EmployeeLookupTool extends ManagementChatAiTool {
     private static final int LIMIT = 20;
@@ -49,7 +49,7 @@ public class EmployeeLookupTool extends ManagementChatAiTool {
     /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
-        return "Chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/ON_LEAVE/INACTIVE và tòa phụ trách. "
+        return "Chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/INACTIVE và tòa phụ trách. "
                 + "Tổng và tổng theo trạng thái lấy trên toàn bộ dữ liệu khớp lọc, kèm tối đa 20 nhân viên. "
                 + "Không trả thông tin liên hệ hoặc mật khẩu.";
     }
@@ -78,7 +78,7 @@ public class EmployeeLookupTool extends ManagementChatAiTool {
         return List.of(
                 ChatAiToolParameter.text("tu_khoa", "Họ tên hoặc mã nhân viên", 100, false),
                 ChatAiToolParameter.oneOf(
-                        "trang_thai", "Trạng thái nhân viên", List.of("ACTIVE", "ON_LEAVE", "INACTIVE")),
+                        "trang_thai", "Trạng thái nhân viên", List.of("ACTIVE", "INACTIVE")),
                 ChatAiToolParameter.text("toa", "Tên tòa phụ trách", 100, false));
     }
 
@@ -89,7 +89,7 @@ public class EmployeeLookupTool extends ManagementChatAiTool {
     }
 
     /**
-     * Thực thi công cụ: chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/ON_LEAVE/INACTIVE và tòa phụ trách.
+     * Thực thi công cụ: chỉ ADMIN: tra cứu nhân viên theo từ khóa, trạng thái ACTIVE/INACTIVE và tòa phụ trách.
      */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {

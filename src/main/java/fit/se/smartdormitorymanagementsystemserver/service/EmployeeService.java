@@ -117,17 +117,15 @@ public class EmployeeService {
                         Object[].class)
                 .getResultList();
         long active = 0;
-        long onLeave = 0;
         long inactive = 0;
         for (Object[] row : rows) {
             long count = (Long) row[1];
             switch ((EmployeeStatus) row[0]) {
                 case ACTIVE -> active = count;
-                case ON_LEAVE -> onLeave = count;
                 case INACTIVE -> inactive = count;
             }
         }
-        return new Statistics(active + onLeave + inactive, active, onLeave, inactive);
+        return new Statistics(active + inactive, active, inactive);
     }
 
     // ---------------------------------------------------------------- Ghi
@@ -165,7 +163,7 @@ public class EmployeeService {
         return EmployeeResponse.from(employee);
     }
 
-    /** ACTIVE/ON_LEAVE vẫn đăng nhập được; INACTIVE khóa tài khoản và thu hồi refresh token. */
+    /** ACTIVE đăng nhập được; INACTIVE khóa tài khoản và thu hồi refresh token. */
     public EmployeeResponse status(Status request) {
         users.lockActiveAdmins();
         Employee employee = locked(request.id());
