@@ -49,6 +49,26 @@ public class AiAnomalyModelController {
         return ResponseEntity.ok(aiAnomalyModelClient.getEvaluation());
     }
 
+    /** Đánh giá lại model đang chạy (không train) để có báo cáo và biểu đồ mới, ghi nhận người chạy. */
+    @PostMapping("/evaluation/refresh")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('model_ai.huan_luyen')")
+    public ResponseEntity<JsonNode> refreshEvaluation() {
+        User actor = currentUserService.requireCurrentUser();
+        JsonNode job = aiAnomalyModelClient.refreshEvaluation(actor.getUsername());
+        auditLogService.recordSuccess(
+                AuditLogService.AI_MODEL_CATEGORY,
+                "REEVALUATE_ANOMALY_MODEL",
+                "Yêu cầu đánh giá lại model AI phát hiện bất thường điện nước",
+                "AI_ANOMALY_MODEL",
+                job.path("modelVersion").asText(),
+                job.path("modelVersion").asText(),
+                null,
+                null,
+                actor,
+                Map.of("modelVersion", job.path("modelVersion").asText()));
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(job);
+    }
+
     /** Danh sách lượt huấn luyện lại gần nhất (mặc định 50, theo {@code limit}). */
     @ReadRateLimit(key = "aiAnomalyModel.listJobs")
     @PostMapping("/jobs")

@@ -59,6 +59,16 @@ public class AiAnomalyModelClient {
         return post("/anomaly/models/retrain", payload, false);
     }
 
+    /**
+     * Đánh giá lại model đang chạy ở nền (không train) để tính lại báo cáo và dữ liệu biểu đồ; tiến độ
+     * nằm ở {@code evaluationJob} của trạng thái model.
+     */
+    public JsonNode refreshEvaluation(String requestedBy) {
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("requestedBy", requestedBy);
+        return post("/anomaly/models/evaluation/refresh", payload, false);
+    }
+
     /** Báo cáo độ tin cậy chi tiết (precision, recall, F1, đường P-R, ...) của model đang chạy. */
     public JsonNode getEvaluation() {
         return post("/anomaly/models/evaluation", objectMapper.createObjectNode());
