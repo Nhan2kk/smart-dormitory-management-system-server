@@ -15,6 +15,9 @@ public interface EmployeeRepository extends JpaRepository<Employee, String>, Jpa
     /** Có bản ghi nào theo employeeCode. */
     boolean existsByEmployeeCode(String code);
 
+    /** Nhân viên theo mã (không phân biệt hoa thường). */
+    Optional<Employee> findByEmployeeCodeIgnoreCase(String code);
+
     /** Đếm bản ghi theo role và active = true và deletedAt là null. */
     long countByRoleAndActiveTrueAndDeletedAtIsNull(UserRole role);
 

@@ -17,12 +17,11 @@ import fit.se.smartdormitorymanagementsystemserver.repository.EmployeeRepository
 import fit.se.smartdormitorymanagementsystemserver.repository.RefreshTokenRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import jakarta.persistence.EntityManager;
-import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Base64;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -45,9 +44,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class EmployeeService {
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final SecureRandom RANDOM = new SecureRandom();
-    private static final int TEMPORARY_PASSWORD_BYTES = 18;
+    /** Mật khẩu mặc định khi tạo hoặc đặt lại tài khoản nhân viên; nhân viên tự đổi sau khi đăng nhập. */
+    public static final String DEFAULT_PASSWORD = "123456789";
     private static final String CODE_SEQUENCE = "employee_code_seq";
+    private static final DateTimeFormatter CODE_PREFIX = DateTimeFormatter.ofPattern("yyMM", Locale.ROOT);
 
     private final EmployeeRepository employees;
     private final UserRepository users;
@@ -130,30 +130,26 @@ public class EmployeeService {
 
     // ---------------------------------------------------------------- Ghi
 
-    /** Không nhập mật khẩu thì sinh mật khẩu tạm và trả về một lần để ADMIN bàn giao riêng (không gửi email). */
+    /** Tên đăng nhập chính là mã nhân viên tự sinh; mật khẩu ban đầu là {@link #DEFAULT_PASSWORD}. */
     public Created create(Request request) {
-        validate(request, null, true);
+        validate(request, null);
         Employee employee = new Employee();
-        employee.setUsername(request.username().trim().toLowerCase(Locale.ROOT));
+        String code = nextEmployeeCode();
+        employee.setEmployeeCode(code);
+        employee.setUsername(code);
         employee.setRole(parseRole(request.role()));
-        employee.setEmployeeCode(nextEmployeeCode());
         apply(employee, request);
-        String temporaryPassword = present(request.password()) ? null : temporaryPassword();
-        employee.setPasswordHash(passwordEncoder.encode(
-                temporaryPassword == null ? request.password() : temporaryPassword));
+        employee.setPasswordHash(passwordEncoder.encode(DEFAULT_PASSWORD));
         employees.saveAndFlush(employee);
         audit(employee, "EMPLOYEE_CREATED", null);
-        return new Created(EmployeeResponse.from(employee), temporaryPassword);
+        return new Created(EmployeeResponse.from(employee), DEFAULT_PASSWORD);
     }
 
     /** Cập nhật nhân viên; không cho làm mất quản trị viên cuối cùng; ghi nhật ký. */
     public EmployeeResponse update(String id, Request request) {
         users.lockActiveAdmins();
         Employee employee = locked(id);
-        validate(request, id, false);
-        if (!employee.getUsername().equalsIgnoreCase(request.username().trim())) {
-            throw badRequest("Không được thay đổi tên đăng nhập", "USERNAME_IMMUTABLE");
-        }
+        validate(request, id);
         UserRole role = parseRole(request.role());
         guardLastAdmin(employee, role, employee.isActive());
         if (employee.getRole() != role) accessControl.updateUserRole(id, role);
@@ -181,10 +177,10 @@ public class EmployeeService {
         return EmployeeResponse.from(employee);
     }
 
-    /** Đặt mật khẩu tạm mới, thu hồi phiên đăng nhập; ghi nhật ký. */
+    /** Đưa mật khẩu về mặc định, thu hồi phiên đăng nhập; ghi nhật ký. */
     public Created resetPassword(String id) {
         Employee employee = locked(id);
-        String password = temporaryPassword();
+        String password = DEFAULT_PASSWORD;
         employee.setPasswordHash(passwordEncoder.encode(password));
         refreshTokens.revokeAllByUserId(id);
         employees.save(employee);
@@ -209,11 +205,8 @@ public class EmployeeService {
     }
 
     /** Kiểm tra hồ sơ trước khi ghi; dùng lại cho chế độ chỉ kiểm tra của import nhân viên. */
-    public void validate(Request request, String id, boolean create) {
+    public void validate(Request request, String id) {
         String excludedId = id == null ? "" : id;
-        if (create && users.existsByUsernameIgnoreCase(request.username().trim())) {
-            throw conflict("Tên đăng nhập đã tồn tại", "USERNAME_EXISTS");
-        }
         if (present(request.email()) && users.existsByEmailIgnoreCaseAndIdNot(request.email().trim(), excludedId)) {
             throw conflict("Email đã được sử dụng", "EMAIL_EXISTS");
         }
@@ -278,7 +271,10 @@ public class EmployeeService {
         employee.setBuildings(new LinkedHashSet<>(buildings.findAllById(buildingIds)));
     }
 
-    /** Mã NV lấy từ sequence PostgreSQL (NV0001, NV0002...); bỏ qua mã đã có nếu dữ liệu cũ nhập tay. */
+    /**
+     * Mã 8 chữ số: 4 số đầu là năm-tháng tạo (yyMM, giờ Việt Nam), 4 số sau tăng dần theo sequence PostgreSQL,
+     * ví dụ 26110001. Bỏ qua mã hoặc tên đăng nhập đã có.
+     */
     private String nextEmployeeCode() {
         String sql = entityManager.getEntityManagerFactory()
                 .unwrap(SessionFactoryImplementor.class)
@@ -286,11 +282,12 @@ public class EmployeeService {
                 .getDialect()
                 .getSequenceSupport()
                 .getSequenceNextValString(CODE_SEQUENCE);
+        String prefix = LocalDate.now(VN).format(CODE_PREFIX);
         String code;
         do {
             Number next = (Number) entityManager.createNativeQuery(sql).getSingleResult();
-            code = String.format(Locale.ROOT, "NV%04d", next.longValue());
-        } while (employees.existsByEmployeeCode(code));
+            code = prefix + String.format(Locale.ROOT, "%04d", next.longValue() % 10_000);
+        } while (employees.existsByEmployeeCode(code) || users.existsByUsernameIgnoreCase(code));
         return code;
     }
 
@@ -345,13 +342,6 @@ public class EmployeeService {
         } catch (RuntimeException e) {
             throw badRequest("Trạng thái nhân viên không hợp lệ", "INVALID_STATUS");
         }
-    }
-
-    /** Mật khẩu tạm ngẫu nhiên an toàn. */
-    private static String temporaryPassword() {
-        byte[] bytes = new byte[TEMPORARY_PASSWORD_BYTES];
-        RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     /** Chuỗi có nội dung. */

@@ -34,9 +34,8 @@ public final class EmployeeDtos {
         }
     }
 
-    /** Hồ sơ tạo/sửa nhân viên. Bỏ trống mật khẩu khi tạo thì hệ thống sinh mật khẩu tạm. */
+    /** Hồ sơ tạo/sửa nhân viên. Tên đăng nhập là mã nhân viên do hệ thống sinh, không nhận từ client. */
     public record Request(
-            @NotBlank @Size(max = 100) String username,
             @NotBlank @Size(max = 150) String fullName,
             @Email @Size(max = 150) String email,
             @Size(max = 20) String phone,
@@ -47,7 +46,6 @@ public final class EmployeeDtos {
             @Size(max = 100) String department,
             LocalDate hiredDate,
             @NotBlank @Pattern(regexp = "ADMIN|EMPLOYEE") String role,
-            @Size(min = 8, max = 72) String password,
             @Size(max = 100) Set<@NotBlank String> buildingIds) {}
 
     /** Trạng thái làm việc mới của nhân viên. */
@@ -56,7 +54,7 @@ public final class EmployeeDtos {
             @NotBlank @Pattern(regexp = "(?i)ACTIVE|INACTIVE") String status,
             @NotBlank String reason) {}
 
-    /** {@code temporaryPassword} chỉ trả một lần khi hệ thống tự sinh mật khẩu. */
+    /** Tài khoản vừa tạo/đặt lại: tên đăng nhập là mã nhân viên, {@code temporaryPassword} là mật khẩu mặc định. */
     public record Created(EmployeeResponse employee, String temporaryPassword) {}
 
     /** Số nhân viên theo trạng thái. */

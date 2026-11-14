@@ -9,7 +9,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.AssetRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.EmployeeRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.AssetService;
 import fit.se.smartdormitorymanagementsystemserver.service.AuditLogService;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
@@ -55,7 +55,7 @@ public class FacilityImportService {
             FloorRepository floors,
             RoomRepository rooms,
             AssetRepository assets,
-            UserRepository users,
+            EmployeeRepository employees,
             AssetService assetService,
             RoomService roomService,
             EmployeeService employeeService,
@@ -73,7 +73,7 @@ public class FacilityImportService {
         this.currentUser = currentUser;
         register(new AssetRowImporter(validator, assets, assetService, labels));
         register(new RoomRowImporter(validator, rooms, roomService, labels));
-        register(new EmployeeRowImporter(validator, users, employeeService, labels));
+        register(new EmployeeRowImporter(validator, employees, employeeService, labels));
     }
 
     /** @param kind đoạn đường dẫn của loại danh sách: assets, rooms hoặc employees. */

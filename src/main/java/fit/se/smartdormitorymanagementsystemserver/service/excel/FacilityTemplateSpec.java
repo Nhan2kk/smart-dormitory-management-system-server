@@ -105,10 +105,10 @@ public record FacilityTemplateSpec(
                 "Danh sách nhân viên",
                 "MẪU NHẬP DANH SÁCH NHÂN VIÊN",
                 "Cột có dấu * là bắt buộc. Nhập mỗi nhân viên một dòng, bắt đầu từ dòng 5; không đổi tên hay thứ tự cột. "
-                        + "Mật khẩu để trống thì hệ thống tự sinh và chỉ hiển thị một lần sau khi nhập.",
+                        + "Để trống mã nhân viên khi thêm mới; tên đăng nhập là mã tự sinh, mật khẩu mặc định 123456789.",
                 List.of(
-                        FacilityImportColumn.text("Tên đăng nhập *", 16, true,
-                                "Tối đa 100 ký tự; không đổi sau khi tạo", "nhanvien01"),
+                        FacilityImportColumn.text("Mã nhân viên", 14, false,
+                                "Để trống khi thêm mới; điền mã (VD: 26110001) để cập nhật hồ sơ đã có", ""),
                         FacilityImportColumn.text("Họ và tên *", 24, true, "Tối đa 150 ký tự", "Trần Thị Bình"),
                         FacilityImportColumn.text("Email", 26, false, "Địa chỉ email hợp lệ, không trùng",
                                 "binh.tt@example.edu.vn"),
@@ -125,15 +125,13 @@ public record FacilityTemplateSpec(
                         FacilityImportColumn.text("Ngày sinh (dd/mm/yyyy)", 14, false, DATE_RULE, "12/03/1995"),
                         FacilityImportColumn.choice("Giới tính", 11, false, "Nam, Nữ hoặc Khác", "Nữ",
                                 "Nam", "Nữ", "Khác"),
-                        FacilityImportColumn.text("Địa chỉ", 28, false, "Tối đa 255 ký tự", "12 Nguyễn Trãi, Quận 5"),
-                        FacilityImportColumn.text("Mật khẩu", 14, false,
-                                "8–72 ký tự, chỉ dùng khi tạo mới; trống thì hệ thống tự sinh", "")),
+                        FacilityImportColumn.text("Địa chỉ", 28, false, "Tối đa 255 ký tự", "12 Nguyễn Trãi, Quận 5")),
                 List.of(
                         COMMON_REMARKS.get(0),
                         COMMON_REMARKS.get(1),
                         COMMON_REMARKS.get(2),
-                        "Mật khẩu tự sinh chỉ hiện một lần trong kết quả nhập; hãy lưu lại trước khi đóng. "
-                                + "Đặt lại mật khẩu ở trang nhân viên.",
+                        "Nhân viên mới đăng nhập bằng mã nhân viên (hiện trong kết quả nhập) với mật khẩu 123456789 "
+                                + "và nên đổi mật khẩu sau lần đăng nhập đầu tiên.",
                         COMMON_REMARKS.get(3)),
                 List.of(CatalogScope.BUILDING));
     }

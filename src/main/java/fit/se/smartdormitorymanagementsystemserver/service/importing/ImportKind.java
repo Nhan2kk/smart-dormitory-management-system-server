@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus;
 public enum ImportKind {
     ASSETS("assets", "code"),
     ROOMS("rooms", "code"),
-    EMPLOYEES("employees", "username");
+    EMPLOYEES("employees", "employeeCode");
 
     private final String path;
     private final String identityField;
