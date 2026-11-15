@@ -24,8 +24,8 @@ public record CheckInRecordResponse(
         LocalDate stayStartDate,
         String status,
         List<HandoverAssetResponse> assets,
-        Integer initialElectricity,
-        Integer initialWater,
+        BigDecimal initialElectricity,
+        BigDecimal initialWater,
         BigDecimal depositPaid,
         boolean hasSignature,
         OffsetDateTime lockedAt,
@@ -44,6 +44,14 @@ public record CheckInRecordResponse(
                 floor, roomType, expectedCheckInDate, actualCheckInDate, stayStartDate, status, assets,
                 initialElectricity, initialWater, depositPaid, hasSignature, lockedAt, checkInType,
                 roomTransferRequestId, previousLocation, from, submit, handoverPending);
+    }
+
+    /** Bản sao với chỉ số công tơ khác (chỉ số đang chạy của phòng khi biên bản chưa ký). */
+    public CheckInRecordResponse withMeters(BigDecimal electricity, BigDecimal water) {
+        return new CheckInRecordResponse(id, registrationId, studentId, roomId, roomCode, bedId, bedCode, building,
+                floor, roomType, expectedCheckInDate, actualCheckInDate, stayStartDate, status, assets,
+                electricity, water, depositPaid, hasSignature, lockedAt, checkInType,
+                roomTransferRequestId, previousLocation, availableFrom, canSubmit, bedHandoverPending);
     }
 
     /** Tạo dữ liệu trả về từ entity. */

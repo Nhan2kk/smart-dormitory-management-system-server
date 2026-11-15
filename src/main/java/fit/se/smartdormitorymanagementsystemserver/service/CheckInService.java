@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomMeterReader;
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.SnapshotLocationResolver;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.AssetEvaluationUpdateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.checkin.CheckInRecordResponse;
@@ -53,6 +54,7 @@ public class CheckInService {
     private final RoomTransferRequestRepository roomTransferRequestRepository;
     private final BusinessNotifier notifier;
     private final RoomUtilityService roomUtilityService;
+    private final RoomMeterReader meters;
 
     /** Tạo dịch vụ nhận phòng. */
     public CheckInService(SnapshotLocationResolver locations,
@@ -65,7 +67,8 @@ public class CheckInService {
             RoomTransferRequestService roomTransferRequestService,
             RoomTransferRequestRepository roomTransferRequestRepository,
             BusinessNotifier notifier,
-            RoomUtilityService roomUtilityService) {
+            RoomUtilityService roomUtilityService,
+            RoomMeterReader meters) {
         this.locations = locations;
         this.checkInRecordRepository = checkInRecordRepository;
         this.evaluationRepository = evaluationRepository;
@@ -77,6 +80,7 @@ public class CheckInService {
         this.roomTransferRequestRepository = roomTransferRequestRepository;
         this.notifier = notifier;
         this.roomUtilityService = roomUtilityService;
+        this.meters = meters;
     }
 
     /** Biên bản nhận phòng đang chờ của sinh viên kèm ngày được nhận và thao tác được phép. */
@@ -136,6 +140,12 @@ public class CheckInService {
 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         record.setActualCheckInDate(now);
+        // Chốt chỉ số công tơ của phòng lúc ký: người nhận đầu tiên của công tơ mới là 0, người sau là số
+        // đồng hồ đang chạy (điện nước tính theo phòng, không theo người).
+        meters.at(roomCode(record), now.toInstant()).ifPresent(snapshot -> {
+            record.setInitialElectricity(snapshot.electricityKwh());
+            record.setInitialWater(snapshot.waterM3());
+        });
         record.setHasSignature(true);
         record.setStatus(CheckInStatus.COMPLETED);
         record.setLockedAt(now);
@@ -209,8 +219,20 @@ public class CheckInService {
         LocalDate from = availableFrom(record);
         boolean notStarted = from != null && LocalDate.now(VIETNAM_ZONE).isBefore(from);
         boolean handoverPending = from != null && !notStarted && record.getRegistration().getBedHandedOverAt() == null;
-        return CheckInRecordResponse.from(record, assets, previousLocation)
+        CheckInRecordResponse response = CheckInRecordResponse.from(record, assets, previousLocation)
                 .withAvailability(from, !notStarted && !handoverPending, handoverPending);
+        // Biên bản chưa ký: hiện chỉ số đang chạy của phòng (sẽ được chốt lại đúng lúc ký).
+        if (record.getStatus() == CheckInStatus.PENDING && record.getInitialElectricity() == null) {
+            var snapshot = meters.at(roomCode(record), java.time.Instant.now());
+            if (snapshot.isPresent())
+                response = response.withMeters(snapshot.get().electricityKwh(), snapshot.get().waterM3());
+        }
+        return response;
+    }
+
+    /** Mã phòng của biên bản (null nếu biên bản chưa gắn giường). */
+    private static String roomCode(CheckInRecord record) {
+        return record.getRoom() == null ? null : record.getRoom().getCode();
     }
 
     /** Biên bản của sinh viên đang đăng nhập; không thấy thì 404. */

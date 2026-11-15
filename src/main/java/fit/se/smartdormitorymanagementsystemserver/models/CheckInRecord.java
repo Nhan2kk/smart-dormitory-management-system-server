@@ -61,11 +61,13 @@ public class CheckInRecord {
     @EqualsAndHashCode.Exclude
     private RoomTransferRequest roomTransferRequest;
 
-    @Column(name = "initial_electricity")
-    private Integer initialElectricity;
+    /** Chỉ số công tơ điện của phòng (kWh, cộng dồn) lúc nhận phòng. */
+    @Column(name = "initial_electricity", precision = 12, scale = 3)
+    private BigDecimal initialElectricity;
 
-    @Column(name = "initial_water")
-    private Integer initialWater;
+    /** Chỉ số đồng hồ nước của phòng (m³, cộng dồn) lúc nhận phòng. */
+    @Column(name = "initial_water", precision = 12, scale = 3)
+    private BigDecimal initialWater;
 
     @Column(name = "deposit_paid", precision = 14, scale = 2)
     private BigDecimal depositPaid;
