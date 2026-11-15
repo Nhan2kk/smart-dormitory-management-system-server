@@ -152,10 +152,8 @@ public class CheckInService {
         checkInRecordRepository.save(record);
         // Nhận phòng là mốc đầu kỳ điện nước của phòng (nếu phòng chưa có kỳ đang chạy).
         roomUtilityService.startOnCheckIn(record.getRoom().getId(), record.studentId(), now.toInstant());
-        notifier.staff("CHECKIN", record.getId(), "COMPLETED", "Sinh viên đã nhận phòng",
-                "Sinh viên đã hoàn tất biên bản nhận phòng.", NotifyKind.SUCCESS,
-                NotificationPriority.NORMAL, "/records");
-
+        // Nhận phòng thành công chỉ báo cho chính sinh viên; BQL chỉ nhận thông báo khi có việc cần xử lý
+        // (yêu cầu sửa chữa sinh ra từ tài sản có vấn đề bên dưới).
         Student student = currentUserService.getCurrentStudent();
         notifier.student("CHECKIN", record.getId(), "COMPLETED", student.getId(), "Đã hoàn tất nhận phòng",
                 "Biên bản nhận phòng đã được khoá để đối chiếu khi trả phòng.", NotifyKind.SUCCESS,
