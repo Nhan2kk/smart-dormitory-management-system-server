@@ -425,13 +425,17 @@ public class RegistrationService {
         }
     }
 
-    /** Đơn đăng ký mới nhất của sinh viên (đã cập nhật hết hạn nếu quá hạn thanh toán). */
+    /** Đơn đăng ký mới nhất của sinh viên (đã cập nhật hết hạn nếu quá hạn thanh toán); null nếu chưa có đơn. */
     @Transactional
     public RegistrationResponse getMine() {
         Student student = currentUserService.getCurrentStudent();
         Registration registration = registrationRepository
                 .findFirstByStudent_IdOrderByCreatedAtDesc(student.getId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Chưa có đăng ký KTX nào"));
+                .orElse(null);
+        // Chưa có đơn là trạng thái bình thường của sinh viên mới: trả null (200, body rỗng) thay vì 404.
+        if (registration == null) {
+            return null;
+        }
         registration = registrationRepository.findLockedById(registration.getId()).orElseThrow();
         expireIfNeeded(registration);
         return RegistrationResponse.from(locations, registration);

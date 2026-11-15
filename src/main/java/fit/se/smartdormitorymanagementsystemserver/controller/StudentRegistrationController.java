@@ -43,7 +43,7 @@ public class StudentRegistrationController {
         return ResponseEntity.ok(service.create(request));
     }
 
-    /** Đơn đăng ký hiện tại của sinh viên. */
+    /** Đơn đăng ký hiện tại của sinh viên; body rỗng (200) khi chưa có đơn. */
     @PostMapping("/mine")
     public ResponseEntity<RegistrationResponse> getRegistration() {
         return ResponseEntity.ok(service.getMine());
