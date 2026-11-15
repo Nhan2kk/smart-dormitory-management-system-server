@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.residency.ResidencyRecord
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.repository.CheckInRecordRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.roomutility.RoomUtilityDirectory;
 import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -13,6 +14,8 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -33,6 +36,7 @@ public class StudentUtilitiesService {
     private final UtilityTelemetryClient telemetryClient;
     private final UtilityTariffService pricing;
     private final ObjectMapper mapper;
+    private final RoomUtilityDirectory directory;
 
     /** Tạo dịch vụ điện nước cho sinh viên. */
     public StudentUtilitiesService(
@@ -41,16 +45,21 @@ public class StudentUtilitiesService {
             CheckInRecordRepository checkInRecordRepository,
             UtilityTelemetryClient telemetryClient,
             UtilityTariffService pricing,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            RoomUtilityDirectory directory) {
         this.currentUserService = currentUserService;
         this.residencyRecordService = residencyRecordService;
         this.checkInRecordRepository = checkInRecordRepository;
         this.telemetryClient = telemetryClient;
         this.pricing = pricing;
         this.mapper = mapper;
+        this.directory = directory;
     }
 
-    /** JSON điện nước tháng (YYYY-MM) của phòng sinh viên, chỉ từ lúc nhận phòng, kèm ước tính tiền theo biểu giá. */
+    /**
+     * JSON điện nước tháng (YYYY-MM) của phòng sinh viên kèm ước tính tiền theo biểu giá. Điện nước tính
+     * theo phòng: mọi thành viên đang ở thấy cùng số liệu, từ lúc phòng có người nhận đầu tiên.
+     */
     public String getMyUtilities(String month) {
         if (month == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Thiếu tháng cần xem");
@@ -72,7 +81,7 @@ public class StudentUtilitiesService {
             throw new ApiException(HttpStatus.NOT_FOUND, "Sinh viên chưa có phòng hiện tại");
         }
 
-        VisibleFrom visibleFrom = visibleFrom(studentId, residency);
+        VisibleFrom visibleFrom = roomVisibleFrom(visibleFrom(studentId, residency), residency.roomId());
         // Số đo của tháng có mốc cuối giờ thuộc (đầu tháng, đầu tháng sau] theo giờ Việt Nam.
         Instant monthEnd = selectedMonth.plusMonths(1).atDay(1).atStartOfDay(VIETNAM).toInstant();
         ObjectNode result;
@@ -137,6 +146,23 @@ public class StudentUtilitiesService {
         if (hasCheckIn || residency.effectiveDate() == null) return null;
         return new VisibleFrom(
                 residency.effectiveDate().toInstant().truncatedTo(ChronoUnit.HOURS), "RESIDENCY_RECORD");
+    }
+
+    /**
+     * Mốc xem số đo theo phòng: người xem phải đã nhận phòng (mốc riêng khác null), rồi lùi về giờ nhận
+     * phòng sớm nhất của các sinh viên đang ở cùng phòng. Ví dụ A nhận phòng 05/11, B nhận 15/11: cả hai
+     * đều thấy số đo của phòng từ 05/11, không phải B thấy lại từ 0.
+     */
+    private VisibleFrom roomVisibleFrom(VisibleFrom own, String roomId) {
+        if (own == null || roomId == null) return own;
+        var residents = new HashSet<>(directory.members(roomId));
+        return checkInRecordRepository.findByBed_Room_IdAndStatus(roomId, CheckInStatus.COMPLETED).stream()
+                .filter(record -> residents.contains(record.studentId()) && record.getActualCheckInDate() != null)
+                .map(record -> record.getActualCheckInDate().toInstant().truncatedTo(ChronoUnit.HOURS))
+                .min(Comparator.naturalOrder())
+                .filter(first -> first.isBefore(own.at()))
+                .map(first -> new VisibleFrom(first, "ROOM_CHECK_IN"))
+                .orElse(own);
     }
 
     /** Số đo IoT đóng dấu cuối giờ: chỉ giữ khoảng đo (recordedAt - 1h, recordedAt] nằm sau mốc. */
