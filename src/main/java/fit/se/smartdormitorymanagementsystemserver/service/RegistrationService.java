@@ -471,7 +471,7 @@ public class RegistrationService {
         }
         if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
                 && registration.getStatus() != RegistrationStatus.PAID) {
-            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể huỷ đăng ký khi chưa được duyệt");
+            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể hủy đăng ký khi chưa thanh toán thành công");
         }
         RegistrationStatus beforeStatus = registration.getStatus();
         releaseBed(registration);
@@ -482,11 +482,8 @@ public class RegistrationService {
         String place = placeOf(saved);
         notifyStudent(saved, "CANCELLED", "Đăng ký KTX đã được hủy",
                 "Bạn đã hủy đăng ký KTX (" + place + "). Giường đã được trả lại.", NotifyKind.INFO);
-        // Sinh viên tự hủy: báo cho ban quản lý (admin, nhân viên) để theo dõi chỗ trống.
-        notifier.staff("REGISTRATION", saved.getId(), "CANCELLED_BY_STUDENT", "Sinh viên hủy đăng ký KTX",
-                "Sinh viên " + student.getFullName() + " (" + student.getStudentCode() + ") đã hủy đăng ký "
-                        + place + ". Giường đã được trả lại.",
-                NotifyKind.WARNING, NotificationPriority.NORMAL, "/registrations/applications");
+        // Đăng ký là việc riêng của sinh viên: hủy chỉ báo cho chính sinh viên, không báo BQL
+        // (chỗ trống vẫn thấy ngay trên sơ đồ giường và danh sách đơn; thao tác có ghi nhật ký bên dưới).
         auditRegistration(
                 "HUY_DANG_KY_KTX",
                 "Hủy đăng ký ký túc xá",
@@ -528,28 +525,6 @@ public class RegistrationService {
         return PageResponse.from(result.map(value -> RegistrationResponse.from(locations, value)));
     }
 
-    /** Duyệt đơn đã thanh toán: lập biên bản nhận phòng, ghi cư trú, thông báo, ghi nhật ký. */
-    @Transactional
-    public RegistrationResponse approve(String id, String note) {
-        currentUserService.requireStaff();
-        User actor = currentUserService.getCurrentUser();
-        Registration registration = findLockedOrThrow(id);
-        if (registration.getStatus() != RegistrationStatus.PAID) {
-            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể duyệt đăng ký đã thanh toán");
-        }
-        RegistrationStatus beforeStatus = registration.getStatus();
-        Registration saved = finalizeApproval(registration, note, actor);
-        auditRegistration(
-                "DUYET_DANG_KY_KTX",
-                "Duyệt đăng ký ký túc xá",
-                saved,
-                Map.of("status", beforeStatus.name()),
-                registrationState(saved),
-                actor,
-                note == null ? Map.of() : Map.of("note", note));
-        return RegistrationResponse.from(locations, saved);
-    }
-
     /** Hoàn tất đăng ký ngay khi thanh toán thành công — không còn cần nhân viên xét duyệt: gán
      * giường, cập nhật hồ sơ sinh viên, sinh hồ sơ lưu trú và biên bản nhận phòng để sinh viên vào
      * thẳng /student/check-in. */
@@ -578,7 +553,7 @@ public class RegistrationService {
         }
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
-        notifyStudent(saved, "APPROVED", "Đăng ký KTX đã được duyệt",
+        notifyStudent(saved, "APPROVED", "Đăng ký KTX thành công",
                 "Bạn có thể tiếp tục thủ tục nhận phòng.", NotifyKind.SUCCESS);
 
         CheckInRecord checkIn = checkInRecordFactory.createForApprovedRegistration(saved);
@@ -614,7 +589,7 @@ public class RegistrationService {
         Registration saved = registrationRepository.save(registration);
         boolean sameBedRenewal = isSameBedRenewal(saved);
         String startText = saved.getStayStartDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        notifyStudent(saved, "APPROVED", "Đăng ký KTX đã được duyệt",
+        notifyStudent(saved, "APPROVED", "Đăng ký KTX thành công",
                 sameBedRenewal
                         ? "Bạn tiếp tục ở giường hiện tại cho kỳ mới từ ngày " + startText + "."
                         : "Bạn có thể nhận phòng từ ngày " + startText + ".",
@@ -638,37 +613,6 @@ public class RegistrationService {
                 .stream()
                 .anyMatch(other -> !other.getId().equals(registration.getId())
                         && other.studentId().equals(registration.studentId()));
-    }
-
-    /** Từ chối đơn: trả giường, thông báo, ghi nhật ký. */
-    @Transactional
-    public RegistrationResponse reject(String id, String note) {
-        currentUserService.requireStaff();
-        User actor = currentUserService.getCurrentUser();
-        Registration registration = findLockedOrThrow(id);
-        if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT
-                && registration.getStatus() != RegistrationStatus.PAID) {
-            throw new ApiException(HttpStatus.CONFLICT, "Đăng ký đã được xử lý trước đó");
-        }
-        RegistrationStatus beforeStatus = registration.getStatus();
-        releaseBed(registration);
-        registration.setStatus(RegistrationStatus.REJECTED);
-        expirePaymentAttempts(registration);
-        registration.setProcessedNote(note);
-        registration.recordProcessing(actor);
-        registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
-        Registration saved = registrationRepository.save(registration);
-        notifyStudent(saved, "REJECTED", "Đăng ký KTX bị từ chối",
-                "Lý do: " + (note == null ? "Không được cung cấp" : note), NotifyKind.WARNING);
-        auditRegistration(
-                "TU_CHOI_DANG_KY_KTX",
-                "Từ chối đăng ký ký túc xá",
-                saved,
-                Map.of("status", beforeStatus.name()),
-                registrationState(saved),
-                actor,
-                note == null ? Map.of() : Map.of("note", note));
-        return RegistrationResponse.from(locations, saved);
     }
 
     /**

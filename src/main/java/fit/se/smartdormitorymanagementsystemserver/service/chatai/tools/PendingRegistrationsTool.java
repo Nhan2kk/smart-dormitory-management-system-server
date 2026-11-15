@@ -44,8 +44,8 @@ public class PendingRegistrationsTool extends ManagementChatAiTool {
     /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
-        return "Đơn đăng ký KTX trong các đợt đang mở: số đơn đã thanh toán chờ duyệt (PAID), số đơn chờ "
-                + "thanh toán (PENDING_PAYMENT), số đơn đã duyệt và tối đa 10 đơn chờ duyệt mới nhất.";
+        return "Đơn đăng ký KTX trong các đợt đang mở: số đơn đã thanh toán đang được ghi nhận (PAID), số đơn chờ "
+                + "thanh toán (PENDING_PAYMENT), số đơn đăng ký thành công và tối đa 10 đơn đã thanh toán mới nhất.";
     }
 
     /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
