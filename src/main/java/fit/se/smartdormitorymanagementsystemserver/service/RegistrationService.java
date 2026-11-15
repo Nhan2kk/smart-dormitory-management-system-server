@@ -264,7 +264,10 @@ public class RegistrationService {
         registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plus(paymentDeadline));
         Registration saved = registrationRepository.save(registration);
         notifyStudent(saved, "SUBMITTED", "Đăng ký KTX đã được ghi nhận",
-                "Vui lòng thanh toán trước " + saved.getPaymentDeadline() + ".", NotifyKind.INFO);
+                "Vui lòng thanh toán trước " + saved.getPaymentDeadline()
+                        .atZoneSameInstant(VIETNAM_ZONE)
+                        .format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")) + ".",
+                NotifyKind.INFO);
 
         // Đặt trước giường đang có người: không đổi trạng thái giường, bàn giao vào ngày bắt đầu ở.
         if (!preBooked) {
