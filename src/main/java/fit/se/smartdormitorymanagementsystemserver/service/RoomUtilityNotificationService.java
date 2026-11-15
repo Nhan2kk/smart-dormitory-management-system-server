@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Relational outbox commits with bills; Mongo delivery is retried using stable event IDs. */
@@ -16,6 +17,15 @@ public class RoomUtilityNotificationService {
   private final RoomUtilityBillRepository bills;
   private final UserRepository users;
   private final NotifyService notifications;
+
+  /**
+   * Gửi ngay một thông báo vừa ghi vào outbox, trong giao dịch riêng (gọi sau khi giao dịch ghi đã
+   * commit). Nếu lỗi, thông báo vẫn nằm trong outbox và RoomUtilityScheduler gửi lại ở lượt quét kế.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void deliverNow(String id) {
+    deliver(id);
+  }
 
   /** Gửi một thông báo điện nước trong hàng đợi (khóa hóa đơn trước, bỏ qua nếu đã gửi hoặc đã thanh toán). */
   @Transactional

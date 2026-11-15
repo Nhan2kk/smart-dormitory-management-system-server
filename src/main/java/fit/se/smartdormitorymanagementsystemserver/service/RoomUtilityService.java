@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityRefe
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.RoomUtilityPaymentEvent;
+import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityAccountEvent;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.dto.utilitytariff.TariffDtos;
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
@@ -64,6 +65,15 @@ public class RoomUtilityService {
   private final RoomUtilityScheduleService schedules;
   private final RoomUtilityBillAssembler assembler;
   private final CheckInRecordRepository checkIns;
+  private final RoomUtilityRealtimePublisher realtime;
+
+  /** Báo realtime cho phòng rằng trưởng phòng/đề nghị bàn giao vừa đổi (sau commit). */
+  private void publishAccount(RoomUtilityAccount a, String action, String... extraRecipients) {
+    realtime.publish(
+        new RoomUtilityAccountEvent(
+            a.roomId(), action, a.representativeId(), a.proposedRepresentativeId()),
+        Arrays.asList(extraRecipients));
+  }
 
   /** Lỗi 409 với nội dung cho trước. */
   private ApiException conflict(String text) {
@@ -245,7 +255,8 @@ public class RoomUtilityService {
         req.roomId(),
         "REPRESENTATIVE:" + UUID.randomUUID(),
         "Người đại diện điện nước",
-        "BQL chỉ định " + name(req.studentId()) + " làm đại diện thanh toán điện nước của phòng.");
+        "BQL chỉ định " + name(req.studentId()) + " làm trưởng phòng, đại diện thanh toán điện nước.");
+    publishAccount(a, "APPOINTED", old);
     return accountDto(room, a);
   }
 
@@ -262,14 +273,15 @@ public class RoomUtilityService {
     if (actor.equals(req.studentId())) throw conflict("Chọn thành viên khác trong phòng");
     a.setProposedRepresentative(references.student(req.studentId()));
     a.setProposedBy(references.user(actor));
-    notifier.notifyRoom(
-        req.roomId(),
+    // Chỉ người được đề nghị nhận thông báo; các màn hình đang mở của cả phòng cập nhật realtime.
+    notifier.notifyStudentsNow(
         "PROPOSED:" + UUID.randomUUID(),
-        "Đề nghị bàn giao đại diện",
+        List.of(req.studentId()),
+        "Đề nghị nhận vai trò trưởng phòng",
         name(actor)
-            + " đề nghị "
-            + name(req.studentId())
-            + " nhận vai trò đại diện. Cần người nhận xác nhận.");
+            + " đề nghị bạn làm trưởng phòng (đại diện thanh toán điện nước). Mở trang Điện nước để"
+            + " chấp nhận hoặc từ chối.");
+    publishAccount(a, "PROPOSED");
     return accountDto(room, a);
   }
 
@@ -284,6 +296,7 @@ public class RoomUtilityService {
     member(roomId, actor);
     member(roomId, a.representativeId());
     String old = a.representativeId();
+    String proposer = a.proposedById() == null ? old : a.proposedById();
     if (accept) {
       a.setRepresentative(references.student(actor));
       invalidateDebt(a);
@@ -291,14 +304,30 @@ public class RoomUtilityService {
     }
     a.setProposedRepresentative(null);
     a.setProposedBy(null);
-    notifier.notifyRoom(
-        roomId,
-        "HANDOVER:" + UUID.randomUUID(),
-        "Kết quả bàn giao đại diện",
-        name(actor)
-            + (accept
-                ? " đã chấp nhận vai trò đại diện thanh toán."
-                : " đã từ chối nhận bàn giao."));
+    String event = UUID.randomUUID().toString();
+    if (accept) {
+      // Người đề nghị biết đề nghị đã được chấp nhận; các thành viên còn lại biết trưởng phòng mới.
+      notifier.notifyStudentsNow(
+          "HANDOVER_ACCEPTED:" + event,
+          List.of(proposer),
+          "Đề nghị bàn giao đã được chấp nhận",
+          name(actor)
+              + " đã chấp nhận làm trưởng phòng. Bạn không còn là đại diện thanh toán điện nước.");
+      var others =
+          members(roomId).stream().filter(id -> !id.equals(actor) && !id.equals(proposer)).toList();
+      notifier.notifyStudentsNow(
+          "REPRESENTATIVE:" + event,
+          others,
+          "Phòng có trưởng phòng mới",
+          name(actor) + " đã được chọn làm trưởng phòng, đại diện thanh toán điện nước của phòng.");
+    } else {
+      notifier.notifyStudentsNow(
+          "HANDOVER_REJECTED:" + event,
+          List.of(proposer),
+          "Đề nghị bàn giao bị từ chối",
+          name(actor) + " đã từ chối làm trưởng phòng. Bạn vẫn là đại diện thanh toán điện nước.");
+    }
+    publishAccount(a, accept ? "ACCEPTED" : "REJECTED", proposer);
     return accountDto(room, a);
   }
 
@@ -364,6 +393,21 @@ public class RoomUtilityService {
     Instant start = checkedInAt.truncatedTo(ChronoUnit.HOURS);
     boolean othersCheckedIn =
         checkedInMembers(roomId).stream().anyMatch(record -> !record.studentId().equals(studentId));
+    // Người nhận phòng đầu tiên của phòng trống mặc định làm trưởng phòng (đại diện điện nước).
+    if (!othersCheckedIn && a.representativeId() == null) {
+      a.setRepresentative(references.student(studentId));
+      a.setProposedRepresentative(null);
+      a.setProposedBy(null);
+      history(a, null, "CHECK_IN");
+      notifier.notifyRoom(
+          roomId,
+          "REPRESENTATIVE:" + UUID.randomUUID(),
+          "Người đại diện điện nước",
+          name(studentId)
+              + " là người nhận phòng đầu tiên nên được chọn làm trưởng phòng, đại diện thanh toán"
+              + " điện nước.");
+      publishAccount(a, "CHECK_IN");
+    }
     Instant previous = a.getLastClosedAt();
     if (previous != null && (othersCheckedIn || !previous.isBefore(start))) return;
     a.setLastClosedAt(start);
@@ -879,9 +923,17 @@ public class RoomUtilityService {
     if (!current.getCurrentUserId().equals(a.representativeId()))
       throw new ApiException(
           HttpStatus.FORBIDDEN, "Chỉ đại diện hiện tại được hủy đề nghị bàn giao");
+    String proposed = a.proposedRepresentativeId();
     a.setProposedRepresentative(null);
     a.setProposedBy(null);
     notifier.audit("CANCEL_HANDOVER", roomId, Map.of("representativeId", a.representativeId()));
+    if (proposed != null)
+      notifier.notifyStudentsNow(
+          "HANDOVER_CANCELLED:" + UUID.randomUUID(),
+          List.of(proposed),
+          "Đề nghị bàn giao đã được hủy",
+          name(a.representativeId()) + " đã hủy đề nghị bạn làm trưởng phòng.");
+    publishAccount(a, "CANCELLED");
     return accountDto(room, a);
   }
 

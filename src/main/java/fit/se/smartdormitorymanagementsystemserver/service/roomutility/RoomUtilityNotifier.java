@@ -10,7 +10,12 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityNotificationService;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -35,7 +40,10 @@ public class RoomUtilityNotifier {
 
   public static final String STAFF_PATH = "/utilities/room-bills";
 
+  private static final Logger log = LoggerFactory.getLogger(RoomUtilityNotifier.class);
+
   private final RoomUtilityNotificationRepository outbox;
+  private final RoomUtilityNotificationService delivery;
   private final RoomUtilityDirectory directory;
   private final AuditLogService audit;
   private final CurrentUserService current;
@@ -105,10 +113,42 @@ public class RoomUtilityNotifier {
     enqueue(eventId(b, event), directory.staffIds(), title, text, STAFF_PATH, b.getId(), false);
   }
 
-  /** Báo cho thành viên đang ở phòng, không gắn hóa đơn. */
+  /** Báo ngay cho thành viên đang ở phòng, không gắn hóa đơn. */
   public void notifyRoom(String roomId, String event, String title, String text) {
-    enqueue(
-        "ROOM_UTILITY:" + event, directory.members(roomId), title, text, STUDENT_PATH, null, false);
+    notifyStudentsNow(event, directory.members(roomId), title, text);
+  }
+
+  /**
+   * Báo ngay (không chờ lượt quét outbox 1 phút) cho một nhóm sinh viên, không gắn hóa đơn: ghi outbox
+   * trong giao dịch hiện tại rồi gửi ngay sau khi commit. Gửi lỗi thì scheduler gửi lại sau.
+   */
+  public void notifyStudentsNow(String event, Collection<String> ids, String title, String text) {
+    var recipients = ids.stream().filter(Objects::nonNull).distinct().toList();
+    if (recipients.isEmpty()) return;
+    String id = "ROOM_UTILITY:" + event;
+    enqueue(id, recipients, title, text, STUDENT_PATH, null, false);
+    afterCommit(
+        () -> {
+          try {
+            delivery.deliverNow(id);
+          } catch (RuntimeException error) {
+            log.warn("Room utility notification {} will be retried by the scheduler", id, error);
+          }
+        });
+  }
+
+  /** Chạy sau khi giao dịch commit; không có giao dịch thì chạy ngay. */
+  private static void afterCommit(Runnable task) {
+    if (TransactionSynchronizationManager.isActualTransactionActive()
+        && TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              task.run();
+            }
+          });
+    } else task.run();
   }
 
   /** "Phòng A101 · kỳ 01/10/2026 – 01/11/2026 · tổng 250.000 ₫ · hạn 23:59 10/11/2026 · ..." */
