@@ -159,14 +159,15 @@ public class StayTermScheduler {
 
     /** Nhắc sinh viên chưa xác nhận nhận phòng sau số ngày quy định. */
     void remindPendingCheckIns(LocalDate today) {
-        List<String> ids = checkInRecordRepository.findByStatusAndCheckInTypeAndRemindedAtIsNull(
+        // Đọc trong giao dịch: `registration` là quan hệ LAZY, đọc ngoài phiên sẽ lỗi LazyInitializationException.
+        List<String> ids = tx.execute(status -> checkInRecordRepository.findByStatusAndCheckInTypeAndRemindedAtIsNull(
                 CheckInStatus.PENDING, CheckInType.REGISTRATION).stream()
                 .filter(record -> record.getRegistration() != null && record.getRegistration().hasStayTerm()
                         && record.getLockedAt() == null
                         && !today
                                 .isBefore(record.getRegistration().getStayStartDate().plusDays(CHECK_IN_REMINDER_DAYS)))
                 .map(CheckInRecord::getId)
-                .toList();
+                .toList());
         each(ids, id -> checkInRecordRepository.findById(id).ifPresent(record -> {
             Registration registration = record.getRegistration();
             String place = handover.placeOf(registration);
