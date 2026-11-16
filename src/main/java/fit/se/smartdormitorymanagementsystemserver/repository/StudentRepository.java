@@ -31,4 +31,12 @@ public interface StudentRepository
     /** Số CCCD đã gắn với sinh viên khác. */
     @Query("SELECT s.cccd FROM Student s WHERE s.cccd IN :cccds")
     List<String> findExistingCccds(@Param("cccds") Collection<String> cccds);
+
+    /** Các khoa đang có trong hồ sơ sinh viên (không trùng, bỏ rỗng) — nguồn cho bộ lọc "Khoa". */
+    @Query("SELECT DISTINCT TRIM(s.faculty) FROM Student s WHERE s.faculty IS NOT NULL AND TRIM(s.faculty) <> ''")
+    List<String> findDistinctFaculties();
+
+    /** Các khóa (niên khóa nhập học) đang có trong hồ sơ sinh viên — nguồn cho bộ lọc "Khóa". */
+    @Query("SELECT DISTINCT TRIM(s.course) FROM Student s WHERE s.course IS NOT NULL AND TRIM(s.course) <> ''")
+    List<String> findDistinctCourses();
 }

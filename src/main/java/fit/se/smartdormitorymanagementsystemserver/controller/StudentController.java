@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.common.IdRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentExportRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentFilterOptionsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportResult;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentResponse;
@@ -90,6 +91,12 @@ public class StudentController {
     @PostMapping("/statistics")
     public ResponseEntity<StudentStatisticsResponse> getStatistics() {
         return ResponseEntity.ok(studentService.getStudentStatistics());
+    }
+
+    /** Danh sách khoa và khóa cho bộ lọc, lấy đủ từ toàn bộ hồ sơ trong một lần gọi. */
+    @PostMapping("/filter-options")
+    public ResponseEntity<StudentFilterOptionsResponse> getFilterOptions() {
+        return ResponseEntity.ok(studentService.getFilterOptions());
     }
 
     /** Chi tiết một sinh viên. */

@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentCreateRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentExportRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentFilterOptionsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportResult;
 import fit.se.smartdormitorymanagementsystemserver.dto.student.StudentImportRow;
@@ -147,6 +148,21 @@ public class StudentService {
         return students.stream()
                 .map(student -> StudentResponse.from(student, List.of(), residency.get(student.getId())))
                 .toList();
+    }
+
+    /** Toàn bộ khoa (A→Z theo tiếng Việt) và khóa (mới nhất trước) đang có trong hồ sơ sinh viên. */
+    @Transactional(readOnly = true)
+    public StudentFilterOptionsResponse getFilterOptions() {
+        java.text.Collator vietnamese = java.text.Collator.getInstance(Locale.forLanguageTag("vi"));
+        List<String> faculties = studentRepository.findDistinctFaculties().stream()
+                .distinct()
+                .sorted(vietnamese)
+                .toList();
+        List<String> courses = studentRepository.findDistinctCourses().stream()
+                .distinct()
+                .sorted(Comparator.reverseOrder())
+                .toList();
+        return new StudentFilterOptionsResponse(faculties, courses);
     }
 
     /** Số sinh viên theo trạng thái. */
