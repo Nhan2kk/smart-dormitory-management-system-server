@@ -67,11 +67,19 @@ public class RoomUtilityService {
   private final CheckInRecordRepository checkIns;
   private final RoomUtilityRealtimePublisher realtime;
 
-  /** Báo realtime cho phòng rằng trưởng phòng/đề nghị bàn giao vừa đổi (sau commit). */
-  private void publishAccount(RoomUtilityAccount a, String action, String... extraRecipients) {
+  /**
+   * Báo realtime cho phòng rằng trưởng phòng/đề nghị bàn giao vừa đổi (gửi sau commit), kèm tài khoản
+   * điện nước mới để client cập nhật thẳng mà không gọi lại /detail.
+   */
+  private void publishAccount(
+      Room room, RoomUtilityAccount a, String action, String... extraRecipients) {
     realtime.publish(
         new RoomUtilityAccountEvent(
-            a.roomId(), action, a.representativeId(), a.proposedRepresentativeId()),
+            a.roomId(),
+            action,
+            a.representativeId(),
+            a.proposedRepresentativeId(),
+            accountDto(room, a)),
         Arrays.asList(extraRecipients));
   }
 
@@ -256,7 +264,7 @@ public class RoomUtilityService {
         "REPRESENTATIVE:" + UUID.randomUUID(),
         "Người đại diện điện nước",
         "BQL chỉ định " + name(req.studentId()) + " làm trưởng phòng, đại diện thanh toán điện nước.");
-    publishAccount(a, "APPOINTED", old);
+    publishAccount(room, a, "APPOINTED", old);
     return accountDto(room, a);
   }
 
@@ -281,7 +289,7 @@ public class RoomUtilityService {
         name(actor)
             + " đề nghị bạn làm trưởng phòng (đại diện thanh toán điện nước). Mở trang Điện nước để"
             + " chấp nhận hoặc từ chối.");
-    publishAccount(a, "PROPOSED");
+    publishAccount(room, a, "PROPOSED");
     return accountDto(room, a);
   }
 
@@ -327,7 +335,7 @@ public class RoomUtilityService {
           "Đề nghị bàn giao bị từ chối",
           name(actor) + " đã từ chối làm trưởng phòng. Bạn vẫn là đại diện thanh toán điện nước.");
     }
-    publishAccount(a, accept ? "ACCEPTED" : "REJECTED", proposer);
+    publishAccount(room, a, accept ? "ACCEPTED" : "REJECTED", proposer);
     return accountDto(room, a);
   }
 
@@ -394,7 +402,8 @@ public class RoomUtilityService {
     boolean othersCheckedIn =
         checkedInMembers(roomId).stream().anyMatch(record -> !record.studentId().equals(studentId));
     // Người nhận phòng đầu tiên của phòng trống mặc định làm trưởng phòng (đại diện điện nước).
-    if (!othersCheckedIn && a.representativeId() == null) {
+    boolean appointed = !othersCheckedIn && a.representativeId() == null;
+    if (appointed) {
       a.setRepresentative(references.student(studentId));
       a.setProposedRepresentative(null);
       a.setProposedBy(null);
@@ -406,15 +415,17 @@ public class RoomUtilityService {
           name(studentId)
               + " là người nhận phòng đầu tiên nên được chọn làm trưởng phòng, đại diện thanh toán"
               + " điện nước.");
-      publishAccount(a, "CHECK_IN");
     }
     Instant previous = a.getLastClosedAt();
-    if (previous != null && (othersCheckedIn || !previous.isBefore(start))) return;
-    a.setLastClosedAt(start);
-    notifier.audit(
-        "START_ROOM_UTILITY_PERIOD_ON_CHECK_IN",
-        room.getId(),
-        Map.of("roomCode", room.getCode(), "studentId", studentId, "from", start));
+    if (previous == null || (!othersCheckedIn && previous.isBefore(start))) {
+      a.setLastClosedAt(start);
+      notifier.audit(
+          "START_ROOM_UTILITY_PERIOD_ON_CHECK_IN",
+          room.getId(),
+          Map.of("roomCode", room.getCode(), "studentId", studentId, "from", start));
+    }
+    // Gửi sau khi đã dời mốc đầu kỳ để tài khoản kèm theo sự kiện là bản cuối cùng.
+    if (appointed) publishAccount(room, a, "CHECK_IN");
   }
 
   /** Biên bản nhận phòng đã hoàn tất của các sinh viên đang ở phòng (giường OCCUPIED). */
@@ -933,7 +944,7 @@ public class RoomUtilityService {
           List.of(proposed),
           "Đề nghị bàn giao đã được hủy",
           name(a.representativeId()) + " đã hủy đề nghị bạn làm trưởng phòng.");
-    publishAccount(a, "CANCELLED");
+    publishAccount(room, a, "CANCELLED");
     return accountDto(room, a);
   }
 
