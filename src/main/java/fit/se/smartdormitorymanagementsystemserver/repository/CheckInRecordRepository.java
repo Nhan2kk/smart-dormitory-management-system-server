@@ -53,6 +53,10 @@ public interface CheckInRecordRepository extends JpaRepository<CheckInRecord, St
     List<CheckInRecord> findByStatusAndCheckInTypeAndRemindedAtIsNull(
             CheckInStatus status, CheckInType checkInType);
 
-    /** Các biên bản nhận phòng của một phòng theo trạng thái (dùng để xác định mốc đầu kỳ điện nước). */
+    /**
+     * Các biên bản nhận phòng của một phòng theo trạng thái (dùng để xác định mốc đầu kỳ điện nước). Nạp sẵn
+     * registration.student vì nơi gọi đọc {@link CheckInRecord#studentId()} ngoài transaction (open-in-view tắt).
+     */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"registration", "registration.student"})
     List<CheckInRecord> findByBed_Room_IdAndStatus(String roomId, CheckInStatus status);
 }
