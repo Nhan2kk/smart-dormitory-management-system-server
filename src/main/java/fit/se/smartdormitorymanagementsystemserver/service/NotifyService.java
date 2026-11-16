@@ -12,8 +12,10 @@ import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.models.notification.Notify;
 import fit.se.smartdormitorymanagementsystemserver.repository.NotifyRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.webpush.WebPushService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +44,7 @@ public class NotifyService {
     private final NotificationAudienceResolver audienceResolver;
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
+    private final WebPushService webPushService;
 
     /** Tạo dịch vụ thông báo. */
     public NotifyService(
@@ -50,13 +53,15 @@ public class NotifyService {
             SimpMessagingTemplate messagingTemplate,
             NotificationAudienceResolver audienceResolver,
             CurrentUserService currentUserService,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            WebPushService webPushService) {
         this.notifyRepository = notifyRepository;
         this.mongoTemplate = mongoTemplate;
         this.messagingTemplate = messagingTemplate;
         this.audienceResolver = audienceResolver;
         this.currentUserService = currentUserService;
         this.auditLogService = auditLogService;
+        this.webPushService = webPushService;
     }
 
     /** Gửi thông báo trực tiếp tới người nhận đã chọn; ghi nhật ký. */
@@ -74,6 +79,7 @@ public class NotifyService {
                 org.springframework.data.mongodb.core.FindAndModifyOptions.options().upsert(true).returnNew(true), Notify.class);
         try { messagingTemplate.convertAndSendToUser(recipient.getUsername(), "/queue/notifies", NotifyResponse.from(saved)); }
         catch (RuntimeException exception) { log.warn("Cannot push chat notification {}", draft.getId()); }
+        webPushService.deliver(List.of(saved));
     }
 
     /** Gửi thông báo trực tiếp tới người nhận đã chọn; ghi nhật ký. */
@@ -209,9 +215,10 @@ public class NotifyService {
                         requiresAcknowledgement, createdById, createdByName, user, now))
                 .toList();
 
+        List<Notify> inserted = new ArrayList<>();
         for (int start = 0; start < notifies.size(); start += BATCH_SIZE) {
             List<Notify> batch = notifies.subList(start, Math.min(start + BATCH_SIZE, notifies.size()));
-            upsertBatch(batch);
+            inserted.addAll(upsertBatch(batch));
         }
         for (Notify notify : notifies) {
             try {
@@ -221,10 +228,12 @@ public class NotifyService {
                 log.warn("Cannot push notification {} to {}", notify.getId(), notify.getRecipientId(), exception);
             }
         }
+        // Thông báo đẩy lên máy chỉ cho bản ghi mới, để chạy lại cùng sự kiện không đẩy trùng.
+        webPushService.deliver(inserted);
     }
 
-    /** Ghi một lô thông báo bằng bulk upsert theo khóa nguồn + người nhận. */
-    private void upsertBatch(List<Notify> batch) {
+    /** Ghi một lô thông báo bằng bulk upsert theo khóa nguồn + người nhận; trả các bản ghi mới tạo. */
+    private List<Notify> upsertBatch(List<Notify> batch) {
         BulkOperations operations = mongoTemplate.bulkOps(BulkOperations.BulkMode.UNORDERED, Notify.class);
         for (Notify notify : batch) {
             Query query = Query.query(Criteria.where("_id").is(notify.getId()));
@@ -244,7 +253,7 @@ public class NotifyService {
                     .setOnInsert("createdAt", notify.getCreatedAt());
             operations.upsert(query, update);
         }
-        operations.execute();
+        return operations.execute().getUpserts().stream().map(upsert -> batch.get(upsert.getIndex())).toList();
     }
 
     /** Thông báo cho một người nhận. */
