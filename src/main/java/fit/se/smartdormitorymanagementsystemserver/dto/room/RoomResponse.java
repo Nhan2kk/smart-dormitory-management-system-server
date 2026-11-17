@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.room;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.Room;
 import fit.se.smartdormitorymanagementsystemserver.service.FacilityPricing;
 import java.math.BigDecimal;
@@ -32,6 +33,12 @@ public record RoomResponse(
 
     /** Tạo dữ liệu trả về từ Room. */
     public static RoomResponse from(Room room, int occupants, List<BedResponse> beds) {
+        return from(room, occupants, beds, room.getStatus());
+    }
+
+    /** Tạo dữ liệu trả về từ Room với trạng thái đã suy ra theo số người ở. */
+    public static RoomResponse from(
+            Room room, int occupants, List<BedResponse> beds, RoomStatus status) {
         return new RoomResponse(
                 room.getId(),
                 room.getCode(),
@@ -44,7 +51,7 @@ public record RoomResponse(
                 room.getCapacity(),
                 room.isHasBunkBeds(),
                 occupants,
-                room.getStatus().name().toLowerCase(),
+                status.name().toLowerCase(),
                 room.getPrice(),
                 room.getNotes(),
                 beds,
