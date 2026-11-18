@@ -131,9 +131,7 @@ public class BillService {
     public BillResponse getById(String id) {
         Bill bill = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!bill.studentId().equals(user.getId())) {
-            currentUserService.requireStaff();
-        }
+        currentUserService.requireOwnerOrStaff(user, bill.studentId(), "Không tìm thấy hoá đơn");
         return BillResponse.from(bill);
     }
 

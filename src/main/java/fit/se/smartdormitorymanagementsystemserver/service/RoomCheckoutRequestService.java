@@ -157,8 +157,8 @@ public class RoomCheckoutRequestService {
     public RoomCheckoutRequestResponse create(RoomCheckoutRequestCreateRequest requestDto) {
         Student student = currentUserService.getCurrentStudent();
         attachmentService.validateExists(requestDto.attachmentIds());
-        if (requestDto.expectedCheckoutDate().isBefore(today())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "expectedCheckoutDate không được ở quá khứ");
+        if (!requestDto.expectedCheckoutDate().isAfter(today())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Ngày trả phòng dự kiến phải từ ngày mai");
         }
         validateInspectionDate(requestDto.preferredInspectionDate(), requestDto.expectedCheckoutDate());
         if (requestRepository.existsByStudent_IdAndStatus(student.getId(), RoomCheckoutStatus.PENDING)) {
@@ -284,9 +284,7 @@ public class RoomCheckoutRequestService {
     public RoomCheckoutRequestResponse getById(String id) {
         RoomCheckoutRequest request = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!request.studentId().equals(user.getId())) {
-            currentUserService.requireStaff();
-        }
+        currentUserService.requireOwnerOrStaff(user, request.studentId(), "Không tìm thấy yêu cầu");
         return toResponse(syncSettlement(request));
     }
 

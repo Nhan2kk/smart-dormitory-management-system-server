@@ -5,9 +5,14 @@ import fit.se.smartdormitorymanagementsystemserver.enums.DormFinancialStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityBillRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumSet;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,10 +29,15 @@ public class DormSettlementService {
     private final BillService billService;
     private final StudentRepository studentRepository;
     private final BusinessNotifier notifier;
+    private final RoomUtilityBillRepository utilityBills;
 
     /** Tạo dịch vụ quyết toán công nợ KTX của sinh viên. */
     public DormSettlementService(
-            BillService billService, StudentRepository studentRepository, BusinessNotifier notifier) {
+            BillService billService,
+            StudentRepository studentRepository,
+            BusinessNotifier notifier,
+            RoomUtilityBillRepository utilityBills) {
+        this.utilityBills = utilityBills;
         this.billService = billService;
         this.studentRepository = studentRepository;
         this.notifier = notifier;
@@ -37,7 +47,37 @@ public class DormSettlementService {
     @Transactional(readOnly = true)
     public BigDecimal outstandingDebt(String studentId) {
         return billService.sumByStatuses(
-                billService.findAllForStudent(studentId), EnumSet.of(BillStatus.PENDING, BillStatus.FAILED));
+                        billService.findAllForStudent(studentId), EnumSet.of(BillStatus.PENDING, BillStatus.FAILED))
+                .add(overdueUtilityDebt(studentId));
+    }
+
+    /** Phần tiền điện nước quá hạn của sinh viên (chia đều cho thành viên của kỳ). */
+    private BigDecimal overdueUtilityDebt(String studentId) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (RoomUtilityBill bill : utilityBills.findOverdueByMember(studentId)) {
+            long members = Arrays.stream(bill.getMemberIds().split(",")).filter(id -> !id.isBlank()).distinct().count();
+            total = total.add(bill.getAmount().divide(BigDecimal.valueOf(Math.max(1, members)), 0, RoundingMode.CEILING));
+        }
+        return total;
+    }
+
+    /** Hóa đơn điện nước quá hạn: ghi "Chưa hoàn tất công nợ" cho các thành viên của kỳ (không đổi nếu đã ghi). */
+    @Transactional
+    public void markUnsettledForOverdueUtility(Collection<String> studentIds) {
+        for (String studentId : studentIds) {
+            studentRepository.findById(studentId).ifPresent(student -> {
+                if (student.getDormFinancialStatus() != DormFinancialStatus.UNSETTLED) {
+                    student.setDormFinancialStatus(DormFinancialStatus.UNSETTLED);
+                    studentRepository.save(student);
+                }
+            });
+        }
+    }
+
+    /** Hóa đơn điện nước vừa được thanh toán: thành viên hết nợ thì tự về CLEARED. */
+    @Transactional
+    public void refreshAfterPayment(Collection<String> studentIds) {
+        studentIds.forEach(this::refreshAfterPayment);
     }
 
     /** Sinh viên đã rời KTX mà còn nợ → ghi nhận "chưa hoàn tất thủ tục tiền" vào hồ sơ và báo cho sinh viên. Trả về true nếu còn nợ. */

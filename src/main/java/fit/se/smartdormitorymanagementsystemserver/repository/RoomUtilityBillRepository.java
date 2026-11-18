@@ -28,6 +28,10 @@ public interface RoomUtilityBillRepository extends JpaRepository<RoomUtilityBill
   @Query("select min(b.periodTo) from RoomUtilityBill b")
   Optional<Instant> findEarliestPeriodTo();
 
+  /** Hóa đơn điện nước đã quá hạn (OVERDUE) mà sinh viên là thành viên của kỳ. */
+  @Query("select b from RoomUtilityBill b where b.status = 'OVERDUE' and b.memberIds like concat('%', :studentId, '%')")
+  List<RoomUtilityBill> findOverdueByMember(@Param("studentId") String studentId);
+
   /** Hóa đơn điện nước theo id, khóa ghi để thanh toán/đổi trạng thái không bị ghi đè. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select b from RoomUtilityBill b where b.id = :id")

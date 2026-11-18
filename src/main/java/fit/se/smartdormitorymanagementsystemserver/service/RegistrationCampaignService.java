@@ -118,7 +118,7 @@ public class RegistrationCampaignService {
     /** Tạo đợt đăng ký (sinh mã, lưu nhóm đối tượng và chỉ tiêu theo tòa). */
     @Transactional
     public RegistrationCampaignResponse create(RegistrationCampaignSaveRequest request) {
-        ValidatedCampaign validated = validate(request, null);
+        ValidatedCampaign validated = validate(request, null, null);
         RegistrationCampaign campaign = new RegistrationCampaign();
         campaign.setCode(generateCode());
         campaign.setCreatedBy(currentUserService.getCurrentUser().getUsername());
@@ -142,13 +142,13 @@ public class RegistrationCampaignService {
         requireVersion(campaign, request);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         if (campaign.getCancelledAt() != null || campaign.getClosedEarlyAt() != null
-                || !now.isBefore(campaign.getRegistrationStart())) {
-            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể sửa đợt chưa mở");
+                || !now.isBefore(campaign.getRegistrationEnd())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể sửa đợt chưa hủy và chưa đóng");
         }
         if (registrationRepository.existsByCampaign_Id(id)) {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đã có đơn đăng ký, không thể sửa cấu hình");
         }
-        ValidatedCampaign validated = validate(request, id);
+        ValidatedCampaign validated = validate(request, id, campaign.getRegistrationStart());
         String oldName = campaign.getName();
         apply(campaign, request, validated);
         campaign.setUpdatedAt(now);
@@ -400,7 +400,8 @@ public class RegistrationCampaignService {
     }
 
     /** Kiểm tra dữ liệu đợt (thời gian, nhóm đối tượng, chỉ tiêu, không chồng đợt khác); sai thì 400/409. */
-    private ValidatedCampaign validate(RegistrationCampaignSaveRequest request, String selfId) {
+    private ValidatedCampaign validate(
+            RegistrationCampaignSaveRequest request, String selfId, OffsetDateTime currentStart) {
         if (request == null || request.name() == null || request.name().isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tên đợt không được để trống");
         }
@@ -411,7 +412,12 @@ public class RegistrationCampaignService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng nhập thời gian bắt đầu và kết thúc đăng ký");
         }
         // Form chọn tới phút nên cho lệch vài phút so với hiện tại.
-        if (request.registrationStart().isBefore(OffsetDateTime.now(ZoneOffset.UTC).minus(START_TOLERANCE))) {
+        // Khi sửa mà giữ nguyên thời gian bắt đầu cũ (vd. đợt đang mở) thì không kiểm tra quá khứ.
+        boolean startUnchanged = currentStart != null
+                && request.registrationStart().truncatedTo(ChronoUnit.MINUTES)
+                        .isEqual(currentStart.truncatedTo(ChronoUnit.MINUTES));
+        if (!startUnchanged
+                && request.registrationStart().isBefore(OffsetDateTime.now(ZoneOffset.UTC).minus(START_TOLERANCE))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Thời gian bắt đầu đăng ký không được ở quá khứ");
         }
         if (request.registrationEnd().isBefore(request.registrationStart())) {
@@ -448,19 +454,24 @@ public class RegistrationCampaignService {
         return months;
     }
 
-    /** RB04: kỳ không trùng với kỳ của đợt khác (chưa hủy) có phạm vi tòa giao nhau. */
+    /** RB04: kỳ trùng với đợt khác (chưa hủy) có phạm vi tòa giao nhau chỉ cảnh báo; cần confirmOverlap=true để lưu. */
     private void validateNoOverlappingTerm(
             RegistrationCampaignSaveRequest request, Collection<Building> selected, String selfId) {
         Set<String> scope = selected.stream().map(Building::getId).collect(Collectors.toSet());
+        List<String> overlapping = new java.util.ArrayList<>();
         for (RegistrationCampaign other
                 : campaignRepository.findStayTermOverlapping(request.stayStartDate(), request.stayEndDate())) {
             if (other.getId().equals(selfId)) {
                 continue;
             }
             if (scopesIntersect(scope, other)) {
-                throw new ApiException(HttpStatus.CONFLICT,
-                        "Kỳ lưu trú trùng với đợt " + other.getCode(), "RB04", null);
+                overlapping.add(other.getCode());
             }
+        }
+        if (!overlapping.isEmpty() && !Boolean.TRUE.equals(request.confirmOverlap())) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Kỳ lưu trú trùng với đợt " + String.join(", ", overlapping),
+                    "RB04_CONFIRM_REQUIRED", null, Map.of("overlappingCodes", overlapping));
         }
     }
 
@@ -565,7 +576,7 @@ public class RegistrationCampaignService {
                 "Đợt đăng ký kỳ " + newStart.format(format) + "–" + newEnd.format(format),
                 registrationStart, registrationEnd, campaign.getCheckInInstructions(), totalQuota,
                 campaign.getScopeType(), campaign.getSelectedBuildings().stream().map(Building::getId).toList(),
-                audiences, campaign.getDescription(), null, buildingQuotas, newStart, newEnd);
+                audiences, campaign.getDescription(), null, buildingQuotas, newStart, newEnd, null);
         return new NextCampaignSuggestionResponse(
                 campaign.getId(), campaign.getCode(), suggestion, capacity,
                 registrationRepository.countByCampaign_IdAndStatusIn(id, OCCUPYING_STATUSES));

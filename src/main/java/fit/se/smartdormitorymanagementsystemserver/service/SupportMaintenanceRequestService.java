@@ -175,9 +175,7 @@ public class SupportMaintenanceRequestService {
     public SupportMaintenanceRequestResponse getById(String id) {
         SupportMaintenanceRequest request = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!request.studentId().equals(user.getId())) {
-            currentUserService.requireStaff();
-        }
+        currentUserService.requireOwnerOrStaff(user, request.studentId(), "Không tìm thấy yêu cầu");
         return toResponseWithAutoConfirm(request);
     }
 
