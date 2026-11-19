@@ -30,7 +30,7 @@ public class JwtService {
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.access-token-minutes}") long accessTokenMinutes,
             @Value("${app.jwt.refresh-token-hours}") long refreshTokenHours,
-            @Value("${app.jwt.mobile-refresh-token-hours:720}") long mobileRefreshTokenHours) {
+            @Value("${app.jwt.mobile-refresh-token-hours:8760}") long mobileRefreshTokenHours) {
         byte[] secretBytes = secret.trim().startsWith("base64:")
                 ? Decoders.BASE64.decode(secret.trim().substring("base64:".length()))
                 : secret.getBytes(StandardCharsets.UTF_8);
