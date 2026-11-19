@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -21,7 +22,7 @@ import lombok.ToString;
 /** Refresh token đăng nhập (bảng refresh_tokens). */
 @Data
 @Entity
-@Table(name = "refresh_tokens")
+@Table(name = "refresh_tokens", indexes = @Index(name = "idx_refresh_tokens_parent_id", columnList = "parent_id"))
 public class RefreshToken {
     @Id
     @Column(length = 36, nullable = false, updatable = false)
@@ -39,8 +40,20 @@ public class RefreshToken {
     @Column(name = "expires_at", nullable = false)
     private OffsetDateTime expiresAt;
 
+    /** Bị thu hồi hẳn (đăng xuất, đổi/đặt lại mật khẩu); khác với đã đổi sang token mới. */
     @Column(nullable = false)
     private boolean revoked = false;
+
+    /** Token cũ hơn đã đổi ra token này (null nếu cấp khi đăng nhập). */
+    @Column(name = "parent_id", length = 36)
+    private String parentId;
+
+    /**
+     * Lần đầu đem token này đi làm mới. Token đã đổi vẫn dùng lại được chừng nào chưa token con nào được dùng
+     * hay thu hồi: máy mất phản hồi làm mới (mất mạng, tắt tab) hoặc hai lượt làm mới chạy cùng lúc không bị đăng xuất.
+     */
+    @Column(name = "rotated_at")
+    private OffsetDateTime rotatedAt;
 
     /** Ứng dụng đã đăng nhập; token làm mới giữ nguyên để giữ đúng thời hạn web / mobile. */
     @Enumerated(EnumType.STRING)

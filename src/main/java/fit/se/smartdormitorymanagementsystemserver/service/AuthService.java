@@ -64,26 +64,34 @@ public class AuthService {
         }
 
         user.setLastLoginAt(OffsetDateTime.now(ZoneOffset.UTC));
-        return issueTokens(user, AuthClient.fromWire(request.client()));
+        return issueTokens(user, AuthClient.fromWire(request.client()), null);
     }
 
-    /** Đổi refresh token còn hiệu lực lấy cặp token mới (thu hồi token cũ). */
+    /**
+     * Đổi refresh token lấy cặp token mới. Token đã đổi trước đó vẫn được nhận lại chừng nào máy chưa dùng tới
+     * token con (vd. phản hồi lần làm mới trước bị mất, hoặc hai lượt làm mới cùng lúc); khi token con đã được
+     * dùng hoặc phiên bị thu hồi thì từ chối.
+     */
     @Transactional
     public AuthResponse refresh(AuthRefreshRequest request) {
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         RefreshToken refreshToken = refreshTokenRepository
-                .findByTokenHashAndRevokedFalseAndExpiresAtAfter(
-                        hashToken(request.refreshToken()), OffsetDateTime.now(ZoneOffset.UTC))
+                .findByTokenHashAndExpiresAtAfter(hashToken(request.refreshToken()), now)
+                .filter(token -> !token.isRevoked())
+                .filter(token -> token.getRotatedAt() == null || !refreshTokenRepository.existsConsumedChild(token.getId()))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Refresh token không hợp lệ"));
 
         if (!refreshToken.getUser().isActive() || refreshToken.getUser().getDeletedAt() != null) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Tài khoản đã bị vô hiệu hóa");
         }
 
-        refreshToken.setRevoked(true);
-        refreshTokenRepository.save(refreshToken);
+        if (refreshToken.getRotatedAt() == null) {
+            refreshToken.setRotatedAt(now);
+            refreshTokenRepository.save(refreshToken);
+        }
 
         // Token mới giữ nguyên ứng dụng (web / mobile) để gia hạn đúng thời hạn của ứng dụng đó.
-        return issueTokens(refreshToken.getUser(), refreshToken.getClient());
+        return issueTokens(refreshToken.getUser(), refreshToken.getClient(), refreshToken.getId());
     }
 
     /** Thu hồi refresh token. */
@@ -131,8 +139,8 @@ public class AuthService {
         refreshTokenRepository.revokeAllByUserId(user.getId());
     }
 
-    /** Cấp access token và lưu refresh token (dạng băm) theo thời hạn của loại client. */
-    private AuthResponse issueTokens(User user, AuthClient client) {
+    /** Cấp access token và lưu refresh token (dạng băm) theo thời hạn của loại client; {@code parentId} là token vừa đổi. */
+    private AuthResponse issueTokens(User user, AuthClient client, String parentId) {
         String accessToken = jwtService.generateAccessToken(user);
         String refreshTokenValue = generateRefreshTokenValue();
 
@@ -142,6 +150,7 @@ public class AuthService {
         refreshToken.setExpiresAt(jwtService.getRefreshTokenExpiresAt(client));
         refreshToken.setClient(client);
         refreshToken.setRevoked(false);
+        refreshToken.setParentId(parentId);
         refreshTokenRepository.save(refreshToken);
 
         return new AuthResponse(
