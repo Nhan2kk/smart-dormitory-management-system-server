@@ -85,7 +85,7 @@ public class IotIncidentResponse {
                 .notificationStatus(entity.getNotificationStatus())
                 .acknowledgedBy(entity.acknowledgedById())
                 .acknowledgedAt(entity.getAcknowledgedAt())
-                .resolvedBy(entity.resolvedById())
+                .resolvedBy(entity.resolvedByName())
                 .resolvedAt(entity.getResolvedAt())
                 .resolutionNote(entity.getResolutionNote())
                 .verdict(entity.getVerdict() != null ? entity.getVerdict().name() : null)

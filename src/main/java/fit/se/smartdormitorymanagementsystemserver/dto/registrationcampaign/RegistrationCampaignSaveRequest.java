@@ -11,6 +11,7 @@ import java.util.List;
  * buildingQuotas: chỉ tiêu theo tòa, bắt buộc khi scopeType = SELECTED_BUILDINGS (selectedBuildingIds có thể bỏ
  * trống — BE lấy theo buildingQuotas).
  * stayStartDate/stayEndDate: kỳ lưu trú cố định của đợt (ngày kết thúc kỳ tính là ngày ở); số tháng N do BE tự tính.
+ * confirmOverlap: true khi người dùng đã xác nhận lưu dù kỳ lưu trú trùng đợt khác (RB04_CONFIRM_REQUIRED).
  */
 public record RegistrationCampaignSaveRequest(
         String name,
@@ -25,4 +26,5 @@ public record RegistrationCampaignSaveRequest(
         Long version,
         List<RegistrationCampaignBuildingQuotaRequest> buildingQuotas,
         LocalDate stayStartDate,
-        LocalDate stayEndDate) {}
+        LocalDate stayEndDate,
+        Boolean confirmOverlap) {}

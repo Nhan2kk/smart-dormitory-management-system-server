@@ -19,8 +19,8 @@ public record RoomUtilityPolicy(int closeDay, int dueDay, int lateDays, int remi
    */
   public static final String DEFAULT_SCHEDULE_ID = "DEFAULT";
 
-  /** Mặc định: chốt ngày 01, thanh toán tới ngày 10, được đóng trễ 5 ngày, nhắc trước 3 ngày. */
-  public static final RoomUtilityPolicy DEFAULT = new RoomUtilityPolicy(1, 10, 5, 3);
+  /** Mặc định: chốt ngày 01, thanh toán tới ngày 10, không cho đóng trễ (0 ngày), nhắc trước 3 ngày. */
+  public static final RoomUtilityPolicy DEFAULT = new RoomUtilityPolicy(1, 10, 0, 3);
 
   /** Đọc quy tắc từ một phiên bản cấu hình; chưa có cấu hình thì dùng {@link #DEFAULT}. */
   public static RoomUtilityPolicy of(RoomUtilitySchedule s) {

@@ -343,7 +343,15 @@ public class RoomService {
         List<BedResponse> bedResponses = beds.stream()
                 .map(bed -> BedResponse.from(bed, resolveStudentName(bed.studentId())))
                 .toList();
-        return RoomResponse.from(room, occupants, bedResponses);
+        return RoomResponse.from(room, occupants, bedResponses, effectiveStatus(room, occupants));
+    }
+
+    /** Trạng thái hiển thị: bảo trì giữ nguyên, còn lại có người ở là đang sử dụng, không thì trống. */
+    static RoomStatus effectiveStatus(Room room, int occupants) {
+        if (room.getStatus() == RoomStatus.MAINTENANCE) {
+            return RoomStatus.MAINTENANCE;
+        }
+        return occupants > 0 ? RoomStatus.ACTIVE : RoomStatus.EMPTY;
     }
 
     /** Tên sinh viên theo id; không có thì null. */
@@ -378,9 +386,23 @@ public class RoomService {
             specification = specification.and(
                     (root, query, cb) -> cb.equal(root.get("floor").get("id"), floorId));
         }
-        if (status != null) {
+        if (status == RoomStatus.MAINTENANCE) {
             specification =
                     specification.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        } else if (status != null) {
+            // Đang sử dụng / trống suy ra từ giường có người ở (giống báo cáo công suất),
+            // vì cột status chỉ được đặt tay và không đổi khi sinh viên nhận hoặc trả phòng.
+            boolean occupied = status == RoomStatus.ACTIVE;
+            specification = specification.and((root, query, cb) -> {
+                var sub = query.subquery(String.class);
+                var bed = sub.from(Bed.class);
+                sub.select(bed.get("id")).where(
+                        cb.equal(bed.get("room"), root),
+                        cb.equal(bed.get("status"), BedStatus.OCCUPIED));
+                return cb.and(
+                        cb.notEqual(root.get("status"), RoomStatus.MAINTENANCE),
+                        occupied ? cb.exists(sub) : cb.not(cb.exists(sub)));
+            });
         }
         return specification;
     }

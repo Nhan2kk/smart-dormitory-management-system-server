@@ -485,8 +485,10 @@ public class RegistrationService {
         String place = placeOf(saved);
         notifyStudent(saved, "CANCELLED", "Đăng ký KTX đã được hủy",
                 "Bạn đã hủy đăng ký KTX (" + place + "). Giường đã được trả lại.", NotifyKind.INFO);
-        // Đăng ký là việc riêng của sinh viên: hủy chỉ báo cho chính sinh viên, không báo BQL
-        // (chỗ trống vẫn thấy ngay trên sơ đồ giường và danh sách đơn; thao tác có ghi nhật ký bên dưới).
+        notifyStaff(saved, "CANCELLED", "Sinh viên đã hủy đăng ký KTX",
+                "Sinh viên đã hủy đơn đăng ký " + saved.getId() + " (" + place + "). Giường đã được trả lại.",
+                NotifyKind.INFO);
+        // Hủy báo cả BQL (thao tác có ghi nhật ký bên dưới).
         auditRegistration(
                 "HUY_DANG_KY_KTX",
                 "Hủy đăng ký ký túc xá",
@@ -556,6 +558,7 @@ public class RegistrationService {
         }
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
+        notifyPaidToStaff(saved, processor);
         notifyStudent(saved, "APPROVED", "Đăng ký KTX thành công",
                 "Bạn có thể tiếp tục thủ tục nhận phòng.", NotifyKind.SUCCESS);
 
@@ -590,6 +593,7 @@ public class RegistrationService {
         }
         registration.setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
         Registration saved = registrationRepository.save(registration);
+        notifyPaidToStaff(saved, processor);
         boolean sameBedRenewal = isSameBedRenewal(saved);
         String startText = saved.getStayStartDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         notifyStudent(saved, "APPROVED", "Đăng ký KTX thành công",
@@ -725,6 +729,24 @@ public class RegistrationService {
         paymentPublisher.publish(registration.studentId(), new RegistrationPaymentEvent(
                 registration.getId(), null, state, registration.getStatus().name(), null,
                 registration.getTotalAmount().longValue()));
+    }
+
+    /** Báo BQL khi sinh viên thanh toán thành công (webhook); sourceId theo đơn + trạng thái nên webhook lặp không báo trùng. */
+    private void notifyPaidToStaff(Registration registration, User processor) {
+        if (processor != null) {
+            return;
+        }
+        notifyStaff(registration, "PAID", "Sinh viên đã thanh toán đăng ký KTX",
+                "Đơn " + registration.getId() + " (" + placeOf(registration) + ") đã thanh toán "
+                        + registration.getTotalAmount().toBigInteger() + " đ.",
+                NotifyKind.SUCCESS);
+    }
+
+    /** Gửi thông báo về đơn đăng ký cho BQL. */
+    private void notifyStaff(Registration registration, String transition, String title, String content,
+            NotifyKind kind) {
+        notifier.staff("REGISTRATION", registration.getId(), transition, title, content, kind,
+                NotificationPriority.NORMAL, "/registrations/applications");
     }
 
     /** Gửi thông báo về đơn đăng ký cho sinh viên. */

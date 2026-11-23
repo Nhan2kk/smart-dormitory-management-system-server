@@ -66,6 +66,7 @@ public class RoomUtilityService {
   private final RoomUtilityBillAssembler assembler;
   private final CheckInRecordRepository checkIns;
   private final RoomUtilityRealtimePublisher realtime;
+  private final DormSettlementService dormSettlement;
 
   /**
    * Báo realtime cho phòng rằng trưởng phòng/đề nghị bàn giao vừa đổi (gửi sau commit), kèm tài khoản
@@ -867,6 +868,8 @@ public class RoomUtilityService {
     b.setStatus(RoomUtilityBill.STATUS_PAID);
     b.setPaidAt(now);
     b.refreshStage();
+    // Hết nợ điện nước quá hạn thì thành viên tự về "Đã hoàn tất công nợ" nếu không còn nợ khác.
+    dormSettlement.refreshAfterPayment(directory.billMembers(b));
     // Đẩy realtime sau commit cho mọi thành viên: ai đang mở QR của hóa đơn này đều chuyển sang đã thanh toán.
     paymentPublisher.publishRoomUtility(
         directory.billRecipients(b),

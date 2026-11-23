@@ -75,6 +75,20 @@ public class CurrentUserService {
         }
     }
 
+    /**
+     * Chủ sở hữu được xem; nhân viên/quản trị viên được xem mọi bản ghi. Sinh viên không phải chủ nhận 404 với cùng
+     * thông báo như khi mã không tồn tại (không lộ việc mã có tồn tại).
+     */
+    public void requireOwnerOrStaff(User user, String ownerId, String notFoundMessage) {
+        if (user.getId().equals(ownerId)) {
+            return;
+        }
+        if (user.getRole() == UserRole.STUDENT) {
+            throw new ApiException(HttpStatus.NOT_FOUND, notFoundMessage);
+        }
+        requireStaff();
+    }
+
     /** Báo lỗi 403 nếu vai trò không đúng. */
     private void requireRole(User user, UserRole role) {
         if (user.getRole() != role) {

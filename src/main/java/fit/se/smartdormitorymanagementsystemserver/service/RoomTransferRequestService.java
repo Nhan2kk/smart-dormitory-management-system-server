@@ -366,9 +366,7 @@ public class RoomTransferRequestService {
     public RoomTransferRequestResponse getById(String id) {
         RoomTransferRequest request = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!request.studentId().equals(user.getId())) {
-            currentUserService.requireStaff();
-        }
+        currentUserService.requireOwnerOrStaff(user, request.studentId(), "Không tìm thấy yêu cầu");
         return toResponse(syncSettlement(request));
     }
 
@@ -379,9 +377,7 @@ public class RoomTransferRequestService {
     public RoomTransferPricePreviewResponse previewPriceDifference(String id) {
         RoomTransferRequest request = findOrThrow(id);
         var user = currentUserService.getCurrentUser();
-        if (!request.studentId().equals(user.getId())) {
-            currentUserService.requireStaff();
-        }
+        currentUserService.requireOwnerOrStaff(user, request.studentId(), "Không tìm thấy yêu cầu");
         if (!RoomTransferStatus.AWAITING_PROCESSING.contains(request.getStatus())) {
             throw new ApiException(
                     HttpStatus.CONFLICT,

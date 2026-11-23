@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.service.roomutility;
 
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
+import fit.se.smartdormitorymanagementsystemserver.service.DormSettlementService;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityBillRepository;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RoomUtilityReminderService {
   private final RoomUtilityBillRepository bills;
   private final RoomUtilityNotifier notifier;
+  private final DormSettlementService dormSettlement;
 
   /** Xử lý các mốc của hóa đơn đã tới tại thời điểm {@code now}. */
   public void advance(String billId, Instant now) {
@@ -58,6 +60,9 @@ public class RoomUtilityReminderService {
   private void markOverdue(RoomUtilityBill b, Instant now) {
     if (now.isBefore(b.lateUntil())) return;
     b.setStatus(RoomUtilityBill.STATUS_OVERDUE);
+    // Hóa đơn quá hạn: thành viên của kỳ bị ghi "Chưa hoàn tất công nợ" (chặn đăng ký lại KTX tới khi đóng).
+    dormSettlement.markUnsettledForOverdueUtility(
+        java.util.Arrays.stream(b.getMemberIds().split(",")).filter(s -> !s.isBlank()).distinct().toList());
     if (b.getOverdueNotifiedAt() != null) return;
     b.setOverdueNotifiedAt(now);
     notifier.notifyBill(

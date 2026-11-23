@@ -177,6 +177,13 @@ public class IotIncident {
         return resolvedBy == null ? null : resolvedBy.getId();
     }
 
+    /** Họ tên người giải quyết để hiển thị (thiếu họ tên thì dùng tên đăng nhập). */
+    public String resolvedByName() {
+        if (resolvedBy == null) return null;
+        String name = resolvedBy.getFullName();
+        return name != null && !name.isBlank() ? name : resolvedBy.getUsername();
+    }
+
     /** Id người kết luận (đọc từ quan hệ, không nạp entity). */
     public String verdictById() {
         return verdictBy == null ? null : verdictBy.getId();
