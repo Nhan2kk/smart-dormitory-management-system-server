@@ -12,8 +12,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Nhân viên: mã trống thì tạo mới (tên đăng nhập là mã tự sinh, mật khẩu mặc định), có mã thì cập nhật toàn bộ hồ sơ
- * (ô trống xóa dữ liệu tùy chọn và tòa phụ trách), riêng vai trò trống giữ nguyên.
+ * Nhân viên: chỉ nhận họ tên và vai trò. Mã trống thì tạo mới (tên đăng nhập là mã tự sinh, mật khẩu mặc định), có mã
+ * thì cập nhật họ tên; vai trò trống giữ nguyên.
  */
 class EmployeeRowImporter extends RowImporter {
     private final EmployeeRepository employees;
@@ -36,11 +36,11 @@ class EmployeeRowImporter extends RowImporter {
         return ImportKind.EMPLOYEES;
     }
 
-    /** Mã (nếu có), email và số điện thoại phải duy nhất trong file; dòng tạo mới không có mã. */
+    /** Mã nhân viên (nếu có) phải duy nhất trong file; dòng tạo mới không có mã. */
     @Override
     List<String> uniqueKeys(ImportRow row) {
         List<String> keys = new ArrayList<>();
-        for (String field : List.of("employeeCode", "email", "phone")) {
+        for (String field : List.of("employeeCode")) {
             String value = row.text(field).toLowerCase(Locale.ROOT);
             if (!value.isBlank()) keys.add(field + ":" + value);
         }
@@ -62,18 +62,8 @@ class EmployeeRowImporter extends RowImporter {
 
         String role = labels.resolve(
                 row.text("role"), existing.map(user -> user.getRole().name()).orElse("EMPLOYEE"), "EMPLOYEE", "ADMIN");
-        EmployeeDtos.Request request = new EmployeeDtos.Request(
-                row.required("fullName"),
-                row.optional("email"),
-                row.optional("phone"),
-                labels.gender(row.text("gender")),
-                row.date("birthDate"),
-                row.text("address"),
-                row.required("position"),
-                row.text("department"),
-                row.date("hiredDate"),
-                role,
-                context.locations().buildingIds(row.text("buildings")));
+        EmployeeDtos.Request request =
+                new EmployeeDtos.Request(row.required("fullName"), role, row.text("department"));
         validate(request);
         employeeService.validate(request, existing.map(Employee::getId).orElse(null));
 

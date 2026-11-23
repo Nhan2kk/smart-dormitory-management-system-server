@@ -12,7 +12,6 @@ import fit.se.smartdormitorymanagementsystemserver.enums.EmployeeStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Employee;
-import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.EmployeeRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RefreshTokenRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
@@ -22,11 +21,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -51,7 +48,6 @@ public class EmployeeService {
 
     private final EmployeeRepository employees;
     private final UserRepository users;
-    private final BuildingRepository buildings;
     private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
     private final CurrentUserService currentUser;
@@ -64,7 +60,6 @@ public class EmployeeService {
     public EmployeeService(
             EmployeeRepository employees,
             UserRepository users,
-            BuildingRepository buildings,
             RefreshTokenRepository refreshTokens,
             PasswordEncoder passwordEncoder,
             CurrentUserService currentUser,
@@ -74,7 +69,6 @@ public class EmployeeService {
             EntityManager entityManager) {
         this.employees = employees;
         this.users = users;
-        this.buildings = buildings;
         this.refreshTokens = refreshTokens;
         this.passwordEncoder = passwordEncoder;
         this.currentUser = currentUser;
@@ -137,8 +131,9 @@ public class EmployeeService {
         String code = nextEmployeeCode();
         employee.setEmployeeCode(code);
         employee.setUsername(code);
-        employee.setRole(parseRole(request.role()));
-        apply(employee, request);
+        UserRole role = parseRole(request.role());
+        employee.setRole(role);
+        apply(employee, request, role);
         employee.setPasswordHash(passwordEncoder.encode(DEFAULT_PASSWORD));
         employees.saveAndFlush(employee);
         audit(employee, "EMPLOYEE_CREATED", null);
@@ -153,7 +148,7 @@ public class EmployeeService {
         UserRole role = parseRole(request.role());
         guardLastAdmin(employee, role, employee.isActive());
         if (employee.getRole() != role) accessControl.updateUserRole(id, role);
-        apply(employee, request);
+        apply(employee, request, role);
         employees.saveAndFlush(employee);
         audit(employee, "EMPLOYEE_UPDATED", null);
         return EmployeeResponse.from(employee);
@@ -206,21 +201,7 @@ public class EmployeeService {
 
     /** Kiểm tra hồ sơ trước khi ghi; dùng lại cho chế độ chỉ kiểm tra của import nhân viên. */
     public void validate(Request request, String id) {
-        String excludedId = id == null ? "" : id;
-        if (present(request.email()) && users.existsByEmailIgnoreCaseAndIdNot(request.email().trim(), excludedId)) {
-            throw conflict("Email đã được sử dụng", "EMAIL_EXISTS");
-        }
-        if (present(request.phone()) && users.existsByPhoneAndIdNot(request.phone().trim(), excludedId)) {
-            throw conflict("Số điện thoại đã được sử dụng", "PHONE_EXISTS");
-        }
         parseRole(request.role());
-        if (request.birthDate() != null && !request.birthDate().isBefore(LocalDate.now(VN))) {
-            throw badRequest("Ngày sinh phải trước hôm nay", "INVALID_BIRTH_DATE");
-        }
-        Set<String> buildingIds = request.buildingIds();
-        if (buildingIds != null && buildings.findAllById(buildingIds).size() != buildingIds.size()) {
-            throw badRequest("Có tòa phụ trách không tồn tại", "BUILDING_NOT_FOUND");
-        }
     }
 
     // ---------------------------------------------------------------- Hỗ trợ
@@ -256,19 +237,16 @@ public class EmployeeService {
         return filter;
     }
 
-    /** Gán dữ liệu gửi lên vào nhân viên (chuẩn hóa email, số điện thoại). */
-    private void apply(Employee employee, Request request) {
+    /**
+     * Chỉ lưu họ tên; chức vụ (cột bắt buộc) lấy theo vai trò. Nhân viên chỉ cần mã để đăng nhập, các thông tin hồ sơ
+     * khác không lưu.
+     */
+    private void apply(Employee employee, Request request, UserRole role) {
         employee.setFullName(request.fullName().trim());
-        employee.setEmail(normalize(request.email(), true));
-        employee.setPhone(normalize(request.phone(), false));
-        employee.setGender(request.gender());
-        employee.setBirthDate(request.birthDate());
-        employee.setAddress(request.address());
-        employee.setPosition(request.position().trim());
-        employee.setDepartment(request.department());
-        employee.setHiredDate(request.hiredDate());
-        Set<String> buildingIds = request.buildingIds() == null ? Set.of() : request.buildingIds();
-        employee.setBuildings(new LinkedHashSet<>(buildings.findAllById(buildingIds)));
+        employee.setPosition(role == UserRole.ADMIN ? "Quản trị viên" : "Nhân viên");
+        if (request.department() != null) {
+            employee.setDepartment(request.department().isBlank() ? null : request.department().trim());
+        }
     }
 
     /**
@@ -347,12 +325,6 @@ public class EmployeeService {
     /** Chuỗi có nội dung. */
     private static boolean present(String value) {
         return value != null && !value.isBlank();
-    }
-
-    /** Chuỗi đã cắt khoảng trắng (viết thường nếu cần); rỗng thì null. */
-    private static String normalize(String value, boolean lowerCase) {
-        if (!present(value)) return null;
-        return lowerCase ? value.trim().toLowerCase(Locale.ROOT) : value.trim();
     }
 
     /** Lỗi 404 không tìm thấy nhân viên. */

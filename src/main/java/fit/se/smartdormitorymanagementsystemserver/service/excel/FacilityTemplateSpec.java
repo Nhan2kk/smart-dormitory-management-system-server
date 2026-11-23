@@ -105,34 +105,15 @@ public record FacilityTemplateSpec(
                 "Danh sách nhân viên",
                 "MẪU NHẬP DANH SÁCH NHÂN VIÊN",
                 "Cột có dấu * là bắt buộc. Nhập mỗi nhân viên một dòng, bắt đầu từ dòng 5; không đổi tên hay thứ tự cột. "
-                        + "Để trống mã nhân viên khi thêm mới; tên đăng nhập là mã tự sinh, mật khẩu mặc định 123456789.",
+                        + "Tên đăng nhập là mã nhân viên do hệ thống tự sinh, mật khẩu mặc định 123456789.",
                 List.of(
-                        FacilityImportColumn.text("Mã nhân viên", 14, false,
-                                "Để trống khi thêm mới; điền mã (VD: 26110001) để cập nhật hồ sơ đã có", ""),
-                        FacilityImportColumn.text("Họ và tên *", 24, true, "Tối đa 150 ký tự", "Trần Thị Bình"),
-                        FacilityImportColumn.text("Email", 26, false, "Địa chỉ email hợp lệ, không trùng",
-                                "binh.tt@example.edu.vn"),
-                        FacilityImportColumn.text("Số điện thoại", 14, false, "Tối đa 20 ký tự; không trùng nhân viên khác",
-                                "0901234567"),
-                        FacilityImportColumn.text("Chức vụ *", 18, true, "Tối đa 100 ký tự", "Quản lý tòa"),
-                        FacilityImportColumn.text("Phòng ban", 18, false, "Tối đa 100 ký tự", "Ban quản lý KTX"),
-                        FacilityImportColumn.text("Ngày vào làm (dd/mm/yyyy)", 15, false, DATE_RULE, "01/08/2025"),
-                        FacilityImportColumn.choice("Vai trò", 14, false,
-                                "Nhân viên hoặc Quản trị viên; trống là Nhân viên", "Nhân viên",
-                                "Nhân viên", "Quản trị viên"),
-                        FacilityImportColumn.text("Tòa phụ trách", 16, false,
-                                "Tên hoặc mã tòa, nhiều tòa phân cách bằng dấu ;", "B1;B2"),
-                        FacilityImportColumn.text("Ngày sinh (dd/mm/yyyy)", 14, false, DATE_RULE, "12/03/1995"),
-                        FacilityImportColumn.choice("Giới tính", 11, false, "Nam, Nữ hoặc Khác", "Nữ",
-                                "Nam", "Nữ", "Khác"),
-                        FacilityImportColumn.text("Địa chỉ", 28, false, "Tối đa 255 ký tự", "12 Nguyễn Trãi, Quận 5")),
+                        FacilityImportColumn.text("Họ và tên *", 30, true, "Tối đa 150 ký tự", "Trần Thị Bình"),
+                        FacilityImportColumn.text("Phòng ban", 24, false, "Tối đa 100 ký tự", "Ban quản lý KTX")),
                 List.of(
                         COMMON_REMARKS.get(0),
-                        COMMON_REMARKS.get(1),
-                        COMMON_REMARKS.get(2),
                         "Nhân viên mới đăng nhập bằng mã nhân viên (hiện trong kết quả nhập) với mật khẩu 123456789 "
                                 + "và nên đổi mật khẩu sau lần đăng nhập đầu tiên.",
                         COMMON_REMARKS.get(3)),
-                List.of(CatalogScope.BUILDING));
+                List.of());
     }
 }

@@ -86,13 +86,15 @@ public class FacilityTemplateWriter {
                     .printLandscape();
             guide.setTabColor(new XSSFColor(GUIDE_TAB, null));
 
-            XSSFSheet catalog = workbook.createSheet("Danh mục");
-            new ExcelTableSheet<>(catalog, styles, catalogColumns())
-                    .banner("DANH MỤC TRA CỨU", "Tên hoặc mã hiện có trong hệ thống, dùng để điền các cột vị trí")
-                    .header()
-                    .rows(catalog(spec.catalog()))
-                    .printLandscape();
-            catalog.setTabColor(new XSSFColor(CATALOG_TAB, null));
+            if (!spec.catalog().isEmpty()) {
+                XSSFSheet catalog = workbook.createSheet("Danh mục");
+                new ExcelTableSheet<>(catalog, styles, catalogColumns())
+                        .banner("DANH MỤC TRA CỨU", "Tên hoặc mã hiện có trong hệ thống, dùng để điền các cột vị trí")
+                        .header()
+                        .rows(catalog(spec.catalog()))
+                        .printLandscape();
+                catalog.setTabColor(new XSSFColor(CATALOG_TAB, null));
+            }
             workbook.setActiveSheet(0);
             return write(workbook);
         } catch (IOException e) {

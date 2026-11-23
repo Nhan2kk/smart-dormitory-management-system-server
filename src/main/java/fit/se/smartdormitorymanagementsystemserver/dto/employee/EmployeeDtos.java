@@ -1,12 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.employee;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.time.LocalDate;
 import java.util.Set;
 
 /** Request/response của màn quản lý nhân viên. */
@@ -34,19 +32,14 @@ public final class EmployeeDtos {
         }
     }
 
-    /** Hồ sơ tạo/sửa nhân viên. Tên đăng nhập là mã nhân viên do hệ thống sinh, không nhận từ client. */
+    /**
+     * Hồ sơ tạo/sửa nhân viên: họ tên, vai trò và phòng ban (tùy chọn, null thì giữ nguyên). Mã nhân viên (cũng là
+     * tên đăng nhập) do hệ thống sinh, không nhận từ client; các thông tin khác không lưu.
+     */
     public record Request(
             @NotBlank @Size(max = 150) String fullName,
-            @Email @Size(max = 150) String email,
-            @Size(max = 20) String phone,
-            @Pattern(regexp = "male|female|other") String gender,
-            LocalDate birthDate,
-            @Size(max = 255) String address,
-            @NotBlank @Size(max = 100) String position,
-            @Size(max = 100) String department,
-            LocalDate hiredDate,
             @NotBlank @Pattern(regexp = "ADMIN|EMPLOYEE") String role,
-            @Size(max = 100) Set<@NotBlank String> buildingIds) {}
+            @Size(max = 100) String department) {}
 
     /** Trạng thái làm việc mới của nhân viên. */
     public record Status(
