@@ -13,12 +13,14 @@ import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.RefreshTokenRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import fit.se.smartdormitorymanagementsystemserver.security.JwtService;
+import fit.se.smartdormitorymanagementsystemserver.security.MobileSessionGuard;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,6 +35,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final PermissionService permissionService;
+    private final MobileSessionNotifier mobileSessionNotifier;
 
     /** Tạo dịch vụ xác thực. */
     public AuthService(
@@ -40,15 +43,20 @@ public class AuthService {
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            MobileSessionNotifier mobileSessionNotifier) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.permissionService = permissionService;
+        this.mobileSessionNotifier = mobileSessionNotifier;
     }
 
-    /** Đăng nhập: kiểm tra tài khoản còn hoạt động và mật khẩu, cấp access/refresh token, ghi lần đăng nhập. */
+    /**
+     * Đăng nhập: kiểm tra tài khoản còn hoạt động và mật khẩu, cấp access/refresh token, ghi lần đăng nhập. Đăng nhập
+     * mobile mở phiên mới thay phiên mobile cũ: máy đăng nhập trước bị đẩy ra (SESSION_REPLACED).
+     */
     @Transactional
     public AuthResponse login(AuthLoginRequest request) {
         User user = userRepository
@@ -64,7 +72,15 @@ public class AuthService {
         }
 
         user.setLastLoginAt(OffsetDateTime.now(ZoneOffset.UTC));
-        return issueTokens(user, AuthClient.fromWire(request.client()), null);
+        AuthClient client = AuthClient.fromWire(request.client());
+        String sessionId = null;
+        if (client == AuthClient.MOBILE) {
+            sessionId = UUID.randomUUID().toString();
+            user.setMobileSessionId(sessionId);
+            userRepository.save(user);
+            mobileSessionNotifier.sessionChanged(user.getUsername());
+        }
+        return issueTokens(user, client, null, sessionId);
     }
 
     /**
@@ -75,8 +91,15 @@ public class AuthService {
     @Transactional
     public AuthResponse refresh(AuthRefreshRequest request) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        RefreshToken refreshToken = refreshTokenRepository
-                .findByTokenHashAndExpiresAtAfter(hashToken(request.refreshToken()), now)
+        Optional<RefreshToken> stored =
+                refreshTokenRepository.findByTokenHashAndExpiresAtAfter(hashToken(request.refreshToken()), now);
+        // Máy đã bị đăng nhập đè: báo rõ để app hiện thông báo thay vì đăng xuất im lặng.
+        if (stored.filter(token -> MobileSessionGuard.isReplaced(
+                        token.getUser(), token.getClient() == AuthClient.MOBILE, token.getSessionId()))
+                .isPresent()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, MobileSessionGuard.MESSAGE, MobileSessionGuard.CODE, null);
+        }
+        RefreshToken refreshToken = stored
                 .filter(token -> !token.isRevoked())
                 .filter(token -> token.getRotatedAt() == null || !refreshTokenRepository.existsConsumedChild(token.getId()))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Refresh token không hợp lệ"));
@@ -91,7 +114,8 @@ public class AuthService {
         }
 
         // Token mới giữ nguyên ứng dụng (web / mobile) để gia hạn đúng thời hạn của ứng dụng đó.
-        return issueTokens(refreshToken.getUser(), refreshToken.getClient(), refreshToken.getId());
+        return issueTokens(
+                refreshToken.getUser(), refreshToken.getClient(), refreshToken.getId(), refreshToken.getSessionId());
     }
 
     /** Thu hồi refresh token. */
@@ -139,9 +163,12 @@ public class AuthService {
         refreshTokenRepository.revokeAllByUserId(user.getId());
     }
 
-    /** Cấp access token và lưu refresh token (dạng băm) theo thời hạn của loại client; {@code parentId} là token vừa đổi. */
-    private AuthResponse issueTokens(User user, AuthClient client, String parentId) {
-        String accessToken = jwtService.generateAccessToken(user);
+    /**
+     * Cấp access token và lưu refresh token (dạng băm) theo thời hạn của loại client; {@code parentId} là token vừa
+     * đổi, {@code sessionId} là phiên mobile (null với web).
+     */
+    private AuthResponse issueTokens(User user, AuthClient client, String parentId, String sessionId) {
+        String accessToken = jwtService.generateAccessToken(user, sessionId);
         String refreshTokenValue = generateRefreshTokenValue();
 
         RefreshToken refreshToken = new RefreshToken();
@@ -151,6 +178,7 @@ public class AuthService {
         refreshToken.setClient(client);
         refreshToken.setRevoked(false);
         refreshToken.setParentId(parentId);
+        refreshToken.setSessionId(sessionId);
         refreshTokenRepository.save(refreshToken);
 
         return new AuthResponse(

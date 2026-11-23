@@ -72,6 +72,10 @@ public class User {
     @Column(name = "last_login_at")
     private OffsetDateTime lastLoginAt;
 
+    /** Phiên mobile duy nhất còn hiệu lực; đăng nhập mobile ở máy khác sẽ đổi giá trị này và đẩy máy cũ ra. */
+    @Column(name = "mobile_session_id", length = 36)
+    private String mobileSessionId;
+
     /** Ảnh đại diện trên Cloudinary (null = hiển thị chữ cái đầu). */
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;

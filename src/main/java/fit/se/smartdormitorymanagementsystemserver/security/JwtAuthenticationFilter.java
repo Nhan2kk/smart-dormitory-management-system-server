@@ -44,10 +44,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (jwtService.isAccessTokenValid(token)
                     && SecurityContextHolder.getContext().getAuthentication() == null) {
                 String username = jwtService.extractUsername(token);
+                String sessionId = jwtService.extractSessionId(token);
                 userRepository.findByUsername(username)
                         .filter(User::isActive)
                         .filter(user -> user.getDeletedAt() == null)
-                        .ifPresent(this::setAuthentication);
+                        .ifPresent(user -> {
+                            if (MobileSessionGuard.isReplaced(user, sessionId != null, sessionId)) {
+                                // Máy này đã bị đăng nhập đè: không xác thực, điểm vào 401 trả mã SESSION_REPLACED.
+                                request.setAttribute(MobileSessionGuard.REQUEST_ATTRIBUTE, true);
+                            } else {
+                                setAuthentication(user);
+                            }
+                        });
             }
         }
 

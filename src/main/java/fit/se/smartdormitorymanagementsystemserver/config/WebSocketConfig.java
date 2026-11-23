@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.config;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
 import fit.se.smartdormitorymanagementsystemserver.security.JwtService;
+import fit.se.smartdormitorymanagementsystemserver.security.MobileSessionGuard;
 import fit.se.smartdormitorymanagementsystemserver.service.BedAvailabilityService;
 import java.util.Arrays;
 import java.util.List;
@@ -119,9 +120,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         if (!jwtService.isAccessTokenValid(token)) {
             throw new IllegalArgumentException("Access token WebSocket không hợp lệ");
         }
+        String sessionId = jwtService.extractSessionId(token);
         User user = userRepository.findByUsername(jwtService.extractUsername(token))
                 .filter(User::isActive)
                 .orElseThrow(() -> new IllegalArgumentException("Tài khoản không còn hiệu lực"));
+        if (MobileSessionGuard.isReplaced(user, sessionId != null, sessionId)) {
+            throw new IllegalArgumentException(MobileSessionGuard.MESSAGE);
+        }
         var authentication = new UsernamePasswordAuthenticationToken(
                 user.getUsername(), null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole())));

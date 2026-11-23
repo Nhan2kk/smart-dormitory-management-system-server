@@ -55,6 +55,10 @@ public class RefreshToken {
     @Column(name = "rotated_at")
     private OffsetDateTime rotatedAt;
 
+    /** Phiên mobile mà token thuộc về (giữ nguyên qua các lần làm mới); null với web. */
+    @Column(name = "session_id", length = 36)
+    private String sessionId;
+
     /** Ứng dụng đã đăng nhập; token làm mới giữ nguyên để giữ đúng thời hạn web / mobile. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20) NOT NULL DEFAULT 'WEB'")

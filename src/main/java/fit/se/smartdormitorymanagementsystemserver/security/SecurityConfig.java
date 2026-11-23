@@ -73,6 +73,11 @@ public class SecurityConfig {
                             response.setStatus(401);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            if (request.getAttribute(MobileSessionGuard.REQUEST_ATTRIBUTE) != null) {
+                                response.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"code\":\""
+                                        + MobileSessionGuard.CODE + "\",\"message\":\"" + MobileSessionGuard.MESSAGE + "\"}");
+                                return;
+                            }
                             response.getWriter().write(
                                     "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Chưa đăng nhập hoặc access token không hợp lệ\"}");
                         })

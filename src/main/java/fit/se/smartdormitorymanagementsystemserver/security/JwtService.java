@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import javax.crypto.SecretKey;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 /** Tạo và kiểm tra JWT (access token) và thời hạn refresh token theo loại client. */
 @Service
 public class JwtService {
+    private static final String SESSION_CLAIM = "sid";
     private final SecretKey signingKey;
     private final long accessTokenMinutes;
     private final long refreshTokenHours;
@@ -40,17 +42,22 @@ public class JwtService {
         this.mobileRefreshTokenHours = mobileRefreshTokenHours;
     }
 
-    /** Tạo access token chứa tên đăng nhập, id, vai trò; hết hạn sau số phút cấu hình. */
-    public String generateAccessToken(User user) {
+    /**
+     * Tạo access token chứa tên đăng nhập, id, vai trò; hết hạn sau số phút cấu hình. Token mobile kèm id phiên
+     * ({@code sid}) để chặn máy đã bị đăng nhập đè.
+     */
+    public String generateAccessToken(User user, String sessionId) {
         Instant now = Instant.now();
         Instant expiresAt = now.plusSeconds(accessTokenMinutes * 60);
+        Map<String, Object> claims = new HashMap<>(Map.of(
+                "userId", user.getId(),
+                "role", user.getRole().name(),
+                "fullName", user.getFullName()));
+        if (sessionId != null) claims.put(SESSION_CLAIM, sessionId);
         return Jwts.builder()
                 .subject(user.getUsername())
                 .id(UUID.randomUUID().toString())
-                .claims(Map.of(
-                        "userId", user.getId(),
-                        "role", user.getRole().name(),
-                        "fullName", user.getFullName()))
+                .claims(claims)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
                 .signWith(signingKey)
@@ -70,6 +77,11 @@ public class JwtService {
     /** Tên đăng nhập trong token. */
     public String extractUsername(String token) {
         return parseClaims(token).getSubject();
+    }
+
+    /** Id phiên mobile trong token; null với token web. */
+    public String extractSessionId(String token) {
+        return parseClaims(token).get(SESSION_CLAIM, String.class);
     }
 
     /** Id người dùng trong token. */
