@@ -23,6 +23,7 @@ public class ManagementChatController {
     private final ChatStatsService statistics;
     private final ChatParticipantResolver participants;
     private final ChatAccessPolicy access;
+    private final ChatTypingService typing;
     @PostMapping("/conversations/search") public PageResponse<ConversationResponse> search(@Valid @RequestBody(required=false) ConversationSearch r) { return conversations.search(r); }
     @PostMapping("/conversations/detail") public ConversationDetail detail(@Valid @RequestBody IdRequest r) { return context.detail(r.id()); }
     @PostMapping("/messages/search") public MessagePage messages(@Valid @RequestBody MessageSearch r) { return messages.search(r,false); }
@@ -38,6 +39,8 @@ public class ManagementChatController {
     @PostMapping("/conversations/close") public ConversationResponse close(@Valid @RequestBody IdRequest r) { return conversations.close(r.id()); }
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('tin_nhan.tra_loi')")
     @PostMapping("/conversations/reopen") public ConversationResponse reopen(@Valid @RequestBody IdRequest r) { return conversations.reopen(r.id()); }
+    /** Nhân viên đang soạn trả lời (sinh viên thấy dấu ba chấm). */
+    @PostMapping("/conversations/typing") public void typing(@Valid @RequestBody IdRequest r) { typing.staffTyping(r.id()); }
     @PostMapping("/conversations/read") public UnreadResponse read(@Valid @RequestBody IdRequest r) { return conversations.read(r.id(),false); }
     @PostMapping("/unread-count") public UnreadResponse unread() { return conversations.unread(false); }
     @PostMapping("/student-context") public StudentContext context(@RequestBody MessageSearch r) { return context.context(r.conversationId()); }

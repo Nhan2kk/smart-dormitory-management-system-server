@@ -97,5 +97,7 @@ public final class ChatDtos {
     public record ConversationDetail(ConversationResponse conversation, StudentContext student) {}
     public record StatsResponse(long conversations, long closed, long waiting, Double firstResponseMinutes,
             Double resolutionMinutes, Double averageRating, long ratingCount) {}
+    /** Tín hiệu đang soạn tin: {@code from} là STUDENT hoặc STAFF. */
+    public record TypingEvent(String conversationId, String from, String name) {}
     public record RealtimeEvent(String event, String conversationId, MessageResponse message, ConversationResponse conversation) {}
 }
