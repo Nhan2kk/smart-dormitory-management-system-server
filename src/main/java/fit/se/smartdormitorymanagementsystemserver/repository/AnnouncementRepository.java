@@ -23,4 +23,7 @@ public interface AnnouncementRepository extends MongoRepository<Announcement, St
 
     /** Các bản ghi theo status. */
     List<Announcement> findByStatus(AnnouncementStatus status);
+
+    /** Thông báo lặp lại tới lần gửi tiếp theo (nextRunAt ≤ tham số). */
+    List<Announcement> findByNextRunAtLessThanEqual(Instant now);
 }

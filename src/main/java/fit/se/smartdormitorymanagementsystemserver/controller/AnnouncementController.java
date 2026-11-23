@@ -103,6 +103,13 @@ public class AnnouncementController {
         return ResponseEntity.ok(announcementService.publish(id));
     }
 
+    /** Dừng lặp lại thông báo: không gửi thêm lần nào nữa, các lần đã gửi giữ nguyên. */
+    @PostMapping("/{id}/stop-recurrence")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")
+    public ResponseEntity<AnnouncementResponse> stopRecurrence(@PathVariable String id) {
+        return ResponseEntity.ok(announcementService.stopRecurrence(id));
+    }
+
     /** Hủy thông báo. */
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.quan_ly')")

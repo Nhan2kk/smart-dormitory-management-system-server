@@ -7,6 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.notification.Announcement
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AttachmentRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudienceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotifyDeliveryResponse;
+import fit.se.smartdormitorymanagementsystemserver.enums.AnnouncementRecurrence;
 import fit.se.smartdormitorymanagementsystemserver.enums.AnnouncementStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
@@ -19,6 +20,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.notification.Notificat
 import fit.se.smartdormitorymanagementsystemserver.models.notification.NotificationAudience;
 import fit.se.smartdormitorymanagementsystemserver.repository.AnnouncementRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.NotifyRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -71,6 +73,7 @@ public class AnnouncementService {
     public AnnouncementResponse create(AnnouncementRequest request) {
         User creator = requireManager();
         validateTimes(request.scheduledAt(), request.expiresAt());
+        validateRecurrence(request);
         Instant now = Instant.now();
         Announcement announcement = new Announcement();
         announcement.setCode("ANN-" + CODE_DATE.format(now) + "-"
@@ -90,6 +93,7 @@ public class AnnouncementService {
     public AnnouncementResponse update(String id, AnnouncementRequest request) {
         User actor = requireManager();
         validateTimes(request.scheduledAt(), request.expiresAt());
+        validateRecurrence(request);
         Announcement announcement = findOrThrow(id);
         if (announcement.getStatus() != AnnouncementStatus.DRAFT
                 && announcement.getStatus() != AnnouncementStatus.SCHEDULED) {
@@ -143,9 +147,26 @@ public class AnnouncementService {
         }
         Map<String, Object> beforeData = announcementState(announcement);
         announcement.setStatus(AnnouncementStatus.CANCELLED);
+        announcement.setNextRunAt(null);
         announcement.setUpdatedAt(Instant.now());
         Announcement saved = announcementRepository.save(announcement);
         auditAnnouncement("HUY_THONG_BAO", "Hủy thông báo", saved, beforeData, actor);
+        return AnnouncementResponse.from(saved);
+    }
+
+    /** Dừng lặp lại: bỏ các lần gửi sau, giữ nguyên các lần đã gửi; ghi nhật ký. */
+    public AnnouncementResponse stopRecurrence(String id) {
+        User actor = requireManager();
+        Announcement announcement = findOrThrow(id);
+        if (!isRecurring(announcement)) {
+            throw new ApiException(HttpStatus.CONFLICT, "Thông báo này không lặp lại");
+        }
+        Map<String, Object> beforeData = announcementState(announcement);
+        announcement.setRecurrence(AnnouncementRecurrence.NONE);
+        announcement.setNextRunAt(null);
+        announcement.setUpdatedAt(Instant.now());
+        Announcement saved = announcementRepository.save(announcement);
+        auditAnnouncement("DUNG_LAP_THONG_BAO", "Dừng lặp lại thông báo", saved, beforeData, actor);
         return AnnouncementResponse.from(saved);
     }
 
@@ -247,6 +268,15 @@ public class AnnouncementService {
                 }
             }
         }
+        for (Announcement template : announcementRepository.findByNextRunAtLessThanEqual(now)) {
+            try {
+                sendNextOccurrence(template, now);
+            } catch (OptimisticLockingFailureException exception) {
+                LOGGER.debug("Recurring announcement {} is handled by another instance", template.getId());
+            } catch (Exception exception) {
+                LOGGER.error("Cannot send recurring announcement {}", template.getId(), exception);
+            }
+        }
         for (Announcement announcement : announcementRepository.findByStatusAndExpiresAtLessThanEqual(
                 AnnouncementStatus.PUBLISHED, now)) {
             announcement.setStatus(AnnouncementStatus.EXPIRED);
@@ -305,9 +335,112 @@ public class AnnouncementService {
         if (announcement.getPublishedAt() == null) {
             announcement.setPublishedAt(now);
         }
+        if (isRecurring(announcement) && announcement.getRecurrenceAnchorAt() == null) {
+            // Lần gửi đầu là mốc: theo giờ hẹn nếu có, không thì lúc phát hành.
+            Instant anchor = announcement.getScheduledAt() != null ? announcement.getScheduledAt() : now;
+            announcement.setRecurrenceAnchorAt(anchor);
+            announcement.setRecurrenceRunCount(1);
+            announcement.setNextRunAt(planOf(announcement).occurrence(1));
+        }
         announcement.setPublishFailures(0);
         announcement.setUpdatedAt(now);
         announcementRepository.save(announcement);
+    }
+
+    /**
+     * Gửi lần lặp đã tới hạn của thông báo gốc: nhận lượt (khóa lạc quan qua @Version), dời lịch sang lần sau rồi
+     * tạo bản gửi mới. Server tắt qua nhiều kỳ thì chỉ gửi bù một lần gần nhất, không dồn nhiều lần.
+     */
+    private void sendNextOccurrence(Announcement template, Instant now) {
+        if (!isRecurring(template) || template.getStatus() == AnnouncementStatus.CANCELLED) {
+            template.setNextRunAt(null);
+            announcementRepository.save(template);
+            return;
+        }
+        AnnouncementRecurrencePlan plan = planOf(template);
+        long index = template.getRecurrenceRunCount();
+        Instant due = plan.occurrence(index);
+        while (due != null) {
+            Instant following = plan.occurrence(index + 1);
+            if (following == null || following.isAfter(now)) break;
+            index++;
+            due = following;
+        }
+        Map<String, Object> beforeData = announcementState(template);
+        template.setRecurrenceRunCount(index + 1);
+        template.setNextRunAt(due == null ? null : plan.occurrence(index + 1));
+        template.setUpdatedAt(now);
+        announcementRepository.save(template);
+        if (due == null) return;
+
+        Announcement occurrence = occurrenceOf(template, due, index + 1);
+        claimAndDistribute(announcementRepository.save(occurrence));
+        auditSystemAnnouncement(
+                "GUI_LAP_THONG_BAO",
+                "Hệ thống gửi lại thông báo định kỳ",
+                findOrThrow(occurrence.getId()),
+                beforeData);
+    }
+
+    /** Bản gửi lặp thứ {@code number} của thông báo gốc: cùng nội dung, đối tượng; hạn hiệu lực giữ cùng độ dài. */
+    private Announcement occurrenceOf(Announcement template, Instant due, long number) {
+        Announcement copy = new Announcement();
+        copy.setCode(template.getCode() + "-" + number);
+        copy.setTitle(template.getTitle());
+        copy.setContent(template.getContent());
+        copy.setType(template.getType());
+        copy.setKind(template.getKind());
+        copy.setPriority(template.getPriority());
+        NotificationAudience audience = new NotificationAudience();
+        audience.setType(template.getAudience().getType());
+        audience.setTargetIds(List.copyOf(template.getAudience().getTargetIds()));
+        copy.setAudience(audience);
+        copy.setRequiresAcknowledgement(template.isRequiresAcknowledgement());
+        copy.setAttachments(new ArrayList<>(template.getAttachments()));
+        copy.setTargetPath(template.getTargetPath());
+        copy.setScheduledAt(due);
+        if (template.getExpiresAt() != null && template.getRecurrenceAnchorAt() != null) {
+            Duration lifetime = Duration.between(template.getRecurrenceAnchorAt(), template.getExpiresAt());
+            if (!lifetime.isNegative() && !lifetime.isZero()) copy.setExpiresAt(due.plus(lifetime));
+        }
+        copy.setRecurrence(AnnouncementRecurrence.NONE);
+        copy.setRecurrenceParentId(template.getId());
+        copy.setStatus(AnnouncementStatus.SCHEDULED);
+        copy.setCreatedById(template.getCreatedById());
+        copy.setCreatedByName(template.getCreatedByName());
+        copy.setCreatedByRole(template.getCreatedByRole());
+        Instant now = Instant.now();
+        copy.setCreatedAt(now);
+        copy.setUpdatedAt(now);
+        return copy;
+    }
+
+    /** Thông báo gốc có lặp lại (bản gửi lặp thì không). */
+    private boolean isRecurring(Announcement announcement) {
+        return announcement.getRecurrence() != null
+                && announcement.getRecurrence() != AnnouncementRecurrence.NONE
+                && announcement.getRecurrenceParentId() == null;
+    }
+
+    /** Kế hoạch lặp của thông báo gốc. */
+    private AnnouncementRecurrencePlan planOf(Announcement announcement) {
+        return new AnnouncementRecurrencePlan(
+                announcement.getRecurrence(), announcement.getRecurrenceAnchorAt(), announcement.getRecurrenceEndsAt());
+    }
+
+    /** Ngày dừng lặp phải ở tương lai và sau giờ gửi đầu; không lặp thì không được đặt ngày dừng. */
+    private void validateRecurrence(AnnouncementRequest request) {
+        AnnouncementRecurrence recurrence = request.recurrence();
+        if (recurrence == null || recurrence == AnnouncementRecurrence.NONE) {
+            if (request.recurrenceEndsAt() != null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ đặt ngày dừng khi thông báo có lặp lại");
+            }
+            return;
+        }
+        Instant first = request.scheduledAt() != null ? request.scheduledAt() : Instant.now();
+        if (request.recurrenceEndsAt() != null && !request.recurrenceEndsAt().isAfter(first)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Ngày dừng lặp phải sau lần gửi đầu tiên");
+        }
     }
 
     /** Ghi nhật ký thao tác thông báo của người dùng. */
@@ -367,6 +500,8 @@ public class AnnouncementService {
         state.put("publishedAt", announcement.getPublishedAt());
         state.put("expiresAt", announcement.getExpiresAt());
         state.put("recipientCount", announcement.getRecipientCount());
+        state.put("recurrence", announcement.getRecurrence() == null ? "NONE" : announcement.getRecurrence().name());
+        state.put("nextRunAt", announcement.getNextRunAt());
         return state;
     }
 
@@ -387,6 +522,10 @@ public class AnnouncementService {
         announcement.setTargetPath(normalize(request.targetPath()));
         announcement.setScheduledAt(request.scheduledAt());
         announcement.setExpiresAt(request.expiresAt());
+        AnnouncementRecurrence recurrence =
+                request.recurrence() == null ? AnnouncementRecurrence.NONE : request.recurrence();
+        announcement.setRecurrence(recurrence);
+        announcement.setRecurrenceEndsAt(recurrence == AnnouncementRecurrence.NONE ? null : request.recurrenceEndsAt());
         announcement.setUpdatedAt(Instant.now());
     }
 

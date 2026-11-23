@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.models.notification;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.AnnouncementRecurrence;
 import fit.se.smartdormitorymanagementsystemserver.enums.AnnouncementStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
@@ -38,6 +39,20 @@ public class Announcement {
     private Instant publishedAt;
     @Indexed
     private Instant expiresAt;
+    /** Chu kỳ lặp lại (chỉ ở thông báo gốc); NONE/null = gửi một lần. */
+    private AnnouncementRecurrence recurrence = AnnouncementRecurrence.NONE;
+    /** Ngày dừng lặp (null = lặp mãi tới khi người quản lý dừng). */
+    private Instant recurrenceEndsAt;
+    /** Mốc của lần gửi đầu tiên, các lần sau tính từ mốc này. */
+    private Instant recurrenceAnchorAt;
+    /** Số lần đã gửi (kể cả lần đầu). */
+    private long recurrenceRunCount;
+    /** Lần gửi lặp tiếp theo; null khi không lặp hoặc đã dừng. */
+    @Indexed
+    private Instant nextRunAt;
+    /** Thông báo gốc đã sinh ra bản gửi lặp này (null với thông báo gốc / gửi một lần). */
+    @Indexed
+    private String recurrenceParentId;
     private String createdById;
     private String createdByName;
     private String createdByRole;

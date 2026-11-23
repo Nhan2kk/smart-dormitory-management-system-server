@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.notification;
 
+import fit.se.smartdormitorymanagementsystemserver.enums.AnnouncementRecurrence;
 import fit.se.smartdormitorymanagementsystemserver.enums.AnnouncementStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
@@ -26,6 +27,11 @@ public record AnnouncementResponse(
         Instant scheduledAt,
         Instant publishedAt,
         Instant expiresAt,
+        AnnouncementRecurrence recurrence,
+        Instant recurrenceEndsAt,
+        Instant nextRunAt,
+        long recurrenceRunCount,
+        String recurrenceParentId,
         String createdById,
         String createdByName,
         String createdByRole,
@@ -41,6 +47,9 @@ public record AnnouncementResponse(
                 value.getKind(), value.getPriority(), value.getStatus(), audience,
                 value.getRecipientCount(), value.isRequiresAcknowledgement(), value.getAttachments(),
                 value.getTargetPath(), value.getScheduledAt(), value.getPublishedAt(), value.getExpiresAt(),
+                value.getRecurrence() == null ? AnnouncementRecurrence.NONE : value.getRecurrence(),
+                value.getRecurrenceEndsAt(), value.getNextRunAt(), value.getRecurrenceRunCount(),
+                value.getRecurrenceParentId(),
                 value.getCreatedById(), value.getCreatedByName(), value.getCreatedByRole(),
                 value.getCreatedAt(), value.getUpdatedAt());
     }
