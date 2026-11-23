@@ -68,7 +68,9 @@ public class PasswordResetService {
     @Transactional
     public PasswordResetStartResponse start(PasswordResetStartRequest input) {
         String normalized = normalizeEmail(input.email().trim());
-        Optional<User> matchedUser = userRepository.findFirstByEmailIgnoreCaseAndActiveTrue(normalized);
+        Optional<User> matchedUser = input.username() == null || input.username().isBlank()
+                ? userRepository.findFirstByEmailIgnoreCaseAndActiveTrue(normalized)
+                : Optional.of(accountOwning(input.username().trim(), normalized));
 
         // Return the same response shape for an unknown address to avoid exposing registered accounts.
         if (matchedUser.isEmpty()) {
@@ -108,7 +110,11 @@ public class PasswordResetService {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         if (request.getConsumedAt() != null || !request.getExpiresAt().isAfter(now)) throw invalidCode();
         if (request.getAttempts() >= maxAttempts) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã nhập sai quá số lần cho phép. Vui lòng yêu cầu mã mới");
+            throw new ApiException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "Bạn đã nhập sai quá số lần cho phép. Vui lòng yêu cầu mã mới",
+                    "RESET_ATTEMPTS_EXCEEDED",
+                    null);
         }
 
         if (!MessageDigest.isEqual(
@@ -141,6 +147,22 @@ public class PasswordResetService {
         }
     }
 
+    /**
+     * Tài khoản đang hoạt động có tên đăng nhập {@code username} và email {@code email}; không khớp thì báo lỗi chung
+     * (không nói rõ sai tên đăng nhập hay sai email).
+     */
+    private User accountOwning(String username, String email) {
+        return userRepository.findByUsername(username)
+                .filter(User::isActive)
+                .filter(user -> user.getDeletedAt() == null)
+                .filter(user -> user.getEmail() != null && user.getEmail().trim().equalsIgnoreCase(email))
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "Mã số sinh viên hoặc email không đúng với thông tin trong hệ thống",
+                        "RESET_ACCOUNT_MISMATCH",
+                        null));
+    }
+
     /** Email viết thường; sai định dạng thì 400. */
     private String normalizeEmail(String email) {
         String normalized = email.toLowerCase(Locale.ROOT);
@@ -170,6 +192,7 @@ public class PasswordResetService {
 
     /** Lỗi mã xác nhận sai hoặc hết hạn. */
     private ApiException invalidCode() {
-        return new ApiException(HttpStatus.BAD_REQUEST, "Mã xác thực không hợp lệ hoặc đã hết hạn");
+        return new ApiException(
+                HttpStatus.BAD_REQUEST, "Mã xác thực không hợp lệ hoặc đã hết hạn", "RESET_CODE_INVALID", null);
     }
 }
