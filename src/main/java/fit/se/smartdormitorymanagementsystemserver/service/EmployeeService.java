@@ -124,16 +124,19 @@ public class EmployeeService {
 
     // ---------------------------------------------------------------- Ghi
 
-    /** Tên đăng nhập chính là mã nhân viên tự sinh; mật khẩu ban đầu là {@link #DEFAULT_PASSWORD}. */
+    /**
+     * Tên đăng nhập chính là mã nhân viên: mã nhập vào nếu có, trống thì tự sinh; mật khẩu ban đầu là
+     * {@link #DEFAULT_PASSWORD}.
+     */
     public Created create(Request request) {
         validate(request, null);
         Employee employee = new Employee();
-        String code = nextEmployeeCode();
+        String code = present(request.employeeCode()) ? request.employeeCode().trim() : nextEmployeeCode();
         employee.setEmployeeCode(code);
         employee.setUsername(code);
         UserRole role = parseRole(request.role());
         employee.setRole(role);
-        apply(employee, request, role);
+        apply(employee, request, role, true);
         employee.setPasswordHash(passwordEncoder.encode(DEFAULT_PASSWORD));
         employees.saveAndFlush(employee);
         audit(employee, "EMPLOYEE_CREATED", null);
@@ -147,8 +150,9 @@ public class EmployeeService {
         validate(request, id);
         UserRole role = parseRole(request.role());
         guardLastAdmin(employee, role, employee.isActive());
-        if (employee.getRole() != role) accessControl.updateUserRole(id, role);
-        apply(employee, request, role);
+        boolean roleChanged = employee.getRole() != role;
+        if (roleChanged) accessControl.updateUserRole(id, role);
+        apply(employee, request, role, roleChanged);
         employees.saveAndFlush(employee);
         audit(employee, "EMPLOYEE_UPDATED", null);
         return EmployeeResponse.from(employee);
@@ -202,6 +206,12 @@ public class EmployeeService {
     /** Kiểm tra hồ sơ trước khi ghi; dùng lại cho chế độ chỉ kiểm tra của import nhân viên. */
     public void validate(Request request, String id) {
         parseRole(request.role());
+        if (id == null && present(request.employeeCode())) {
+            String code = request.employeeCode().trim();
+            if (employees.findByEmployeeCodeIgnoreCase(code).isPresent() || users.existsByUsernameIgnoreCase(code)) {
+                throw conflict("Mã nhân viên đã được sử dụng", "EMPLOYEE_CODE_EXISTS");
+            }
+        }
     }
 
     // ---------------------------------------------------------------- Hỗ trợ
@@ -238,12 +248,14 @@ public class EmployeeService {
     }
 
     /**
-     * Chỉ lưu họ tên; chức vụ (cột bắt buộc) lấy theo vai trò. Nhân viên chỉ cần mã để đăng nhập, các thông tin hồ sơ
-     * khác không lưu.
+     * Chỉ lưu họ tên và phòng ban. Chức vụ (cột bắt buộc) lấy theo vai trò khi tạo mới hoặc đổi vai trò; sửa hồ sơ
+     * mà giữ vai trò thì giữ chức vụ đang có. Các thông tin hồ sơ khác không lưu.
      */
-    private void apply(Employee employee, Request request, UserRole role) {
+    private void apply(Employee employee, Request request, UserRole role, boolean resetPosition) {
         employee.setFullName(request.fullName().trim());
-        employee.setPosition(role == UserRole.ADMIN ? "Quản trị viên" : "Nhân viên");
+        if (resetPosition || !present(employee.getPosition())) {
+            employee.setPosition(role == UserRole.ADMIN ? "Quản trị viên" : "Nhân viên");
+        }
         if (request.department() != null) {
             employee.setDepartment(request.department().isBlank() ? null : request.department().trim());
         }

@@ -105,12 +105,21 @@ public record FacilityTemplateSpec(
                 "Danh sách nhân viên",
                 "MẪU NHẬP DANH SÁCH NHÂN VIÊN",
                 "Cột có dấu * là bắt buộc. Nhập mỗi nhân viên một dòng, bắt đầu từ dòng 5; không đổi tên hay thứ tự cột. "
-                        + "Tên đăng nhập là mã nhân viên do hệ thống tự sinh, mật khẩu mặc định 123456789.",
+                        + "Mã nhân viên là tên đăng nhập: mã đã có thì cập nhật, mã mới thì thêm nhân viên với mã đó, "
+                        + "để trống thì hệ thống tự sinh mã. Mật khẩu mặc định 123456789.",
                 List.of(
+                        FacilityImportColumn.text("Mã nhân viên", 16, false,
+                                "3-30 ký tự chữ, số, . _ -; mã đã có thì cập nhật, mã mới thì thêm mới, trống thì tự sinh",
+                                "NV001"),
                         FacilityImportColumn.text("Họ và tên *", 30, true, "Tối đa 150 ký tự", "Trần Thị Bình"),
+                        FacilityImportColumn.choice("Vai trò", 16, false,
+                                "Nhân viên hoặc Quản trị viên; trống thì thêm mới là Nhân viên, cập nhật giữ nguyên",
+                                "Nhân viên", "Nhân viên", "Quản trị viên"),
                         FacilityImportColumn.text("Phòng ban", 24, false, "Tối đa 100 ký tự", "Ban quản lý KTX")),
                 List.of(
                         COMMON_REMARKS.get(0),
+                        COMMON_REMARKS.get(1),
+                        COMMON_REMARKS.get(2),
                         "Nhân viên mới đăng nhập bằng mã nhân viên (hiện trong kết quả nhập) với mật khẩu 123456789 "
                                 + "và nên đổi mật khẩu sau lần đăng nhập đầu tiên.",
                         COMMON_REMARKS.get(3)),

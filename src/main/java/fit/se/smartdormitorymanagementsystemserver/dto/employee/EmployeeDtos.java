@@ -33,10 +33,14 @@ public final class EmployeeDtos {
     }
 
     /**
-     * Hồ sơ tạo/sửa nhân viên: họ tên, vai trò và phòng ban (tùy chọn, null thì giữ nguyên). Mã nhân viên (cũng là
-     * tên đăng nhập) do hệ thống sinh, không nhận từ client; các thông tin khác không lưu.
+     * Hồ sơ tạo/sửa nhân viên: mã, họ tên, vai trò và phòng ban (tùy chọn, null thì giữ nguyên). Mã nhân viên cũng là
+     * tên đăng nhập: chỉ dùng khi tạo mới, để trống thì hệ thống tự sinh; khi sửa thì bỏ qua. Các thông tin khác không lưu.
      */
     public record Request(
+            @Size(max = 30)
+                    @Pattern(regexp = "^$|^[A-Za-z0-9._-]{3,30}$",
+                            message = "Mã nhân viên gồm 3-30 ký tự chữ, số, dấu chấm, gạch ngang hoặc gạch dưới")
+                    String employeeCode,
             @NotBlank @Size(max = 150) String fullName,
             @NotBlank @Pattern(regexp = "ADMIN|EMPLOYEE") String role,
             @Size(max = 100) String department) {}

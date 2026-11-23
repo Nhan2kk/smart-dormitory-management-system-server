@@ -12,8 +12,9 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Nhân viên: chỉ nhận họ tên và vai trò. Mã trống thì tạo mới (tên đăng nhập là mã tự sinh, mật khẩu mặc định), có mã
- * thì cập nhật họ tên; vai trò trống giữ nguyên.
+ * Nhân viên: nhận mã, họ tên, vai trò và phòng ban. Mã đã có thì cập nhật họ tên, vai trò, phòng ban (vai trò trống
+ * giữ nguyên); mã chưa có thì tạo mới với đúng mã đó; mã trống thì tạo mới với mã tự sinh. Tên đăng nhập là mã nhân
+ * viên, mật khẩu mặc định.
  */
 class EmployeeRowImporter extends RowImporter {
     private final EmployeeRepository employees;
@@ -47,23 +48,19 @@ class EmployeeRowImporter extends RowImporter {
         return keys;
     }
 
-    /** Nhập một dòng nhân viên: mã trống thì tạo mới, có mã thì cập nhật; trả true nếu là cập nhật. */
+    /** Nhập một dòng nhân viên: mã đã có thì cập nhật, ngược lại tạo mới; trả true nếu là cập nhật. */
     @Override
     boolean importRow(ImportRow row, Context context) {
         String code = row.text("employeeCode");
         Optional<Employee> existing = code.isBlank()
                 ? Optional.empty()
                 : employees.findByEmployeeCodeIgnoreCase(code).filter(employee -> employee.getDeletedAt() == null);
-        if (!code.isBlank() && existing.isEmpty()) {
-            throw ImportRow.invalid(
-                    "Không tìm thấy mã nhân viên; để trống mã để thêm mới", "EMPLOYEE_NOT_FOUND", "employeeCode");
-        }
         context.assertMode(existing.isPresent());
 
         String role = labels.resolve(
                 row.text("role"), existing.map(user -> user.getRole().name()).orElse("EMPLOYEE"), "EMPLOYEE", "ADMIN");
         EmployeeDtos.Request request =
-                new EmployeeDtos.Request(row.required("fullName"), role, row.text("department"));
+                new EmployeeDtos.Request(code, row.required("fullName"), role, row.text("department"));
         validate(request);
         employeeService.validate(request, existing.map(Employee::getId).orElse(null));
 
