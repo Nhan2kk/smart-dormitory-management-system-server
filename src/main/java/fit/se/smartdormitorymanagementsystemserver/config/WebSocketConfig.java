@@ -7,6 +7,7 @@ import fit.se.smartdormitorymanagementsystemserver.security.MobileSessionGuard;
 import fit.se.smartdormitorymanagementsystemserver.service.BedAvailabilityService;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
@@ -80,6 +81,22 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         });
     }
 
+    /**
+     * Kênh riêng (/user/queue/...) mà server có gửi tới. Thiếu kênh nào ở đây thì client đăng ký kênh đó sẽ bị
+     * từ chối và mất cả kết nối WebSocket, rồi tự nối lại liên tục (mỗi lần nối lại client tải lại dữ liệu).
+     */
+    private static final Set<String> USER_QUEUES = Set.of(
+            "/user/queue/notifies",
+            "/user/queue/chat",
+            "/user/queue/chat-typing",
+            "/user/queue/session",
+            "/user/queue/registration-payments",
+            "/user/queue/bill-payments",
+            "/user/queue/room-utility-payments",
+            "/user/queue/room-utility-accounts",
+            "/user/queue/iot/incidents",
+            "/user/queue/iot/telemetry");
+
     /** Chỉ người đã xác thực được subscribe, và chỉ vào kênh mà vai trò/quyền của họ được phép. */
     private void authorizeSubscription(StompHeaderAccessor accessor) {
         if (!(accessor.getUser() instanceof Authentication authentication)
@@ -88,12 +105,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         }
         String destination = accessor.getDestination();
         // Kênh riêng của từng người: mọi tài khoản đăng nhập (sinh viên chỉ nhận cảnh báo, số liệu phòng mình).
-        if ("/user/queue/notifies".equals(destination)
-                || "/user/queue/chat".equals(destination)
-                || "/user/queue/registration-payments".equals(destination)
-                || "/user/queue/bill-payments".equals(destination)
-                || "/user/queue/iot/incidents".equals(destination)
-                || "/user/queue/iot/telemetry".equals(destination)) {
+        if (USER_QUEUES.contains(destination)) {
             return;
         }
         // Chỗ trống giường khi đăng ký KTX: mọi tài khoản đăng nhập.
