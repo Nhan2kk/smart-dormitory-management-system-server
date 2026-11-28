@@ -22,8 +22,9 @@ import org.springframework.stereotype.Component;
 public class RegistrationLedgerSource implements PaymentLedgerSource {
     private final SnapshotLocationResolver locations;
 
-    private static final List<RegistrationStatus> PAYABLE =
-            List.of(RegistrationStatus.PENDING_PAYMENT, RegistrationStatus.PAID, RegistrationStatus.APPROVED);
+    /** Đơn phải/đã thanh toán; gồm cả đơn đã hoàn tất (sinh viên đã trả phòng) vì lệ phí đó vẫn là khoản đã thu. */
+    private static final List<RegistrationStatus> PAYABLE = List.of(RegistrationStatus.PENDING_PAYMENT,
+            RegistrationStatus.PAID, RegistrationStatus.APPROVED, RegistrationStatus.COMPLETED);
 
     private final RegistrationRepository registrations;
     private final RegistrationPaymentAttemptRepository attempts;
