@@ -22,6 +22,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.AuditLogService;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.ledger.PaymentStudentDirectory;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -161,6 +162,10 @@ public class SepayReconciliationService {
                 }
                 if (!registrationIds.isEmpty()) any.add(root.get("registration").get("id").in(registrationIds));
                 if (!studentBillIds.isEmpty()) any.add(root.get("bill").get("id").in(studentBillIds));
+                if (!studentIds.isEmpty()) {
+                    // Giao dịch điện nước: tìm theo sinh viên đã trả tiền của hóa đơn phòng.
+                    any.add(root.join("roomUtilityBill", JoinType.LEFT).get("payer").get("id").in(studentIds));
+                }
                 predicates.add(cb.or(any.toArray(Predicate[]::new)));
             }
             return cb.and(predicates.toArray(Predicate[]::new));
@@ -190,7 +195,14 @@ public class SepayReconciliationService {
                 .forEach(attempt -> expectedByAttempt.put(attempt.getId(), attempt.getAmountVnd()));
         billAttempts.findAllById(attemptIds)
                 .forEach(attempt -> expectedByAttempt.put(attempt.getId(), attempt.getAmountVnd()));
-        if(roomAttempts!=null)roomAttempts.findAllById(attemptIds).forEach(a -> expectedByAttempt.put(a.getId(),a.getAmountVnd()));
+        // Người trả tiền điện nước = sinh viên tạo mã QR khớp giao dịch (lượt thanh toán của phòng).
+        Map<String, String> roomPayerByAttempt = new HashMap<>();
+        if (roomAttempts != null) {
+            roomAttempts.findAllById(attemptIds).forEach(a -> {
+                expectedByAttempt.put(a.getId(), a.getAmountVnd());
+                if (a.studentId() != null) roomPayerByAttempt.put(a.getId(), a.studentId());
+            });
+        }
         var roomById = roomBills==null ? Map.<String,RoomUtilityBill>of() : roomBills.findAllById(rows.stream().map(SepayTransaction::roomUtilityBillId).filter(Objects::nonNull).distinct().toList()).stream().collect(Collectors.toMap(RoomUtilityBill::getId,Function.identity()));
         Map<String, Registration> registrationById = registrations.findAllById(
                         rows.stream().map(SepayTransaction::registrationId).filter(Objects::nonNull).distinct().toList())
@@ -198,9 +210,13 @@ public class SepayReconciliationService {
         Map<String, Bill> billById = bills.findAllById(
                         rows.stream().map(SepayTransaction::billId).filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Bill::getId, Function.identity()));
-        List<String> studentIds = Stream.concat(
+        List<String> studentIds = Stream.of(
                         registrationById.values().stream().map(Registration::studentId),
-                        billById.values().stream().map(Bill::studentId))
+                        billById.values().stream().map(Bill::studentId),
+                        roomPayerByAttempt.values().stream(),
+                        roomById.values().stream().map(RoomUtilityBill::paidById))
+                .flatMap(Function.identity())
+                .filter(Objects::nonNull)
                 .distinct().toList();
         Map<String, Student> studentById = directory.students(studentIds);
         Map<String, Registration> placements = directory.placements(
@@ -211,10 +227,16 @@ public class SepayReconciliationService {
             Registration registration = registrationById.get(tx.registrationId());
             Bill bill = billById.get(tx.billId());
             String studentId = registration != null ? registration.studentId()
-                    : bill == null ? null : bill.studentId();
+                    : bill != null ? bill.studentId()
+                    : roomBill == null ? null
+                    : roomPayerByAttempt.getOrDefault(tx.getAttemptId(), roomBill.paidById());
             Student student = studentId == null ? null : studentById.get(studentId);
             Registration placement = registration != null ? registration
-                    : studentId == null ? null : placements.get(studentId);
+                    : roomBill != null || studentId == null ? null : placements.get(studentId);
+            String buildingName = roomBill != null
+                    ? roomBill.getRoom() == null || roomBill.getRoom().getBuilding() == null ? null
+                            : roomBill.getRoom().getBuilding().getName()
+                    : placement == null ? null : locations.building(placement.getLocationSnapshot()).getName();
             String title = bill != null ? bill.getTitle()
                     : registration == null ? null : "Phí đăng ký KTX phòng " + registration.getRoom().getCode();
             return new SepayReconciliationResponse(
@@ -236,7 +258,7 @@ public class SepayReconciliationService {
                     student == null ? null : student.getStudentCode(),
                     student == null ? null : student.getFullName(),
                     roomBill!=null ? roomBill.getRoomCode() : placement == null ? null : placement.getRoom().getCode(),
-                    placement == null ? null : locations.building(placement.getLocationSnapshot()).getName(),
+                    buildingName,
                     tx.getResolvedBy(),
                     tx.getResolvedAt(),
                     tx.getResolutionNote());
