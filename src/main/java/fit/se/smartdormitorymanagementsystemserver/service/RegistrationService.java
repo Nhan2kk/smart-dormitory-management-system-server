@@ -866,8 +866,10 @@ public class RegistrationService {
     Specification<Registration> spec =
         (root, query, cb) -> {
           var predicates = new ArrayList<Predicate>();
-          predicates.add(currentCampaignIds.isEmpty() ? cb.disjunction()
-              : root.get("campaign").get("id").in(currentCampaignIds));
+          // Mặc định chỉ xem các đợt đang mở; chọn một đợt cụ thể (kể cả đợt đã đóng) thì xem đơn của đợt đó.
+          if (!has(request.campaign()))
+            predicates.add(currentCampaignIds.isEmpty() ? cb.disjunction()
+                : root.get("campaign").get("id").in(currentCampaignIds));
           if (has(request.studentName())) {
             var sub = query.subquery(String.class);
             var student = sub.from(Student.class);
@@ -933,12 +935,17 @@ public class RegistrationService {
             }));
   }
 
-  /** Lựa chọn bộ lọc: các đợt đang mở và các phòng. */
+  /** Lựa chọn bộ lọc: các đợt đang mở trước, sau đó các đợt đã đóng (mới nhất trước, bỏ đợt đã hủy); các phòng. */
   @Transactional(readOnly = true)
   public FilterOptions options() {
     currentUserService.requireStaff();
+    var open = campaignRepository.findOpen(OffsetDateTime.now(ZoneOffset.UTC));
+    var openIds = open.stream().map(RegistrationCampaign::getId).collect(java.util.stream.Collectors.toSet());
+    var closed = campaignRepository.findAll(Sort.by(Sort.Direction.DESC, "registrationStart")).stream()
+        .filter(campaign -> campaign.getCancelledAt() == null && !openIds.contains(campaign.getId()))
+        .toList();
     return new FilterOptions(
-        campaignRepository.findOpen(OffsetDateTime.now(ZoneOffset.UTC)).stream()
+        java.util.stream.Stream.concat(open.stream(), closed.stream())
             .map(campaign -> new Option(campaign.getId(), campaign.getCode() + " · " + campaign.getName()))
             .toList(),
         roomRepository.findRepresentativeFilterOptions().stream()
