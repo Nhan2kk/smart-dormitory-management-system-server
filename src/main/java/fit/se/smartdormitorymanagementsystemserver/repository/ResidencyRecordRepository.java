@@ -25,13 +25,13 @@ public interface ResidencyRecordRepository
     /** Bản ghi đầu tiên theo code bắt đầu bằng, sắp theo code giảm dần. */
     Optional<ResidencyRecord> findTopByCodeStartingWithOrderByCodeDesc(String prefix);
 
+    /** Id sinh viên đang ở phòng (hồ sơ cư trú mới nhất của mỗi sinh viên thuộc phòng và chưa trả phòng). */
     @Query("""
         SELECT DISTINCT r.student.id FROM ResidencyRecord r
         WHERE LOWER(r.bed.room.code) = LOWER(:roomCode)
         AND r.recordType != fit.se.smartdormitorymanagementsystemserver.enums.ResidencyRecordType.CHECKOUT
         AND r.effectiveDate = (
             SELECT MAX(r2.effectiveDate) FROM ResidencyRecord r2 WHERE r2.student.id = r.student.id
-        /** Id sinh viên đang ở phòng (hồ sơ cư trú mới nhất của mỗi sinh viên thuộc phòng và chưa trả phòng). */
         )
     """)
     List<String> findActiveStudentIdsByRoomCode(@Param("roomCode") String roomCode);
