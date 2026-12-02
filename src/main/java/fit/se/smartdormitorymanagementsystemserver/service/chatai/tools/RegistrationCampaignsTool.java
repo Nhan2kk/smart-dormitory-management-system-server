@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service.chatai.tools;
 import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import fit.se.smartdormitorymanagementsystemserver.security.PermissionCodes;
+import fit.se.smartdormitorymanagementsystemserver.service.RegistrationCampaignService;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiDataShaper;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiDataSources;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolArguments;
@@ -46,8 +47,9 @@ public class RegistrationCampaignsTool extends ManagementChatAiTool {
     /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
-        return "Tra cứu đợt đăng ký theo trạng thái OPEN/UPCOMING/CLOSED/CANCELLED; số đơn, số đã thanh toán, "
-                + "chỉ tiêu theo tòa. Tổng tính trước khi cắt danh sách 20 đợt.";
+        return "Tra cứu đợt đăng ký theo trạng thái OPEN/UPCOMING/CLOSED/CANCELLED; số đã đăng ký (đơn đang giữ "
+                + "chỉ tiêu: chờ thanh toán, đã thanh toán, đã duyệt), số đã thanh toán, chỉ tiêu theo tòa. "
+                + "Tổng tính trước khi cắt danh sách 20 đợt.";
     }
 
     /** Người hỏi cần ít nhất một trong các quyền này (ADMIN luôn đủ quyền). */
@@ -100,7 +102,8 @@ public class RegistrationCampaignsTool extends ManagementChatAiTool {
         row.put("registrationStart", text(campaign.getRegistrationStart()));
         row.put("registrationEnd", text(campaign.getRegistrationEnd()));
         row.put("quota", campaign.getTotalQuota());
-        row.put("registered", countRegistrations(campaign.getId(), null));
+        // Cùng cách đếm "Đã đăng ký" trên giao diện: chỉ đơn đang giữ chỉ tiêu, không tính đơn đã hủy/hết hạn.
+        row.put("registered", countRegistrations(campaign.getId(), RegistrationCampaignService.OCCUPYING_STATUSES));
         row.put("paid", countRegistrations(campaign.getId(), PAID_STATUSES));
         row.put("buildingQuotas", buildingQuotas(campaign.getId()));
         return row;
@@ -108,11 +111,13 @@ public class RegistrationCampaignsTool extends ManagementChatAiTool {
 
     /** Số đơn của đợt theo các trạng thái. */
     private long countRegistrations(String campaignId, List<RegistrationStatus> statuses) {
-        String jpql = "select count(r) from Registration r where r.campaign.id = :id"
-                + (statuses == null ? "" : " and r.status in :statuses");
-        var query = entityManager.createQuery(jpql, Long.class).setParameter("id", campaignId);
-        if (statuses != null) query.setParameter("statuses", statuses);
-        return query.getSingleResult();
+        return entityManager
+                .createQuery(
+                        "select count(r) from Registration r where r.campaign.id = :id and r.status in :statuses",
+                        Long.class)
+                .setParameter("id", campaignId)
+                .setParameter("statuses", statuses)
+                .getSingleResult();
     }
 
     /** Chỉ tiêu theo tòa của đợt dạng chuỗi. */
