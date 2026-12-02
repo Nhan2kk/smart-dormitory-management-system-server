@@ -11,10 +11,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.iot.ResolveIncidentReques
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentSeverity;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.IotIncidentVerdict;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
-import fit.se.smartdormitorymanagementsystemserver.enums.NotifyKind;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotifySourceType;
-import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.IotDevice;
 import fit.se.smartdormitorymanagementsystemserver.models.IotIncident;
@@ -23,9 +20,9 @@ import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotIncidentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.NotifyRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.iotalert.IotIncidentAlertNotifier;
+import fit.se.smartdormitorymanagementsystemserver.service.iotalert.IotIncidentAlertStage;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -65,9 +62,7 @@ public class IotIncidentService {
     private final PlatformTransactionManager transactionManager;
     private final IotDeviceRepository iotDeviceRepository;
     private final RoomRepository roomRepository;
-    private final ResidencyRecordRepository residencyRecordRepository;
-    private final UserRepository userRepository;
-    private final NotifyService notifyService;
+    private final IotIncidentAlertNotifier alertNotifier;
     private final IotRealtimePublisher realtimePublisher;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
@@ -168,7 +163,7 @@ public class IotIncidentService {
 
         incident = iotIncidentRepository.save(incident);
 
-        scheduleAlertNotifications(incident.getId(), request.getReasons());
+        scheduleAlertNotifications(incident.getId(), request.getReasons(), IotIncidentAlertStage.NEW);
 
         IotIncidentResponse response = IotIncidentResponse.from(incident);
 
@@ -235,8 +230,14 @@ public class IotIncidentService {
 
         incident = iotIncidentRepository.save(incident);
         boolean escalatedToDanger = !wasDanger && incident.getSeverity() == IotIncidentSeverity.DANGER;
-        if ("FAILED".equalsIgnoreCase(incident.getNotificationStatus()) || escalatedToDanger) {
-            scheduleAlertNotifications(incident.getId(), request.getReasons());
+        if (escalatedToDanger) {
+            // Đã báo xong thì gửi lượt mới "chuyển sang nguy hiểm"; chưa báo/báo lỗi thì gửi lượt đầu
+            // (khóa theo người nhận nên ai đã nhận rồi không bị trùng).
+            IotIncidentAlertStage stage = "SENT".equalsIgnoreCase(incident.getNotificationStatus())
+                    ? IotIncidentAlertStage.ESCALATED : IotIncidentAlertStage.NEW;
+            scheduleAlertNotifications(incident.getId(), request.getReasons(), stage);
+        } else if ("FAILED".equalsIgnoreCase(incident.getNotificationStatus())) {
+            scheduleAlertNotifications(incident.getId(), request.getReasons(), IotIncidentAlertStage.NEW);
         }
         IotIncidentResponse response = IotIncidentResponse.from(incident);
         broadcastAfterCommit(response);
@@ -266,7 +267,8 @@ public class IotIncidentService {
     }
 
     /** Gửi thông báo sự cố sau khi giao dịch commit (giao dịch riêng). */
-    private void scheduleAlertNotifications(String incidentId, List<String> reasons) {
+    private void scheduleAlertNotifications(
+            String incidentId, List<String> reasons, IotIncidentAlertStage stage) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             /** Gửi thông báo sự cố trong giao dịch mới. */
             @Override
@@ -276,7 +278,7 @@ public class IotIncidentService {
                 try {
                     transaction.executeWithoutResult(status -> {
                         IotIncident committed = iotIncidentRepository.findById(incidentId).orElseThrow();
-                        dispatchAlertNotifications(committed, reasons);
+                        alertNotifier.notify(committed, reasons, stage);
                         committed.setNotificationStatus("SENT");
                         iotIncidentRepository.save(committed);
                     });
@@ -307,76 +309,18 @@ public class IotIncidentService {
         });
     }
 
-    /** Gửi thông báo sự cố tới nhân viên có quyền IoT và sinh viên đang ở phòng. */
-    private void dispatchAlertNotifications(IotIncident incident, List<String> reasons) {
-        Map<String, User> recipientMap = new LinkedHashMap<>();
-
-        // 1. All active managers (ADMIN, EMPLOYEE)
-        List<User> managers = userRepository.findByRoleInAndActiveTrue(List.of(UserRole.ADMIN, UserRole.EMPLOYEE));
-        for (User manager : managers) {
-            recipientMap.put(manager.getId(), manager);
-        }
-
-        // 2. Sinh viên đang cư trú trong phòng xảy ra sự cố.
-        List<String> studentIds = residencyRecordRepository.findActiveStudentIdsByRoomCode(incident.getRoomCode());
-        if (!studentIds.isEmpty()) {
-            for (User student : userRepository.findByIdInAndActiveTrue(studentIds)) {
-                recipientMap.put(student.getId(), student);
-            }
-        }
-
-        List<User> recipients = new ArrayList<>(recipientMap.values());
-        if (recipients.isEmpty()) {
-            log.warn("No active recipients found for incident {}", incident.getId());
-            return;
-        }
-
-        String title = String.format("[CẢNH BÁO IOT] Phát hiện %s tại phòng %s",
-                incident.getType().name(), incident.getRoomCode());
-
-        StringBuilder contentBuilder = new StringBuilder();
-        contentBuilder.append(String.format("Mức độ: %s (Điểm rủi ro: %.2f)\n",
-                incident.getSeverity().name(), incident.getRiskScore()));
-        if (reasons != null && !reasons.isEmpty()) {
-            contentBuilder.append("Nguyên nhân nhận diện:\n");
-            for (String reason : reasons) {
-                contentBuilder.append("• ").append(reason).append("\n");
-            }
-        }
-
-        NotificationPriority priority = incident.getSeverity() == IotIncidentSeverity.DANGER
-                ? NotificationPriority.URGENT
-                : NotificationPriority.IMPORTANT;
-
-        NotifyKind kind = incident.getSeverity() == IotIncidentSeverity.DANGER
-                ? NotifyKind.DANGER
-                : NotifyKind.WARNING;
-
-        List<User> staffRecipients = recipients.stream().filter(user -> user.getRole() != UserRole.STUDENT).toList();
-        List<User> studentRecipients = recipients.stream().filter(user -> user.getRole() == UserRole.STUDENT).toList();
-        if (!staffRecipients.isEmpty()) notifyService.createSystemNotify(
-                incident.getEventId(),
-                title,
-                contentBuilder.toString().trim(),
-                kind,
-                priority,
-                "/management/iot-incidents/" + incident.getId(),
-                true,
-                staffRecipients
-        );
-        if (!studentRecipients.isEmpty()) notifyService.createSystemNotify(
-                incident.getEventId(), title, contentBuilder.toString().trim(), kind, priority,
-                "/student/iot-incidents/" + incident.getId(), true, studentRecipients);
-    }
-
     /** Sự cố thuộc phòng sinh viên đang ở; không thì 404. */
     @Transactional(readOnly = true)
     public IotIncidentResponse getStudentIncidentById(String id) {
         String studentId = currentUserService.getCurrentStudent().getId();
         IotIncident incident = iotIncidentRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sự cố"));
-        if (!notifyRepository.existsBySourceTypeAndSourceIdAndRecipientId(
-                NotifySourceType.SYSTEM, incident.getEventId(), studentId)) {
+        boolean notified = false;
+        for (IotIncidentAlertStage stage : IotIncidentAlertStage.values()) {
+            notified = notified || notifyRepository.existsBySourceTypeAndSourceIdAndRecipientId(
+                    NotifySourceType.SYSTEM, stage.sourceId(incident.getEventId()), studentId);
+        }
+        if (!notified) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy sự cố của bạn");
         }
         return IotIncidentResponse.from(incident);
