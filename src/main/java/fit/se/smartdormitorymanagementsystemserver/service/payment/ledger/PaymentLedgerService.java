@@ -8,8 +8,6 @@ import fit.se.smartdormitorymanagementsystemserver.dto.payment.ReceivableRespons
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.ReceivableSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.PaymentLedgerStatus;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
-import java.time.OffsetDateTime;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -22,9 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class PaymentLedgerService {
-    private static final Comparator<OffsetDateTime> NEWEST_FIRST =
-            Comparator.nullsLast(Comparator.<OffsetDateTime>reverseOrder());
-
     private final List<PaymentLedgerSource> sources;
     private final CurrentUserService currentUser;
 
@@ -34,12 +29,12 @@ public class PaymentLedgerService {
         this.currentUser = currentUser;
     }
 
-    /** Các khoản phải thu theo bộ lọc, hạn gần nhất trước. */
+    /** Các khoản phải thu theo bộ lọc; mới tạo trước hoặc theo cột bảng đã chọn. */
     @Transactional(readOnly = true)
     public PageResponse<ReceivableResponse> searchReceivables(PaymentLedgerSearchRequest request) {
         PaymentLedgerQuery query = start(request);
         List<PaymentLedgerEntry> rows = query.filter(loadAll(), PaymentLedgerEntry::createdAt, true)
-                .sorted(Comparator.comparing(PaymentLedgerEntry::createdAt, NEWEST_FIRST))
+                .sorted(PaymentLedgerSort.receivables(sortBy(request), sortDirection(request)))
                 .toList();
         return page(rows, query, ReceivableResponse::from);
     }
@@ -58,13 +53,13 @@ public class PaymentLedgerService {
                 rows.stream().filter(entry -> !entry.paid()).mapToLong(PaymentLedgerEntry::amount).sum());
     }
 
-    /** Các khoản đã thu theo bộ lọc, mới nhất trước. */
+    /** Các khoản đã thu theo bộ lọc; mới nhất trước hoặc theo cột bảng đã chọn. */
     @Transactional(readOnly = true)
     public PageResponse<PaymentTransactionResponse> searchTransactions(PaymentLedgerSearchRequest request) {
         PaymentLedgerQuery query = start(request);
         List<PaymentLedgerEntry> rows = query.filter(
                         loadAll().stream().filter(PaymentLedgerEntry::paid).toList(), PaymentLedgerEntry::paidAt, false)
-                .sorted(Comparator.comparing(PaymentLedgerEntry::paidAt, NEWEST_FIRST))
+                .sorted(PaymentLedgerSort.transactions(sortBy(request), sortDirection(request)))
                 .toList();
         return page(rows, query, PaymentTransactionResponse::from);
     }
@@ -79,6 +74,14 @@ public class PaymentLedgerService {
                 .distinct()
                 .sorted()
                 .toList());
+    }
+
+    private static String sortBy(PaymentLedgerSearchRequest request) {
+        return request == null ? null : request.sortBy();
+    }
+
+    private static String sortDirection(PaymentLedgerSearchRequest request) {
+        return request == null ? null : request.sortDirection();
     }
 
     /** Kiểm tra quyền nhân viên và đọc bộ lọc. */

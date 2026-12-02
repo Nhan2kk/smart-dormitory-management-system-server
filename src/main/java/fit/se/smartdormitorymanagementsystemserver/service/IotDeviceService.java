@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
@@ -147,7 +148,13 @@ public class IotDeviceService {
     /** Danh sách thiết bị theo từ khóa, tòa, trạng thái; phân trang (tối đa 500). */
     @Transactional(readOnly = true)
     public PageResponse<IotDeviceResponse> getDevices(
-            int page, int size, String keyword, String buildingCode, String statusStr) {
+            int page,
+            int size,
+            String keyword,
+            String buildingCode,
+            String statusStr,
+            String sortBy,
+            String sortDirection) {
         int safePage = Math.max(0, page);
         int safeSize = size <= 0 ? 10 : Math.min(size, 500);
 
@@ -160,7 +167,13 @@ public class IotDeviceService {
 
         Specification<IotDevice> spec = buildSpecification(keyword, buildingCode, status);
         Page<IotDevice> resultPage = iotDeviceRepository.findAll(
-                spec, PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+                spec, PageRequest.of(safePage, safeSize, ListSort.resolve(sortBy, sortDirection, Map.of(
+                        "deviceId", "deviceId",
+                        "name", "name",
+                        "room", "roomCode",
+                        "network", "ipAddress",
+                        "status", "status",
+                        "lastPing", "lastPingAt"), Sort.by(Sort.Direction.DESC, "createdAt"))));
 
         return PageResponse.from(resultPage.map(this::toResponse));
     }

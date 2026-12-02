@@ -20,7 +20,9 @@ public final class EmployeeDtos {
             String status,
             String role,
             String position,
-            String buildingId) {
+            String buildingId,
+            String sortBy,
+            String sortDirection) {
         public Search {
             page = page == null ? 0 : page;
             size = size == null ? 10 : size;
@@ -28,7 +30,7 @@ public final class EmployeeDtos {
 
         /** Bộ lọc mặc định khi client không gửi body (trang đầu, kích thước mặc định). */
         public static Search defaults() {
-            return new Search(null, null, null, null, null, null, null);
+            return new Search(null, null, null, null, null, null, null, null, null);
         }
     }
 

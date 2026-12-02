@@ -26,7 +26,13 @@ public class SepayReconciliationController {
     }
 
     /** @param processingStatus MATCHED | REVIEW_REQUIRED | RESOLVED | all */
-    public record SearchRequest(Integer page, Integer size, String processingStatus, String keyword) {}
+    public record SearchRequest(
+            Integer page,
+            Integer size,
+            String processingStatus,
+            String keyword,
+            String sortBy,
+            String sortDirection) {}
 
     /** Ghi chú khi xử lý xong một giao dịch. */
     public record ResolutionRequest(String note) {}
@@ -36,8 +42,10 @@ public class SepayReconciliationController {
     @PostMapping("/search")
     public ResponseEntity<PageResponse<SepayReconciliationResponse>> search(
             @RequestBody(required = false) SearchRequest request) {
-        SearchRequest value = request == null ? new SearchRequest(null, null, null, null) : request;
-        return ResponseEntity.ok(service.search(value.page(), value.size(), value.processingStatus(), value.keyword()));
+        SearchRequest value = request == null ? new SearchRequest(null, null, null, null, null, null) : request;
+        return ResponseEntity.ok(service.search(
+                value.page(), value.size(), value.processingStatus(), value.keyword(), value.sortBy(),
+                value.sortDirection()));
     }
 
     /** Số giao dịch theo trạng thái đối soát. */

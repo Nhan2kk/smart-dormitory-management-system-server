@@ -436,7 +436,9 @@ public class RoomTransferRequestService {
             String currentBuildingId,
             String desiredBuildingId,
             String fromDate,
-            String toDate) {
+            String toDate,
+            String sortBy,
+            String sortDirection) {
         currentUserService.requireStaff();
         validatePage(page, size);
         var pageable = PageRequest.of(page, size);
@@ -446,9 +448,27 @@ public class RoomTransferRequestService {
                 normalize(currentBuildingId),
                 normalize(desiredBuildingId));
         specification = applyDateRange(specification, fromDate, toDate);
-        specification = specification.and(RequestStatusOrder.byPriority(
-                RoomTransferStatus.PENDING, RoomTransferStatus.INSPECTION_SCHEDULED, RoomTransferStatus.INSPECTED, RoomTransferStatus.AWAITING_SETTLEMENT, RoomTransferStatus.APPROVED, RoomTransferStatus.EXPIRED, RoomTransferStatus.REJECTED));
+        specification = specification.and(order(sortBy, sortDirection));
         return toPageResponse(requestRepository.findAll(specification, pageable).map(this::syncSettlement));
+    }
+
+    /** Thứ tự danh sách: mặc định và cột trạng thái theo mức ưu tiên xử lý; cột khác theo trường dữ liệu. */
+    private static Specification<RoomTransferRequest> order(String sortBy, String sortDirection) {
+        RoomTransferStatus[] priority = {
+            RoomTransferStatus.PENDING, RoomTransferStatus.INSPECTION_SCHEDULED, RoomTransferStatus.INSPECTED,
+            RoomTransferStatus.AWAITING_SETTLEMENT, RoomTransferStatus.APPROVED, RoomTransferStatus.EXPIRED,
+            RoomTransferStatus.REJECTED
+        };
+        if (sortBy == null || sortBy.isBlank()) return RequestStatusOrder.byPriority(priority);
+        if (sortBy.equals("status")) {
+            return RequestStatusOrder.byRank("status", RequestStatusOrder.isDescending(sortDirection), priority);
+        }
+        return RequestStatusOrder.byColumn(sortBy, sortDirection, Map.of(
+                "requestId", "id",
+                "student", "studentCode",
+                "currentRoom", "currentBed.room.code",
+                "desiredRoom", "desiredBed.room.code",
+                "submittedAt", "submittedAt"));
     }
 
     /** Danh sách tài sản phòng hiện tại để kiểm tra khi chuyển. */

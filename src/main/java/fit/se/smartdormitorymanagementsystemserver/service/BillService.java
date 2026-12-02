@@ -17,6 +17,7 @@ import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -161,13 +162,28 @@ public class BillService {
                 .orElse(null);
     }
 
-    /** Tìm hóa đơn cho nhân viên theo sinh viên, trạng thái, loại, từ khóa. */
+    /** Tìm hóa đơn cho nhân viên theo sinh viên, trạng thái, loại, từ khóa; sắp theo cột bảng nếu có. */
     @Transactional(readOnly = true)
     public PageResponse<BillResponse> search(
-            int page, int size, String studentId, String status, String billType, String keyword) {
+            int page,
+            int size,
+            String studentId,
+            String status,
+            String billType,
+            String keyword,
+            String sortBy,
+            String sortDirection) {
         currentUserService.requireStaff();
         validatePage(page, size);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        var pageable = PageRequest.of(page, size, ListSort.resolve(sortBy, sortDirection, Map.of(
+                "id", "id",
+                "billType", "billType",
+                "student", "studentName",
+                "studentCode", "studentCode",
+                "title", "title",
+                "amount", "amount",
+                "date", "createdAt",
+                "status", "status"), Sort.by(Sort.Direction.DESC, "createdAt")));
         Specification<Bill> specification =
                 buildSpecification(normalize(studentId), parseStatusOrNull(status), parseBillTypeOrNull(billType), normalize(keyword));
         return PageResponse.from(billRepository.findAll(specification, pageable).map(BillResponse::from));

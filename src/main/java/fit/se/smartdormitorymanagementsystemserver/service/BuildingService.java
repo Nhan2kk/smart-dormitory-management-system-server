@@ -1,5 +1,10 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
+import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.building.BuildingResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
@@ -31,6 +36,24 @@ import org.springframework.transaction.annotation.Transactional;
 /** Quản lý tòa nhà. */
 @Service
 public class BuildingService {
+    /** Cột tính toán của bảng tòa: số tầng, số phòng, tỉ lệ phòng có người (%). */
+    private static final ComputedSort<Building> COMPUTED_SORT = new ComputedSort<Building>()
+            .with("floors", (root, query, cb) -> {
+                var sub = query.subquery(Long.class);
+                var floor = sub.from(Floor.class);
+                return sub.select(cb.count(floor)).where(cb.equal(floor.get("building"), root));
+            })
+            .with("rooms", (root, query, cb) -> roomCount(root, query, cb))
+            .with("occupancyRate", (root, query, cb) -> {
+                var sub = query.subquery(Long.class);
+                var bed = sub.from(Bed.class);
+                sub.select(cb.countDistinct(bed.get("room"))).where(
+                        cb.equal(bed.get("room").get("floor").get("building"), root),
+                        cb.equal(bed.get("status"), BedStatus.OCCUPIED));
+                var rate = cb.quot(cb.prod(sub, 100.0), cb.nullif(roomCount(root, query, cb), 0L));
+                return cb.coalesce(rate, 0.0);
+            });
+
     private final BuildingRepository buildingRepository;
     private final FloorRepository floorRepository;
     private final RoomRepository roomRepository;
@@ -64,11 +87,12 @@ public class BuildingService {
         validatePage(page, size);
         String normalizedKeyword = normalize(keyword);
         BuildingStatus status = parseStatus(statusValue);
-        var pageable = PageRequest.of(page, size, FacilitySort.resolve(
-                sortBy, sortDirection, Map.of(
-                        "name", "name", "baseRoomPrice", "baseRoomPrice", "status", "status")));
-        Specification<Building> specification = buildSpecification(normalizedKeyword, status);
-        return PageResponse.from(buildingRepository.findAll(specification, pageable).map(this::toResponse));
+        var plan = COMPUTED_SORT.plan(buildSpecification(normalizedKeyword, status), page, size, sortBy,
+                sortDirection, () -> FacilitySort.resolve(sortBy, sortDirection, Map.of(
+                        "name", "name", "baseRoomPrice", "baseRoomPrice", "status", "status",
+                        "gender", "gender")));
+        return PageResponse.from(
+                buildingRepository.findAll(plan.specification(), plan.pageable()).map(this::toResponse));
     }
 
     /** Chi tiết tòa nhà. */
@@ -162,6 +186,13 @@ public class BuildingService {
         floorService.applyGenderToBuilding(building, gender);
         building.setGender(gender);
         buildingRepository.save(building);
+    }
+
+    /** Số phòng của tòa (truy vấn con cho sắp xếp). */
+    private static Subquery<Long> roomCount(Root<Building> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
+        var sub = query.subquery(Long.class);
+        var room = sub.from(Room.class);
+        return sub.select(cb.count(room)).where(cb.equal(room.get("floor").get("building"), root));
     }
 
     /** Tòa nhà kèm số tầng, phòng, phòng có người, giới tính và giường trống. */

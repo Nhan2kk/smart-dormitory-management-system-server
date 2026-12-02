@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
+import fit.se.smartdormitorymanagementsystemserver.models.Bed;
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.floor.FloorResponse;
@@ -31,6 +32,19 @@ import org.springframework.transaction.annotation.Transactional;
 /** Quản lý tầng trong tòa nhà. */
 @Service
 public class FloorService {
+    /** Cột tính toán của bảng tầng: số phòng và số giường của tầng. */
+    private static final ComputedSort<Floor> COMPUTED_SORT = new ComputedSort<Floor>()
+            .with("rooms", (root, query, cb) -> {
+                var sub = query.subquery(Long.class);
+                var room = sub.from(Room.class);
+                return sub.select(cb.count(room)).where(cb.equal(room.get("floor"), root));
+            })
+            .with("beds", (root, query, cb) -> {
+                var sub = query.subquery(Long.class);
+                var bed = sub.from(Bed.class);
+                return sub.select(cb.count(bed)).where(cb.equal(bed.get("room").get("floor"), root));
+            });
+
     private final FloorRepository floorRepository;
     private final BuildingRepository buildingRepository;
     private final RoomRepository roomRepository;
@@ -72,10 +86,6 @@ public class FloorService {
         String normalizedKeyword = normalize(keyword);
         String normalizedBuildingId = normalize(buildingId);
         FloorStatus status = parseStatus(statusValue);
-        var pageable = PageRequest.of(page, size, FacilitySort.resolve(
-                sortBy, sortDirection, Map.of(
-                        "name", "name", "symbol", "symbol", "baseRoomPrice", "baseRoomPrice",
-                        "status", "status", "template", "template")));
         Specification<Floor> specification =
                 buildSpecification(normalizedBuildingId, status, normalizedKeyword);
         String gender = normalize(genderValue);
@@ -90,7 +100,13 @@ public class FloorService {
                 specification = specification.and((root, query, cb) -> cb.equal(root.get("gender"), parsed));
             }
         }
-        return PageResponse.from(floorRepository.findAll(specification, pageable).map(this::toResponse));
+        var plan = COMPUTED_SORT.plan(specification, page, size, sortBy, sortDirection,
+                () -> FacilitySort.resolve(sortBy, sortDirection, Map.of(
+                        "name", "name", "symbol", "symbol", "baseRoomPrice", "baseRoomPrice",
+                        "status", "status", "template", "template",
+                        "buildingName", "building.name", "gender", "gender")));
+        return PageResponse.from(
+                floorRepository.findAll(plan.specification(), plan.pageable()).map(this::toResponse));
     }
 
     /** Chi tiết tầng. */

@@ -31,6 +31,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -188,17 +189,43 @@ public class SupportMaintenanceRequestService {
             String status,
             String priority,
             String issueType,
-            String buildingId) {
+            String buildingId,
+            String sortBy,
+            String sortDirection) {
         currentUserService.requireStaff();
         validatePage(page, size);
         var pageable = PageRequest.of(page, size);
         Specification<SupportMaintenanceRequest> specification = buildSpecification(
                 normalize(keyword), parseStatus(status), parsePriorityOrNull(priority),
                 parseIssueTypeOrNull(issueType), normalize(buildingId));
-        specification = specification.and(RequestStatusOrder.byPriority(
-                SupportMaintenanceStatus.PENDING, SupportMaintenanceStatus.REOPENED, SupportMaintenanceStatus.RECEIVED, SupportMaintenanceStatus.REPAIRED, SupportMaintenanceStatus.COMPLETED, SupportMaintenanceStatus.REJECTED));
+        specification = specification.and(order(sortBy, sortDirection));
         return PageResponse.from(
                 requestRepository.findAll(specification, pageable).map(this::toResponseWithAutoConfirm));
+    }
+
+    /**
+     * Thứ tự danh sách: mặc định và cột trạng thái theo mức ưu tiên xử lý; cột mức ưu tiên theo
+     * độ khẩn (thấp → khẩn cấp); cột khác theo trường dữ liệu.
+     */
+    private static Specification<SupportMaintenanceRequest> order(String sortBy, String sortDirection) {
+        SupportMaintenanceStatus[] priority = {
+            SupportMaintenanceStatus.PENDING, SupportMaintenanceStatus.REOPENED, SupportMaintenanceStatus.RECEIVED,
+            SupportMaintenanceStatus.REPAIRED, SupportMaintenanceStatus.COMPLETED, SupportMaintenanceStatus.REJECTED
+        };
+        if (sortBy == null || sortBy.isBlank()) return RequestStatusOrder.byPriority(priority);
+        boolean descending = RequestStatusOrder.isDescending(sortDirection);
+        if (sortBy.equals("status")) return RequestStatusOrder.byRank("status", descending, priority);
+        if (sortBy.equals("priority")) {
+            return RequestStatusOrder.byRank("priority", descending, SupportMaintenancePriority.values());
+        }
+        return RequestStatusOrder.byColumn(sortBy, sortDirection, Map.of(
+                "requestId", "id",
+                "title", "title",
+                "issueType", "issueType",
+                "location", "room.code",
+                "sender", "studentCode",
+                "submittedAt", "submittedAt",
+                "paymentStatus", "bill.status"));
     }
 
     /** Tiếp nhận yêu cầu đang chờ; thông báo sinh viên. */

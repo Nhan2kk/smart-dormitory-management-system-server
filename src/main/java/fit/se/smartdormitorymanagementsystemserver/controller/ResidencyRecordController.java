@@ -33,7 +33,8 @@ public class ResidencyRecordController {
             @RequestBody(required = false) ResidencyRecordSearchRequest request) {
         ResidencyRecordSearchRequest filter = request == null ? ResidencyRecordSearchRequest.defaults() : request;
         return ResponseEntity.ok(residencyRecordService.getRecords(
-                filter.page(), filter.size(), filter.studentId(), filter.keyword(), filter.recordType(), filter.schoolYear()));
+                filter.page(), filter.size(), filter.studentId(), filter.keyword(), filter.recordType(), filter.schoolYear(),
+                filter.sortBy(), filter.sortDirection()));
     }
 
     /** Số hồ sơ theo từng loại (tất cả, vào ở mới, chuyển phòng, trả phòng) với cùng bộ lọc. */

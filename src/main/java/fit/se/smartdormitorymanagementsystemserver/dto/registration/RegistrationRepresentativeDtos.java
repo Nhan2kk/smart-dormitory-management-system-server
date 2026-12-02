@@ -23,7 +23,9 @@ public final class RegistrationRepresentativeDtos {
       @Min(1) @Max(100) int size,
       String studentName,
       String campaign,
-      String room) {}
+      String room,
+      String sortBy,
+      String sortDirection) {}
 
   /** Một phòng kèm thành viên và trưởng phòng hiện tại. */
   public record Row(

@@ -216,7 +216,7 @@ public class ResidencyRecordService {
     @Transactional(readOnly = true)
     public PageResponse<ResidencyRecordResponse> getRecords(
             int page, int size, String studentId, String keyword, String recordTypeValue) {
-        return getRecords(page, size, studentId, keyword, recordTypeValue, null);
+        return getRecords(page, size, studentId, keyword, recordTypeValue, null, null, null);
     }
 
     /**
@@ -227,12 +227,25 @@ public class ResidencyRecordService {
      */
     @Transactional(readOnly = true)
     public PageResponse<ResidencyRecordResponse> getRecords(
-            int page, int size, String studentId, String keyword, String recordTypeValue, String schoolYear) {
+            int page,
+            int size,
+            String studentId,
+            String keyword,
+            String recordTypeValue,
+            String schoolYear,
+            String sortBy,
+            String sortDirection) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải nằm trong khoảng 1 đến 100");
         }
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "effectiveDate"));
+        var pageable = PageRequest.of(page, size, ListSort.resolve(sortBy, sortDirection, Map.of(
+                "id", "code",
+                "student", "studentCode",
+                "type", "recordType",
+                "location", "bed.room.code",
+                "effectiveDate", "effectiveDate",
+                "expectedEndDate", "expectedEndDate"), Sort.by(Sort.Direction.DESC, "effectiveDate")));
         Specification<ResidencyRecord> specification =
                 filter(studentId, keyword, schoolYear).and(typeFilter(parseRecordType(recordTypeValue)));
         Page<ResidencyRecord> records = residencyRecordRepository.findAll(specification, pageable);

@@ -22,6 +22,11 @@ import org.springframework.stereotype.Service;
 public class ObservabilityService {
     private static final Set<String> EVENT_TYPES = Set.of("REDIS_UNAVAILABLE", "REDIS_RECOVERED");
     private static final Set<String> LEVELS = Set.of("DEBUG", "INFO", "WARN", "ERROR", "UNKNOWN");
+    /** Khóa cột bảng sự kiện / bảng log Redis → trường trong MongoDB. */
+    private static final Map<String, String> EVENT_SORT =
+            Map.of("time", "occurredAt", "type", "eventType", "api", "apiKey", "detail", "message");
+    private static final Map<String, String> LOG_SORT =
+            Map.of("time", "occurredAt", "level", "level", "instance", "instance", "message", "message");
     private final Optional<ObservabilityMongoStore> store;
     private final ObservabilityProperties properties;
     private final ReadRateLimitProperties rateLimit;
@@ -44,7 +49,7 @@ public class ObservabilityService {
         var query = query(input, false);
         var source = requiredStore();
         try {
-            var content = source.search(ObservabilityMongoStore.EVENTS, query.filter(), query.page(), query.size())
+            var content = source.search(ObservabilityMongoStore.EVENTS, query.filter(), query.sort(), query.page(), query.size())
                     .stream().map(this::event).toList();
             return page(content, query, source.count(ObservabilityMongoStore.EVENTS, query.filter()));
         } catch (RuntimeException failure) { throw storageUnavailable(); }
@@ -55,7 +60,8 @@ public class ObservabilityService {
         var query = query(input, true);
         var source = requiredStore();
         try {
-            var content = source.search(ObservabilityMongoStore.REDIS_LOGS, query.filter(), query.page(), query.size())
+            var content = source.search(
+                    ObservabilityMongoStore.REDIS_LOGS, query.filter(), query.sort(), query.page(), query.size())
                     .stream().map(this::redisLog).toList();
             return page(content, query, source.count(ObservabilityMongoStore.REDIS_LOGS, query.filter()));
         } catch (RuntimeException failure) { throw storageUnavailable(); }
@@ -150,7 +156,23 @@ public class ObservabilityService {
             var pattern = Pattern.compile(Pattern.quote(request.keyword().trim()), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
             filters.add(logs ? regex("message", pattern) : or(regex("apiKey", pattern), regex("message", pattern)));
         }
-        return new QuerySpec(and(filters), page, size);
+        return new QuerySpec(and(filters), sort(request, logs ? LOG_SORT : EVENT_SORT), page, size);
+    }
+
+    /** Thứ tự theo cột bảng; mặc định mới nhất trước. Khóa hoặc chiều lạ trả 400. */
+    private Bson sort(Search request, Map<String, String> columns) {
+        if (request.sortBy() == null || request.sortBy().isBlank()) {
+            return com.mongodb.client.model.Sorts.descending("occurredAt", "_id");
+        }
+        String field = columns.get(request.sortBy());
+        if (field == null) throw new ApiException(HttpStatus.BAD_REQUEST, "Cột sắp xếp không hợp lệ");
+        String direction = request.sortDirection() == null ? "asc" : request.sortDirection();
+        if (!direction.equalsIgnoreCase("asc") && !direction.equalsIgnoreCase("desc")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chiều sắp xếp không hợp lệ");
+        }
+        return direction.equalsIgnoreCase("desc")
+                ? com.mongodb.client.model.Sorts.descending(field, "_id")
+                : com.mongodb.client.model.Sorts.ascending(field, "_id");
     }
 
     /** Thêm điều kiện bằng nếu giá trị có. */
@@ -204,5 +226,5 @@ public class ObservabilityService {
     }
 
     /** Bộ lọc và phân trang đã kiểm tra. */
-    private record QuerySpec(Bson filter, int page, int size) {}
+    private record QuerySpec(Bson filter, Bson sort, int page, int size) {}
 }

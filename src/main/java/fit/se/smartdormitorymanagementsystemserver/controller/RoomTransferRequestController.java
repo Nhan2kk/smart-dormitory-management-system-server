@@ -51,7 +51,8 @@ public class RoomTransferRequestController {
             @RequestBody(required = false) RoomTransferRequestSearchRequest request) {
         RoomTransferRequestSearchRequest filter = request == null ? RoomTransferRequestSearchRequest.defaults() : request;
         return ResponseEntity.ok(service.search(filter.page(), filter.size(), filter.keyword(), filter.status(),
-                filter.currentBuilding(), filter.desiredBuilding(), filter.fromDate(), filter.toDate()));
+                filter.currentBuilding(), filter.desiredBuilding(), filter.fromDate(), filter.toDate(),
+                filter.sortBy(), filter.sortDirection()));
     }
 
     /** Xem trước chênh lệch tiền phòng giữa phòng cũ và phòng mới. */

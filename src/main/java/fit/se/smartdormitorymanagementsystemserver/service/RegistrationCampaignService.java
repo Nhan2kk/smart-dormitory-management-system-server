@@ -26,6 +26,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.RegistrationStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.Building;
+import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignAudience;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignBuildingQuota;
@@ -71,7 +72,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class RegistrationCampaignService {
     /** Mã nhóm đối tượng áp dụng cho mọi khóa (dữ liệu cũ / đợt không giới hạn khóa). */
     public static final String ALL_AUDIENCE = "ALL";
-    static final List<RegistrationStatus> OCCUPYING_STATUSES =
+    /** Trạng thái đơn đang giữ chỉ tiêu: số "đã đăng ký" của đợt trên giao diện đếm theo nhóm này. */
+    public static final List<RegistrationStatus> OCCUPYING_STATUSES =
             List.of(RegistrationStatus.PENDING_PAYMENT, RegistrationStatus.PAID, RegistrationStatus.APPROVED);
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
@@ -304,8 +306,38 @@ public class RegistrationCampaignService {
                 spec = spec.and(statusSpecification(filterStatus, now));
             }
         }
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "registrationStart"));
-        return PageResponse.from(campaignRepository.findAll(spec, pageable).map(this::toResponse));
+        String sortBy = request == null ? null : request.sortBy();
+        String sortDirection = request == null ? null : request.sortDirection();
+        var plan = computedSort(now).plan(spec, page, size, sortBy, sortDirection,
+                () -> ListSort.resolve(sortBy, sortDirection, Map.of(
+                        "code", "code",
+                        "name", "name",
+                        "registrationTime", "registrationStart",
+                        "stayTerm", "stayStartDate",
+                        "quota", "totalQuota"),
+                        Sort.by(Sort.Direction.DESC, "registrationStart")));
+        return PageResponse.from(campaignRepository.findAll(plan.specification(), plan.pageable()).map(this::toResponse));
+    }
+
+    /**
+     * Cột tính toán của bảng đợt đăng ký: số lượt đang chiếm suất và trạng thái suy ra tại {@code now}
+     * (sắp mở → đang mở → đã đóng → đã hủy).
+     */
+    private ComputedSort<RegistrationCampaign> computedSort(OffsetDateTime now) {
+        return new ComputedSort<RegistrationCampaign>()
+                .with("registered", (root, query, cb) -> {
+                    var sub = query.subquery(Long.class);
+                    var registration = sub.from(Registration.class);
+                    return sub.select(cb.count(registration)).where(
+                            cb.equal(registration.get("campaign"), root),
+                            registration.get("status").in(OCCUPYING_STATUSES));
+                })
+                .with("status", (root, query, cb) -> cb.<Integer>selectCase()
+                        .when(cb.isNotNull(root.get("cancelledAt")), 3)
+                        .when(cb.or(cb.isNotNull(root.get("closedEarlyAt")),
+                                cb.lessThanOrEqualTo(root.get("registrationEnd"), now)), 2)
+                        .when(cb.greaterThan(root.get("registrationStart"), now), 0)
+                        .otherwise(1));
     }
 
     // ---- Dùng chung với RegistrationService / RegistrationCampaignService ----

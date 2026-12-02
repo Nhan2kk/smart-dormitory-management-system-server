@@ -11,6 +11,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
 import fit.se.smartdormitorymanagementsystemserver.service.IotIncidentService;
+import fit.se.smartdormitorymanagementsystemserver.service.ListSort;
 import jakarta.validation.Valid;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -47,13 +48,17 @@ public class IotIncidentManagementController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String roomCode,
             @RequestParam(required = false) IotIncidentStatus status,
-            @RequestParam(required = false) IotIncidentSeverity severity) {
+            @RequestParam(required = false) IotIncidentSeverity severity,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
 
         int targetPage = page;
         int targetSize = size;
         String targetRoomCode = roomCode;
         IotIncidentStatus targetStatus = status;
         IotIncidentSeverity targetSeverity = severity;
+        String targetSortBy = sortBy;
+        String targetSortDirection = sortDirection;
 
         try {
             if (body != null) {
@@ -66,12 +71,14 @@ public class IotIncidentManagementController {
                 if (body.get("severity") != null) {
                     targetSeverity = IotIncidentSeverity.valueOf(String.valueOf(body.get("severity")));
                 }
+                if (body.get("sortBy") != null) targetSortBy = String.valueOf(body.get("sortBy"));
+                if (body.get("sortDirection") != null) targetSortDirection = String.valueOf(body.get("sortDirection"));
             }
         } catch (IllegalArgumentException exception) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Bộ lọc sự cố IoT không hợp lệ");
         }
 
-        Pageable pageable = incidentPage(targetPage, targetSize);
+        Pageable pageable = incidentPage(targetPage, targetSize, targetSortBy, targetSortDirection);
         return ResponseEntity.ok(iotIncidentService.searchIncidents(targetRoomCode, targetStatus, targetSeverity, pageable));
     }
 
@@ -102,10 +109,21 @@ public class IotIncidentManagementController {
     }
 
     /** Trang kết quả sự cố mới nhất trước; trang âm hoặc kích thước ngoài 1–100 bị từ chối. */
-    private Pageable incidentPage(int page, int size) {
+    /**
+     * Trang sự cố; sắp theo cột bảng nếu có. Cột mức độ sắp theo điểm rủi ro vì mức độ được suy ra
+     * từ điểm này, nên thứ tự đúng nghĩa (thấp → nghiêm trọng) thay vì thứ tự chữ cái của enum.
+     */
+    private Pageable incidentPage(int page, int size, String sortBy, String sortDirection) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Trang hoặc số dòng sự cố IoT không hợp lệ");
         }
-        return PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return PageRequest.of(page, size, ListSort.resolve(sortBy, sortDirection, Map.of(
+                "roomCode", "roomCode",
+                "type", "type",
+                "severity", "riskScore",
+                "riskScore", "riskScore",
+                "status", "status",
+                "occurrenceCount", "occurrenceCount",
+                "lastDetectedAt", "lastDetectedAt"), Sort.by(Sort.Direction.DESC, "createdAt")));
     }
 }

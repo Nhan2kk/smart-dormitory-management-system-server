@@ -292,13 +292,24 @@ public class RoomCheckoutRequestService {
     @Transactional
     public PageResponse<RoomCheckoutRequestResponse> search(
             int page, int size, String keyword, String status, String buildingId, String roomId) {
-        return search(page, size, keyword, status, buildingId, roomId, null);
+        return search(page, size, keyword, status, buildingId, roomId, null, null, null);
     }
 
-    /** {@code requestType}: normal | term_end | all/null. */
+    /**
+     * {@code requestType}: normal | term_end | all/null. Không có {@code sortBy} thì xếp theo mức ưu
+     * tiên trạng thái; có thì theo cột bảng (cột trạng thái vẫn theo mức ưu tiên, xuôi hoặc ngược).
+     */
     @Transactional
     public PageResponse<RoomCheckoutRequestResponse> search(
-            int page, int size, String keyword, String status, String buildingId, String roomId, String requestType) {
+            int page,
+            int size,
+            String keyword,
+            String status,
+            String buildingId,
+            String roomId,
+            String requestType,
+            String sortBy,
+            String sortDirection) {
         currentUserService.requireStaff();
         validatePage(page, size);
         var pageable = PageRequest.of(page, size);
@@ -308,11 +319,29 @@ public class RoomCheckoutRequestService {
         if (type != null) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("requestType"), type));
         }
-        specification = specification.and(RequestStatusOrder.byPriority(
-                RoomCheckoutStatus.PENDING, RoomCheckoutStatus.INSPECTION_SCHEDULED, RoomCheckoutStatus.INSPECTED, RoomCheckoutStatus.AWAITING_SETTLEMENT, RoomCheckoutStatus.APPROVED, RoomCheckoutStatus.EXPIRED, RoomCheckoutStatus.REJECTED));
+        specification = specification.and(order(sortBy, sortDirection));
         var result = requestRepository.findAll(specification, pageable);
         locations.prefetch(result.getContent().stream().map(RoomCheckoutRequest::getLocationSnapshot).toList());
         return PageResponse.from(result.map(this::syncSettlement).map(this::toResponse));
+    }
+
+    /** Thứ tự danh sách: mặc định và cột trạng thái theo mức ưu tiên xử lý; cột khác theo trường dữ liệu. */
+    private static Specification<RoomCheckoutRequest> order(String sortBy, String sortDirection) {
+        RoomCheckoutStatus[] priority = {
+            RoomCheckoutStatus.PENDING, RoomCheckoutStatus.INSPECTION_SCHEDULED, RoomCheckoutStatus.INSPECTED,
+            RoomCheckoutStatus.AWAITING_SETTLEMENT, RoomCheckoutStatus.APPROVED, RoomCheckoutStatus.EXPIRED,
+            RoomCheckoutStatus.REJECTED
+        };
+        if (sortBy == null || sortBy.isBlank()) return RequestStatusOrder.byPriority(priority);
+        if (sortBy.equals("status")) {
+            return RequestStatusOrder.byRank("status", RequestStatusOrder.isDescending(sortDirection), priority);
+        }
+        return RequestStatusOrder.byColumn(sortBy, sortDirection, Map.of(
+                "id", "id",
+                "student", "studentCode",
+                "currentRoom", "bed.room.code",
+                "expectedDate", "expectedCheckoutDate",
+                "submittedAt", "submittedAt"));
     }
 
     /** Danh sách tài sản phòng đang ở để BQL kiểm tra tài sản, kèm tình trạng sinh viên đã ghi nhận lúc nhận phòng. */

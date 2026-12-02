@@ -20,6 +20,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -65,6 +66,24 @@ public class RegulationService {
     public PageResponse<RegulationDocumentResponse> list(
             int page, int size, String keyword, String categoryId, RegulationStatus status) {
         return list(page, size, keyword, categoryId, status, Sort.by(Sort.Direction.DESC, "updatedAt"));
+    }
+
+    /** Danh sách quy định, sắp theo cột bảng quản lý (tiêu đề, danh mục, cập nhật, trạng thái) nếu có. */
+    @Transactional(readOnly = true)
+    public PageResponse<RegulationDocumentResponse> list(
+            int page,
+            int size,
+            String keyword,
+            String categoryId,
+            RegulationStatus status,
+            String sortBy,
+            String sortDirection) {
+        Sort sort = ListSort.resolve(sortBy, sortDirection, Map.of(
+                "title", "title",
+                "category", "category.name",
+                "updated", "updatedAt",
+                "status", "status"), Sort.by(Sort.Direction.DESC, "updatedAt"));
+        return list(page, size, keyword, categoryId, status, sort);
     }
 
     /** Danh sách văn bản theo bộ lọc với thứ tự sắp xếp cho trước. */

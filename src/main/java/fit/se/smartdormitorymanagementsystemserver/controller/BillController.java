@@ -38,6 +38,7 @@ public class BillController {
     public ResponseEntity<PageResponse<BillResponse>> search(@RequestBody(required = false) BillSearchRequest request) {
         BillSearchRequest filter = request == null ? BillSearchRequest.defaults() : request;
         return ResponseEntity.ok(service.search(
-                filter.page(), filter.size(), filter.studentId(), filter.status(), filter.billType(), filter.keyword()));
+                filter.page(), filter.size(), filter.studentId(), filter.status(), filter.billType(), filter.keyword(),
+                filter.sortBy(), filter.sortDirection()));
     }
 }

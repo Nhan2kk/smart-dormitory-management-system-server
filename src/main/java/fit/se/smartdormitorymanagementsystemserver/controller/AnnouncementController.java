@@ -41,8 +41,10 @@ public class AnnouncementController {
     public ResponseEntity<PageResponse<AnnouncementResponse>> getAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String status) {
-        return ResponseEntity.ok(announcementService.getAll(page, size, status));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
+        return ResponseEntity.ok(announcementService.getAll(page, size, status, sortBy, sortDirection));
     }
 
     /** Chi tiết một thông báo. */
@@ -77,8 +79,10 @@ public class AnnouncementController {
     public ResponseEntity<PageResponse<AnnouncementRecipientResponse>> getRecipients(
             @PathVariable String id,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(recipientDirectory.getRecipients(id, page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
+        return ResponseEntity.ok(recipientDirectory.getRecipients(id, page, size, sortBy, sortDirection));
     }
 
     /** Tạo thông báo nháp. */

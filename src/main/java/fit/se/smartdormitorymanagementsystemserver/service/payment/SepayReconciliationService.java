@@ -26,6 +26,7 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import fit.se.smartdormitorymanagementsystemserver.service.ListSort;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -88,6 +89,13 @@ public class SepayReconciliationService {
     /** Giao dịch SePay theo trạng thái xử lý và từ khóa, kèm thông tin khoản đã khớp. */
     @Transactional(readOnly = true)
     public PageResponse<SepayReconciliationResponse> search(Integer page, Integer size, String status, String keyword) {
+        return search(page, size, status, keyword, null, null);
+    }
+
+    /** Như trên, sắp theo cột bảng đối soát (giao dịch, mã thanh toán, số tiền, trạng thái, lý do) nếu có. */
+    @Transactional(readOnly = true)
+    public PageResponse<SepayReconciliationResponse> search(
+            Integer page, Integer size, String status, String keyword, String sortBy, String sortDirection) {
         currentUser.requireStaff();
         int pageIndex = page == null ? 0 : page;
         int pageSize = size == null ? 20 : size;
@@ -96,7 +104,12 @@ public class SepayReconciliationService {
         }
         Page<SepayTransaction> found = transactions.findAll(
                 specification(parseStatus(status), keyword),
-                PageRequest.of(pageIndex, pageSize, Sort.by(Sort.Direction.DESC, "receivedAt")));
+                PageRequest.of(pageIndex, pageSize, ListSort.resolve(sortBy, sortDirection, Map.of(
+                        "transaction", "receivedAt",
+                        "paymentCode", "code",
+                        "amount", "transferAmount",
+                        "status", "processingStatus",
+                        "reason", "reviewReason"), Sort.by(Sort.Direction.DESC, "receivedAt"))));
         return PageResponse.from(enrich(found));
     }
 

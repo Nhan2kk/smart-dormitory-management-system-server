@@ -46,6 +46,15 @@ import org.springframework.transaction.annotation.Transactional;
 /** Quản lý phòng và giường: tra cứu, tạo, sửa (đổi sức chứa), xóa, trạng thái giường và người đang ở. */
 @Service
 public class RoomService {
+    /** Cột tính toán của bảng phòng: sĩ số = số giường đang có sinh viên ở (OCCUPIED). */
+    private static final ComputedSort<Room> COMPUTED_SORT = new ComputedSort<Room>()
+            .with("occupants", (root, query, cb) -> {
+                var sub = query.subquery(Long.class);
+                var bed = sub.from(Bed.class);
+                return sub.select(cb.count(bed)).where(
+                        cb.equal(bed.get("room"), root), cb.equal(bed.get("status"), BedStatus.OCCUPIED));
+            });
+
     private final EntityReferenceResolver references;
     private final RoomRepository roomRepository;
     private final BuildingRepository buildingRepository;
@@ -102,13 +111,14 @@ public class RoomService {
         String normalizedBuildingId = normalize(buildingId);
         String normalizedFloorId = normalize(floorId);
         RoomStatus status = parseStatus(statusValue);
-        var pageable = PageRequest.of(page, size, FacilitySort.resolve(
-                sortBy, sortDirection, Map.of(
-                        "code", "code", "type", "type", "capacity", "capacity",
-                        "price", "price", "status", "status")));
         Specification<Room> specification = buildSpecification(
                 normalizedKeyword, normalizedBuildingId, normalizedFloorId, status);
-        return PageResponse.from(roomRepository.findAll(specification, pageable).map(this::toResponse));
+        var plan = COMPUTED_SORT.plan(specification, page, size, sortBy, sortDirection,
+                () -> FacilitySort.resolve(sortBy, sortDirection, Map.of(
+                        "code", "code", "type", "type", "capacity", "capacity",
+                        "price", "price", "status", "status")));
+        return PageResponse.from(
+                roomRepository.findAll(plan.specification(), plan.pageable()).map(this::toResponse));
     }
 
     /** Chi tiết phòng kèm giường. */

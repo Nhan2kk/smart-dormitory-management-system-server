@@ -7,6 +7,7 @@ package fit.se.smartdormitorymanagementsystemserver.dto.payment;
  * @param chargeType registration | maintenanceCost | checkoutSettlement | roomTransferSettlement
  * @param method     transfer | cash | other (chỉ dùng cho giao dịch)
  * @param dateFrom   yyyy-MM-dd theo giờ Việt Nam; khoản phải thu lọc theo ngày tạo, giao dịch theo ngày thanh toán
+ * @param sortBy     khóa cột bảng để sắp xếp; bỏ trống thì mới nhất trước
  */
 public record PaymentLedgerSearchRequest(
         Integer page,
@@ -17,4 +18,6 @@ public record PaymentLedgerSearchRequest(
         String building,
         String method,
         String dateFrom,
-        String dateTo) {}
+        String dateTo,
+        String sortBy,
+        String sortDirection) {}

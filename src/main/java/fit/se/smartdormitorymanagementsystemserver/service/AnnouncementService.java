@@ -43,6 +43,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class AnnouncementService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AnnouncementService.class);
+    /** Khóa cột bảng quản lý thông báo được phép sắp xếp, ánh xạ sang trường lưu trữ. */
+    private static final Map<String, String> ANNOUNCEMENT_SORT = Map.of(
+            "code", "code",
+            "title", "title",
+            "audience", "audience",
+            "sendAt", "publishedAt",
+            "sender", "createdByName",
+            "status", "status");
     private static final DateTimeFormatter CODE_DATE =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
 
@@ -176,11 +184,13 @@ public class AnnouncementService {
         return AnnouncementResponse.from(findOrThrow(id));
     }
 
-    /** Danh sách thông báo theo trạng thái, mới nhất trước. */
-    public PageResponse<AnnouncementResponse> getAll(int page, int size, String statusValue) {
+    /** Danh sách thông báo theo trạng thái; mặc định mới nhất trước, sắp xếp theo cột bảng nếu có. */
+    public PageResponse<AnnouncementResponse> getAll(
+            int page, int size, String statusValue, String sortBy, String sortDirection) {
         requireManager();
         validatePage(page, size);
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        var pageable = PageRequest.of(page, size, ListSort.resolve(sortBy, sortDirection, ANNOUNCEMENT_SORT,
+                Sort.by(Sort.Direction.DESC, "createdAt")));
         if (statusValue == null || statusValue.isBlank() || statusValue.equalsIgnoreCase("all")) {
             return PageResponse.from(announcementRepository.findAll(pageable).map(AnnouncementResponse::from));
         }

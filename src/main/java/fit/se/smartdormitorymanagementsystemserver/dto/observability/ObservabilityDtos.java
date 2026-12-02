@@ -19,9 +19,13 @@ public final class ObservabilityDtos {
             @Size(max = 40) String eventType,
             @Size(max = 20) String level,
             @Size(max = 100) String instance,
-            @Size(max = 100) String keyword) {
+            @Size(max = 100) String keyword,
+            @Size(max = 40) String sortBy,
+            @Size(max = 4) String sortDirection) {
         /** Bộ lọc mặc định khi client không gửi body (trang đầu, kích thước mặc định). */
-        public static Search defaults() { return new Search(null, null, null, null, null, null, null, null, null); }
+        public static Search defaults() {
+            return new Search(null, null, null, null, null, null, null, null, null, null, null);
+        }
     }
 
     /** Một sự kiện kết nối Redis (mất kết nối/kết nối lại) kèm API đang gọi khi phát hiện. */

@@ -45,7 +45,7 @@ public class SupportMaintenanceRequestController {
         SupportMaintenanceRequestSearchRequest filter =
                 request == null ? SupportMaintenanceRequestSearchRequest.defaults() : request;
         return ResponseEntity.ok(service.search(filter.page(), filter.size(), filter.keyword(), filter.status(),
-                filter.priority(), filter.issueType(), filter.buildingId()));
+                filter.priority(), filter.issueType(), filter.buildingId(), filter.sortBy(), filter.sortDirection()));
     }
 
     /** Tiếp nhận yêu cầu và phân công xử lý. */

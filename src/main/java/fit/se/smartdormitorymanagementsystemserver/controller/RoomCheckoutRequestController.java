@@ -50,7 +50,7 @@ public class RoomCheckoutRequestController {
             @RequestBody(required = false) RoomCheckoutRequestSearchRequest request) {
         RoomCheckoutRequestSearchRequest filter = request == null ? RoomCheckoutRequestSearchRequest.defaults() : request;
         return ResponseEntity.ok(service.search(filter.page(), filter.size(), filter.keyword(), filter.status(),
-                filter.building(), filter.room(), filter.requestType()));
+                filter.building(), filter.room(), filter.requestType(), filter.sortBy(), filter.sortDirection()));
     }
 
     /** Danh sách tài sản trong phòng cần kiểm tra khi trả phòng. */

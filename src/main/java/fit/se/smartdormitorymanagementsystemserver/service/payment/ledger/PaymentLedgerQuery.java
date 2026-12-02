@@ -35,7 +35,7 @@ public class PaymentLedgerQuery {
     /** Kiểm tra và chuẩn hóa bộ lọc sổ thu (trạng thái, loại, khoảng ngày, từ khóa, phân trang). */
     public PaymentLedgerQuery(PaymentLedgerSearchRequest request) {
         PaymentLedgerSearchRequest value = request == null
-                ? new PaymentLedgerSearchRequest(null, null, null, null, null, null, null, null, null) : request;
+                ? new PaymentLedgerSearchRequest(null, null, null, null, null, null, null, null, null, null, null) : request;
         page = value.page() == null ? 0 : value.page();
         size = value.size() == null ? 20 : value.size();
         if (page < 0 || size < 1 || size > 100) {

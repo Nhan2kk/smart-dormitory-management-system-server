@@ -43,7 +43,8 @@ public class RegulationController {
     @PostMapping("/search")
     public PageResponse<RegulationDocumentResponse> list(@RequestBody(required = false) RegulationSearchRequest request) {
         RegulationSearchRequest filter = request == null ? RegulationSearchRequest.defaults() : request;
-        return service.list(filter.page(), filter.size(), filter.keyword(), filter.categoryId(), filter.status());
+        return service.list(filter.page(), filter.size(), filter.keyword(), filter.categoryId(), filter.status(),
+                filter.sortBy(), filter.sortDirection());
     }
 
     /** Chi tiết một văn bản nội quy. */

@@ -88,7 +88,8 @@ public class AssetService {
         var pageable = PageRequest.of(page, size, FacilitySort.resolve(
                 sortBy, sortDirection, Map.of(
                         "code", "code", "name", "name", "type", "type",
-                        "condition", "condition", "status", "status")));
+                        "condition", "condition", "status", "status",
+                        "location", "building.name,room.code")));
         Specification<Asset> specification = buildSpecification(
                 normalize(keyword),
                 normalize(buildingId),

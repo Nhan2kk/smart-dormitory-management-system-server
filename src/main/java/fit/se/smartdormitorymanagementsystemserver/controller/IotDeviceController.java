@@ -39,13 +39,17 @@ public class IotDeviceController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String buildingCode,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
 
         int targetPage = page;
         int targetSize = size;
         String targetKeyword = keyword;
         String targetBuildingCode = buildingCode;
         String targetStatus = status;
+        String targetSortBy = sortBy;
+        String targetSortDirection = sortDirection;
 
         if (body != null) {
             if (body.get("page") != null) targetPage = Integer.parseInt(String.valueOf(body.get("page")));
@@ -53,9 +57,13 @@ public class IotDeviceController {
             if (body.get("keyword") != null) targetKeyword = String.valueOf(body.get("keyword"));
             if (body.get("buildingCode") != null) targetBuildingCode = String.valueOf(body.get("buildingCode"));
             if (body.get("status") != null) targetStatus = String.valueOf(body.get("status"));
+            if (body.get("sortBy") != null) targetSortBy = String.valueOf(body.get("sortBy"));
+            if (body.get("sortDirection") != null) targetSortDirection = String.valueOf(body.get("sortDirection"));
         }
 
-        return ResponseEntity.ok(iotDeviceService.getDevices(targetPage, targetSize, targetKeyword, targetBuildingCode, targetStatus));
+        return ResponseEntity.ok(iotDeviceService.getDevices(
+                targetPage, targetSize, targetKeyword, targetBuildingCode, targetStatus, targetSortBy,
+                targetSortDirection));
     }
 
     /** Thống kê số thiết bị theo trạng thái (online, offline, cảnh báo). */

@@ -78,6 +78,27 @@ public class RegistrationService {
             List.of(RegistrationStatus.PENDING_PAYMENT, RegistrationStatus.PAID, RegistrationStatus.APPROVED);
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
+    /**
+     * Cột tính toán của bảng người đại diện: tên người đại diện phòng (tài khoản điện nước phòng) và
+     * sinh viên có đang ở giường của phòng hay không (đang ở trước khi tăng dần).
+     */
+    private static final ComputedSort<Registration> REPRESENTATIVE_SORT = new ComputedSort<Registration>()
+            .with("representative", (root, query, cb) -> {
+                var sub = query.subquery(String.class);
+                var account = sub.from(RoomUtilityAccount.class);
+                return sub.select(account.get("representative").get("fullName"))
+                        .where(cb.equal(account.get("room"), root.get("bed").get("room")));
+            })
+            .with("resident", (root, query, cb) -> {
+                var sub = query.subquery(Integer.class);
+                var bed = sub.from(Bed.class);
+                sub.select(cb.literal(1)).where(
+                        cb.equal(bed.get("room"), root.get("bed").get("room")),
+                        cb.equal(bed.get("status"), BedStatus.OCCUPIED),
+                        cb.equal(bed.get("student"), root.get("student")));
+                return cb.<Integer>selectCase().when(cb.exists(sub), 0).otherwise(1);
+            });
+
     private final RegistrationRepository registrationRepository;
     private final RegistrationCampaignRepository campaignRepository;
     private final RegistrationCampaignAudienceRepository campaignAudienceRepository;
@@ -884,13 +905,27 @@ public class RegistrationService {
             predicates.add(cb.equal(root.get("bed").get("room").get("id"), request.room()));
           return cb.and(predicates.toArray(Predicate[]::new));
         };
-    var page =
-        registrationRepository.findAll(
+    var plan =
+        REPRESENTATIVE_SORT.plan(
             spec,
-            PageRequest.of(
-                request.page(),
-                request.size(),
-                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"))));
+            request.page(),
+            request.size(),
+            request.sortBy(),
+            request.sortDirection(),
+            () ->
+                ListSort.resolve(
+                    request.sortBy(),
+                    request.sortDirection(),
+                    Map.of(
+                        "studentCode", "student.studentCode",
+                        "studentName", "student.fullName",
+                        "campaign", "campaign.code",
+                        "stayTerm", "stayStartDate",
+                        "room", "bed.room.code",
+                        "bed", "bed.code",
+                        "status", "status"),
+                    Sort.by(Sort.Direction.DESC, "createdAt")));
+    var page = registrationRepository.findAll(plan.specification(), plan.pageable());
     var studentMap = new HashMap<String, Student>();
     studentRepository
         .findAllById(page.getContent().stream().map(Registration::studentId).distinct().toList())

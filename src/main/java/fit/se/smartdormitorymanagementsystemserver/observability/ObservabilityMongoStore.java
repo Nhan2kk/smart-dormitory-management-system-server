@@ -83,9 +83,14 @@ public class ObservabilityMongoStore implements AutoCloseable {
 
     /** Tìm bản ghi trong collection giám sát theo bộ lọc, mới nhất trước, phân trang. */
     public List<Document> search(String collection, Bson filter, int page, int size) {
+        return search(collection, filter, Sorts.descending("occurredAt", "_id"), page, size);
+    }
+
+    /** Tìm bản ghi theo bộ lọc với thứ tự cho trước, phân trang (giới hạn thời gian chờ). */
+    public List<Document> search(String collection, Bson filter, Bson sort, int page, int size) {
         checkCollection(collection);
         return database.getCollection(collection).find(filter)
-                .sort(Sorts.descending("occurredAt", "_id")).skip(page * size).limit(size)
+                .sort(sort).skip(page * size).limit(size)
                 .maxTime(1500, TimeUnit.MILLISECONDS).into(new ArrayList<>());
     }
 

@@ -9,4 +9,6 @@ public record RegistrationCampaignSearchRequest(
         String keyword,
         String status,
         LocalDate fromDate,
-        LocalDate toDate) {}
+        LocalDate toDate,
+        String sortBy,
+        String sortDirection) {}

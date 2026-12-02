@@ -83,7 +83,7 @@ public class EmployeeService {
     /** Danh sách nhân viên phân trang, không lọc. */
     @Transactional(readOnly = true)
     public PageResponse<EmployeeResponse> getEmployees(int page, int size) {
-        return search(new Search(page, size, null, null, null, null, null));
+        return search(new Search(page, size, null, null, null, null, null, null, null));
     }
 
     /** Tìm theo mã/tên/username, lọc trạng thái/vai trò/chức vụ/tòa phụ trách; không trả hồ sơ đã xóa mềm. */
@@ -92,7 +92,10 @@ public class EmployeeService {
         if (request.page() < 0 || request.size() < 1 || request.size() > 100) {
             throw badRequest("Phân trang không hợp lệ", "INVALID_PAGE");
         }
-        var page = PageRequest.of(request.page(), request.size(), Sort.by(Sort.Direction.DESC, "createdAt"));
+        var page = PageRequest.of(request.page(), request.size(), ListSort.resolve(
+                request.sortBy(), request.sortDirection(), Map.of(
+                        "code", "employeeCode", "name", "fullName", "role", "role", "status", "status"),
+                Sort.by(Sort.Direction.DESC, "createdAt")));
         return PageResponse.from(employees.findAll(filter(request), page).map(EmployeeResponse::from));
     }
 

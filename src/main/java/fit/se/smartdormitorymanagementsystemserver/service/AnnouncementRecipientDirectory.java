@@ -12,7 +12,9 @@ import fit.se.smartdormitorymanagementsystemserver.models.notification.Notify;
 import fit.se.smartdormitorymanagementsystemserver.repository.AnnouncementRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.NotifyRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.UserRepository;
+import java.text.Collator;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -20,6 +22,7 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,6 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class AnnouncementRecipientDirectory {
+    /** So chuỗi theo thứ tự tiếng Việt, giá trị rỗng xếp cuối. */
+    private static final Comparator<String> NULLS_LAST_TEXT =
+            Comparator.nullsLast(Collator.getInstance(Locale.forLanguageTag("vi-VN"))::compare);
+
     private final AnnouncementRepository announcementRepository;
     private final NotifyRepository notifyRepository;
     private final UserRepository userRepository;
@@ -50,14 +57,21 @@ public class AnnouncementRecipientDirectory {
         this.audienceResolver = audienceResolver;
     }
 
-    /** Người nhận của thông báo: đã gửi thì lấy từ lịch sử gửi, chưa gửi thì tính theo đối tượng nhận. */
+    /**
+     * Người nhận của thông báo: đã gửi thì lấy từ lịch sử gửi, chưa gửi thì tính theo đối tượng nhận.
+     * Sắp xếp theo cột bảng (mã, họ tên, vai trò, trạng thái, thời điểm đọc) khi có {@code sortBy}.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<AnnouncementRecipientResponse> getRecipients(String announcementId, int page, int size) {
+    public PageResponse<AnnouncementRecipientResponse> getRecipients(
+            String announcementId, int page, int size, String sortBy, String sortDirection) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "page phải từ 0 và size phải từ 1 đến 100");
         }
         Announcement announcement = announcementRepository.findById(announcementId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy thông báo"));
+        if (sortBy != null && !sortBy.isBlank()) {
+            return sortedRecipients(announcement, page, size, recipientOrder(sortBy, sortDirection));
+        }
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "createdAt"));
         Page<Notify> deliveries = notifyRepository.findBySourceTypeAndSourceId(
                 NotifySourceType.ANNOUNCEMENT, announcementId, pageable);
@@ -65,6 +79,51 @@ public class AnnouncementRecipientDirectory {
             return PageResponse.from(delivered(deliveries));
         }
         return PageResponse.from(planned(announcement, PageRequest.of(page, size)));
+    }
+
+    /**
+     * Toàn bộ người nhận (đã gửi hoặc dự kiến) sắp theo cột rồi cắt trang. Thông tin họ tên, vai trò
+     * nằm ở bảng người dùng còn lịch sử gửi ở kho thông báo, nên phải ghép trước khi sắp xếp.
+     */
+    private PageResponse<AnnouncementRecipientResponse> sortedRecipients(
+            Announcement announcement, int page, int size, Comparator<AnnouncementRecipientResponse> order) {
+        Page<Notify> deliveries = notifyRepository.findBySourceTypeAndSourceId(
+                NotifySourceType.ANNOUNCEMENT, announcement.getId(), Pageable.unpaged());
+        List<AnnouncementRecipientResponse> all = deliveries.getTotalElements() > 0
+                ? delivered(deliveries).getContent()
+                : planned(announcement, PageRequest.of(0, Integer.MAX_VALUE)).getContent();
+        List<AnnouncementRecipientResponse> sorted = all.stream().sorted(order).toList();
+        int from = Math.min(page * size, sorted.size());
+        int to = Math.min(from + size, sorted.size());
+        return PageResponse.from(new PageImpl<>(sorted.subList(from, to), PageRequest.of(page, size), sorted.size()));
+    }
+
+    /** Thứ tự theo khóa cột của bảng người nhận; khóa lạ hoặc chiều lạ trả lỗi 400. */
+    private static Comparator<AnnouncementRecipientResponse> recipientOrder(String sortBy, String sortDirection) {
+        Comparator<AnnouncementRecipientResponse> order = switch (sortBy) {
+            case "code" -> Comparator.comparing(AnnouncementRecipientResponse::code, NULLS_LAST_TEXT);
+            case "name" -> Comparator.comparing(AnnouncementRecipientResponse::fullName, NULLS_LAST_TEXT);
+            case "role" -> Comparator.comparing(AnnouncementRecipientResponse::role, NULLS_LAST_TEXT);
+            case "status" -> Comparator.comparingInt(AnnouncementRecipientDirectory::statusRank);
+            case "readAt" -> Comparator.comparing(
+                    AnnouncementRecipientResponse::readAt, Comparator.nullsLast(Comparator.naturalOrder()));
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Cột sắp xếp không hợp lệ");
+        };
+        Sort.Direction direction;
+        try {
+            direction = Sort.Direction.fromString(sortDirection == null ? "asc" : sortDirection);
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chiều sắp xếp không hợp lệ");
+        }
+        order = direction.isDescending() ? order.reversed() : order;
+        return order.thenComparing(AnnouncementRecipientResponse::userId, NULLS_LAST_TEXT);
+    }
+
+    /** Thứ tự trạng thái: chưa gửi, chưa đọc, đã đọc, đã xác nhận. */
+    private static int statusRank(AnnouncementRecipientResponse recipient) {
+        if (!recipient.delivered()) return 0;
+        if (recipient.acknowledgedAt() != null) return 3;
+        return recipient.readAt() != null ? 2 : 1;
     }
 
     /** Người nhận đã được gửi kèm trạng thái đọc. */

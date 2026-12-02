@@ -82,9 +82,9 @@ public class ReceivablesSummaryTool extends ManagementChatAiTool {
         String from = text(arguments.date("tu_ngay"));
         String to = text(arguments.date("den_ngay"));
         ReceivableSummaryResponse summary = paymentLedgerService.summarizeReceivables(
-                new PaymentLedgerSearchRequest(null, null, null, null, null, null, null, from, to));
+                new PaymentLedgerSearchRequest(null, null, null, null, null, null, null, from, to, null, null));
         PageResponse<ReceivableResponse> overdue = paymentLedgerService.searchReceivables(
-                new PaymentLedgerSearchRequest(0, LIMIT, null, "overdue", null, null, null, from, to));
+                new PaymentLedgerSearchRequest(0, LIMIT, null, "overdue", null, null, null, from, to, null, null));
         ArrayNode overdueItems = shaper.pickAll(overdue.content(), OVERDUE_FIELDS);
 
         ObjectNode data = shaper.object();
