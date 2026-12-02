@@ -15,7 +15,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -33,6 +35,16 @@ public class StudentDebtService {
     private static final Set<String> GROUPS = Set.of("outstanding", "overdue", "dueSoon", "paid", "all");
     private static final Set<String> CHARGE_TYPES =
             Set.of("registration", "maintenanceCost", "checkoutSettlement", "roomTransferSettlement");
+
+    /** Thứ tự trạng thái khi sắp xếp theo cột trạng thái: quá hạn → chưa trả → đã trả. */
+    private static final Map<String, Integer> STATUS_RANK = Map.of("overdue", 0, "unpaid", 1, "paid", 2);
+    /** Khóa cột của bảng công nợ được phép sắp xếp và giá trị so sánh tương ứng. */
+    private static final Map<String, Function<StudentDebtResponse, Comparable<?>>> SORT_VALUES = Map.of(
+            "item", debt -> debt.title() == null ? "" : debt.title().toLowerCase(Locale.ROOT),
+            "amount", StudentDebtResponse::amount,
+            "dueDate", StudentDebtResponse::dueDate,
+            "paidAt", StudentDebtResponse::paidAt,
+            "status", debt -> STATUS_RANK.getOrDefault(debt.status(), 1));
 
     private final List<PaymentLedgerSource> sources;
     private final CurrentUserService currentUser;
@@ -88,7 +100,7 @@ public class StudentDebtService {
         List<StudentDebtResponse> rows = loadMine().stream()
                 .filter(groupFilter(group))
                 .filter(debt -> chargeType == null || chargeType.equals(debt.chargeType()))
-                .sorted(order())
+                .sorted(order(value.sortBy(), value.sortDirection()))
                 .toList();
         int from = Math.min(page * size, rows.size());
         int to = Math.min(from + size, rows.size());
@@ -148,6 +160,29 @@ public class StudentDebtService {
             case "paid" -> debt -> "paid".equals(debt.status());
             default -> debt -> true;
         };
+    }
+
+    /**
+     * Sắp xếp theo cột người dùng bấm (giá trị rỗng luôn xuống cuối); không chọn cột thì dùng thứ tự
+     * mặc định. Thêm mã khoản để thứ tự giữa các trang ổn định.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Comparator<StudentDebtResponse> order(String sortBy, String sortDirection) {
+        if (sortBy == null || sortBy.isBlank()) return order();
+        Function<StudentDebtResponse, Comparable<?>> value = SORT_VALUES.get(sortBy);
+        if (value == null) throw new ApiException(HttpStatus.BAD_REQUEST, "Cột sắp xếp không hợp lệ");
+        boolean descending;
+        if (sortDirection == null || sortDirection.isBlank() || "asc".equalsIgnoreCase(sortDirection)) {
+            descending = false;
+        } else if ("desc".equalsIgnoreCase(sortDirection)) {
+            descending = true;
+        } else {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chiều sắp xếp không hợp lệ");
+        }
+        Comparator<Comparable> natural = descending ? Comparator.reverseOrder() : Comparator.naturalOrder();
+        Comparator<StudentDebtResponse> byColumn =
+                Comparator.comparing(debt -> (Comparable) value.apply(debt), Comparator.nullsLast(natural));
+        return byColumn.thenComparing(debt -> debt.sourceType() + ":" + debt.id());
     }
 
     /** Còn nợ lên trước (quá hạn trước, rồi hạn gần nhất); đã thanh toán sau, mới nhất trước. */
