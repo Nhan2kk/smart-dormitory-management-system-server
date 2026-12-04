@@ -45,8 +45,19 @@ public class RegistrationPaymentService {
     /** Tạo (hoặc dùng lại) lượt QR cho đơn đăng ký đang chờ thanh toán của sinh viên. */
     @Transactional
     public PaymentQrResponse initPayment(String id) {
+        return createQr(ownedLocked(id));
+    }
+
+    /** Nhân viên lấy mã QR của đơn để sinh viên quét tại quầy. */
+    @Transactional
+    public PaymentQrResponse initPaymentAtDesk(String id) {
+        return createQr(locked(id));
+    }
+
+    /** Mã QR của đơn đang chờ thanh toán (đơn đã khóa ghi). */
+    private PaymentQrResponse createQr(Registration registration) {
         requireEnabled();
-        Registration registration = ownedLocked(id);
+        String id = registration.getId();
         registrationService.expireIfNeeded(registration);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT)
@@ -76,7 +87,18 @@ public class RegistrationPaymentService {
     /** Trạng thái thanh toán của đơn đăng ký (tự chuyển hết hạn nếu quá hạn thanh toán). */
     @Transactional
     public PaymentStatusResponse getStatus(String id) {
-        Registration registration = ownedLocked(id);
+        return statusOf(ownedLocked(id));
+    }
+
+    /** Nhân viên theo dõi trạng thái thanh toán của đơn tại quầy. */
+    @Transactional
+    public PaymentStatusResponse getStatusAtDesk(String id) {
+        return statusOf(locked(id));
+    }
+
+    /** Trạng thái thanh toán của đơn đã khóa ghi. */
+    private PaymentStatusResponse statusOf(Registration registration) {
+        String id = registration.getId();
         registrationService.expireIfNeeded(registration);
         var attempt = attempts.findFirstByRegistration_IdOrderByCreatedAtDesc(id).orElse(null);
         if (registration.getStatus() == RegistrationStatus.APPROVED) {
@@ -104,11 +126,16 @@ public class RegistrationPaymentService {
     /** Đơn đăng ký của sinh viên đang đăng nhập, khóa ghi. */
     private Registration ownedLocked(String id) {
         var student = currentUser.getCurrentStudent();
-        Registration registration = registrations.findLockedById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Registration not found"));
+        Registration registration = locked(id);
         if (!registration.studentId().equals(student.getId()))
             throw new ApiException(HttpStatus.NOT_FOUND, "Registration not found");
         return registration;
+    }
+
+    /** Đơn đăng ký theo id, khóa ghi; không thấy thì 404. */
+    private Registration locked(String id) {
+        return registrations.findLockedById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Registration not found"));
     }
 
     /** Báo lỗi 503 nếu chưa bật SePay. */

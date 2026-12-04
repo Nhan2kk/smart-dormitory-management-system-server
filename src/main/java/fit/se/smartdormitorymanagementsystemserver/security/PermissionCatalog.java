@@ -21,6 +21,7 @@ public final class PermissionCatalog {
             permission(PermissionCodes.CHAT_REPLY, "Chat hỗ trợ", "Trả lời và xử lý cuộc trò chuyện"),
             permission(PermissionCodes.REGISTRATION_READ, "Danh sách đăng ký", "Xem đơn đăng ký"),
             permission(PermissionCodes.REGISTRATION_PROCESS, "Danh sách đăng ký", "Xử lý đơn đăng ký"),
+            permission(PermissionCodes.REGISTRATION_DESK, "Danh sách đăng ký", "Đăng ký hộ sinh viên khi đợt đã đóng"),
             permission(PermissionCodes.CHECK_IN_READ, "Danh sách đăng ký", "Xem thông tin nhận phòng"),
             permission(PermissionCodes.CHECK_IN_PROCESS, "Danh sách đăng ký", "Xử lý nhận phòng"),
             permission(PermissionCodes.RESIDENCY_READ, "Hồ sơ lưu trú", "Xem hồ sơ lưu trú"),

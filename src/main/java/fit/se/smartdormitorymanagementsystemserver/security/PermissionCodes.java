@@ -26,6 +26,7 @@ public final class PermissionCodes {
     public static final String RESIDENCY_READ = "ho_so_cu_tru.xem";
     public static final String REGISTRATION_READ = "dang_ky.xem";
     public static final String REGISTRATION_PROCESS = "dang_ky.xu_ly";
+    public static final String REGISTRATION_DESK = "dang_ky.dang_ky_ho";
     public static final String REGISTRATION_CAMPAIGN_READ = "dot_dang_ky.xem";
     public static final String REGISTRATION_CAMPAIGN_MANAGE = "dot_dang_ky.quan_ly";
     public static final String CHECK_IN_READ = "nhan_phong.xem";

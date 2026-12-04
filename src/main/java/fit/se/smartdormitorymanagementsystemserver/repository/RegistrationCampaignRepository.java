@@ -48,6 +48,17 @@ public interface RegistrationCampaignRepository
             """)
     List<RegistrationCampaign> findUpcoming(@Param("now") OffsetDateTime now);
 
+    /** Đợt đã đóng đăng ký (chưa hủy) mà kỳ lưu trú chưa kết thúc, đóng gần nhất trước. */
+    @Query("""
+            select campaign from RegistrationCampaign campaign
+            where campaign.cancelledAt is null
+              and (campaign.closedEarlyAt is not null or campaign.registrationEnd <= :now)
+              and campaign.stayStartDate is not null and campaign.stayEndDate > :today
+            order by campaign.registrationEnd desc
+            """)
+    List<RegistrationCampaign> findClosedBeforeTermEnd(
+            @Param("now") OffsetDateTime now, @Param("today") LocalDate today);
+
     /** Đợt chưa hủy có kỳ lưu trú giao với [start, end] (dùng cho RB04, lọc phạm vi tòa ở service). */
     @Query("""
             select campaign from RegistrationCampaign campaign
