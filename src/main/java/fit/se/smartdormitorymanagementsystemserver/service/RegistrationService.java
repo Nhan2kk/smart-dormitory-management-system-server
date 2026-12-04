@@ -37,7 +37,6 @@ import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignAudienceRepository;
-import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignBuildingQuotaRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationPaymentAttemptRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
@@ -113,7 +112,7 @@ public class RegistrationService {
     private final AuditLogService auditLogService;
     private final BusinessNotifier notifier;
     private final DormSettlementService dormSettlementService;
-    private final RegistrationCampaignBuildingQuotaRepository buildingQuotaRepository;
+    private final CampaignQuotaPolicy quotaPolicy;
     private final StudentCohortResolver cohortResolver;
     /** Thời gian chờ thanh toán sau khi đăng ký, vd. 24h, 30m, 3m. */
     private final Duration paymentDeadline;
@@ -148,7 +147,7 @@ public class RegistrationService {
             AuditLogService auditLogService,
             BusinessNotifier notifier,
             DormSettlementService dormSettlementService,
-            RegistrationCampaignBuildingQuotaRepository buildingQuotaRepository,
+            CampaignQuotaPolicy quotaPolicy,
             StudentCohortResolver cohortResolver,
             RegistrationPaymentAttemptRepository paymentAttempts,
             RegistrationPaymentPublisher paymentPublisher,
@@ -176,7 +175,7 @@ public class RegistrationService {
         this.auditLogService = auditLogService;
         this.notifier = notifier;
         this.dormSettlementService = dormSettlementService;
-        this.buildingQuotaRepository = buildingQuotaRepository;
+        this.quotaPolicy = quotaPolicy;
         this.cohortResolver = cohortResolver;
         this.paymentDeadline = DurationStyle.detectAndParse(paymentDeadline);
         this.paymentAttempts = paymentAttempts;
@@ -194,57 +193,68 @@ public class RegistrationService {
         // Sinh viên đã trả phòng nhưng còn công nợ chưa được đăng ký lại cho đến khi thanh toán hết.
         dormSettlementService.requireClearedForRegistration(student);
 
-        // Khóa bản ghi đợt để tất cả yêu cầu đặt giường cùng đợt được xử lý tuần tự: chặn vượt
-        // chỉ tiêu khi nhiều sinh viên đặt đồng thời vào chỗ cuối cùng.
-        RegistrationCampaign campaign = campaignRepository
-                .findByIdForUpdate(requestDto.campaignId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đợt đăng ký"));
+        RegistrationCampaign campaign = lockForRegistration(requestDto.campaignId(), student);
         requireCanRegister(student.getId(), campaign);
         String cohort = cohortResolver.cohortOf(student);
         RegistrationCampaignAudience audience = requireOpenAudience(campaign, cohort);
 
+        Bed bed = requireBedAt(requestDto);
+        quotaPolicy.requireAvailable(campaign, audience, bed.getRoom().getBuilding());
+        Registration saved = reserve(student, campaign, audience, bed, requestDto.pricingPeriod());
+        notifyStudent(saved, "SUBMITTED", "Đăng ký KTX đã được ghi nhận", payBefore(saved), NotifyKind.INFO);
+        auditCreated(saved, student);
+        return RegistrationResponse.from(locations, saved);
+    }
+
+    /**
+     * Khóa đợt rồi khóa sinh viên trước khi kiểm tra và tạo đơn: đơn cùng đợt xử lý tuần tự nên không vượt chỉ tiêu, và
+     * một sinh viên không có hai đơn ở hai đợt cùng lúc.
+     */
+    RegistrationCampaign lockForRegistration(String campaignId, Student student) {
+        RegistrationCampaign campaign = campaignRepository
+                .findByIdForUpdate(campaignId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đợt đăng ký"));
+        studentRepository.lockById(student.getId());
+        return campaign;
+    }
+
+    /** Giường đã chọn (khóa ghi); tòa/tầng/phòng gửi lên phải khớp vị trí thật của giường. */
+    private Bed requireBedAt(RegistrationRequest request) {
         Building building = buildingRepository
-                .findById(requestDto.buildingId())
+                .findById(request.buildingId())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tòa"));
         Floor floor = floorRepository
-                .findById(requestDto.floorId())
+                .findById(request.floorId())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy tầng"));
         if (!floor.getBuilding().getId().equals(building.getId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tầng không thuộc tòa đã chọn");
         }
         Room room = roomRepository
-                .findById(requestDto.roomId())
+                .findById(request.roomId())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy phòng"));
         if (!room.getFloor().getId().equals(floor.getId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Phòng không thuộc tầng đã chọn");
         }
-        if (campaign.getScopeType() == RegistrationCampaignScopeType.SELECTED_BUILDINGS
-                && campaign.getSelectedBuildings().stream()
-                        .noneMatch(selected -> selected.getId().equals(building.getId()))) {
+        return bedRepository
+                .findByIdForUpdate(request.bedId())
+                .filter(bed -> bed.getRoom().getId().equals(room.getId()))
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy giường"));
+    }
+
+    /**
+     * Tạo đơn chờ thanh toán và giữ giường cho sinh viên (dùng chung cho sinh viên tự đăng ký và nhân viên đăng ký
+     * hộ): kiểm tra phạm vi tòa, giới tính và giường. Nơi gọi đang khóa đợt, sinh viên và giường, đã
+     * xử lý thời gian đăng ký, điều kiện của sinh viên và chỉ tiêu, và tự gửi thông báo.
+     */
+    Registration reserve(Student student, RegistrationCampaign campaign, RegistrationCampaignAudience audience,
+            Bed bed, String pricingPeriod) {
+        Room room = bed.getRoom();
+        Floor floor = room.getFloor();
+        Building building = floor.getBuilding();
+        if (!inScope(campaign, building)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tòa không thuộc phạm vi đợt đăng ký");
         }
         requireGenderMatch(student, floor);
-        long occupied = registrationRepository.countByCampaign_IdAndStatusIn(campaign.getId(), ACTIVE_STATUSES);
-        if (occupied >= campaign.getTotalQuota()) {
-            throw new ApiException(HttpStatus.CONFLICT, "Đợt đăng ký đã hết chỉ tiêu");
-        }
-        boolean allCohorts = RegistrationCampaignService.ALL_AUDIENCE.equals(audience.getAudienceCode());
-        if (!allCohorts && audience.getQuota() != null
-                && registrationRepository.countByCampaign_IdAndCohortAndStatusIn(
-                        campaign.getId(), audience.getAudienceCode(), ACTIVE_STATUSES) >= audience.getQuota()) {
-            throw new ApiException(HttpStatus.CONFLICT, "Khóa " + audience.getAudienceCode() + " đã hết lượt đăng ký");
-        }
-        buildingQuotaRepository.findByCampaign_IdAndBuildingId(campaign.getId(), building.getId()).ifPresent(quota -> {
-            long used = registrationRepository.countByCampaign_IdAndLocationSnapshot_BuildingIdAndStatusIn(
-                    campaign.getId(), building.getId(), ACTIVE_STATUSES);
-            if (used >= quota.getQuota()) {
-                throw new ApiException(HttpStatus.CONFLICT, building.getName() + " đã hết chỗ trong đợt đăng ký này");
-            }
-        });
-        Bed bed = bedRepository
-                .findById(requestDto.bedId())
-                .filter(b -> b.getRoom().getId().equals(room.getId()))
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Không tìm thấy giường"));
         // Giường Trống, hoặc (đợt theo kỳ) giường sẽ trống trước ngày bắt đầu kỳ và chưa ai đặt cho đợt này.
         boolean preBooked = bed.getStatus() != BedStatus.AVAILABLE;
         if (preBooked && termBedPolicy.preBookableFrom(bed, campaign) == null) {
@@ -275,20 +285,15 @@ public class RegistrationService {
             registration.setMonthlyPrice(price.monthlyPrice());
             registration.setTotalAmount(price.totalAmount());
         } else {
-            PricingPeriod pricingPeriod = parsePricingPeriod(requestDto.pricingPeriod());
-            registration.setPricingPeriod(pricingPeriod);
+            PricingPeriod period = parsePricingPeriod(pricingPeriod);
+            registration.setPricingPeriod(period);
             // Chốt luôn giá tháng lúc đăng ký: đổi giá tòa/tầng/phòng sau này không làm đổi tiền của đơn đã tạo.
             registration.setMonthlyPrice(room.getPrice() != null ? room.getPrice() : BigDecimal.ZERO);
-            registration.setTotalAmount(computeTotalAmount(room, pricingPeriod));
+            registration.setTotalAmount(computeTotalAmount(room, period));
         }
         registration.setStatus(RegistrationStatus.PENDING_PAYMENT);
         registration.setPaymentDeadline(OffsetDateTime.now(ZoneOffset.UTC).plus(paymentDeadline));
         Registration saved = registrationRepository.save(registration);
-        notifyStudent(saved, "SUBMITTED", "Đăng ký KTX đã được ghi nhận",
-                "Vui lòng thanh toán trước " + saved.getPaymentDeadline()
-                        .atZoneSameInstant(VIETNAM_ZONE)
-                        .format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")) + ".",
-                NotifyKind.INFO);
 
         // Đặt trước giường đang có người: không đổi trạng thái giường, bàn giao vào ngày bắt đầu ở.
         if (!preBooked) {
@@ -297,17 +302,33 @@ public class RegistrationService {
             bedRepository.save(bed);
         }
         bedAvailability.consume(student.getId(), bed.getId());
+        return saved;
+    }
 
+    /** Tòa thuộc phạm vi đợt đăng ký. */
+    static boolean inScope(RegistrationCampaign campaign, Building building) {
+        return campaign.getScopeType() != RegistrationCampaignScopeType.SELECTED_BUILDINGS
+                || campaign.getSelectedBuildings().stream()
+                        .anyMatch(selected -> selected.getId().equals(building.getId()));
+    }
+
+    /** Câu nhắc hạn thanh toán trong thông báo, vd "Vui lòng thanh toán trước 10:30 05/12/2026.". */
+    static String payBefore(Registration registration) {
+        return "Vui lòng thanh toán trước " + registration.getPaymentDeadline()
+                .atZoneSameInstant(VIETNAM_ZONE)
+                .format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")) + ".";
+    }
+
+    /** Ghi nhật ký tạo đơn; {@code actor} là sinh viên hoặc nhân viên đăng ký hộ. */
+    void auditCreated(Registration registration, User actor) {
         auditRegistration(
                 "TAO_DANG_KY_KTX",
                 "Tạo đăng ký ký túc xá",
-                saved,
+                registration,
                 null,
-                registrationState(saved),
-                student,
-                Map.of("studentId", student.getId()));
-
-        return RegistrationResponse.from(locations, saved);
+                registrationState(registration),
+                actor,
+                Map.of("studentId", registration.studentId()));
     }
 
     /**
@@ -424,7 +445,7 @@ public class RegistrationService {
     }
 
     /** Ngày hôm nay theo giờ Việt Nam. */
-    private static LocalDate today() {
+    static LocalDate today() {
         return LocalDate.now(VIETNAM_ZONE);
     }
 
@@ -437,14 +458,14 @@ public class RegistrationService {
         for (Registration active : registrationRepository.findByStudent_IdAndStatusIn(studentId, ACTIVE_STATUSES)) {
             if (campaign != null && active.getCampaign() != null
                     && active.getCampaign().getId().equals(campaign.getId())) {
-                throw new ApiException(HttpStatus.CONFLICT, "Bạn đã đăng ký đợt này", "ALREADY_REGISTERED", null);
+                throw new ApiException(HttpStatus.CONFLICT, "Đã có đăng ký trong đợt này", "ALREADY_REGISTERED", null);
             }
             LocalDate expiry = TermBedPolicy.expiryOf(active);
             boolean renewal = active.getStatus() == RegistrationStatus.APPROVED
                     && campaign != null && campaign.hasStayTerm()
                     && expiry != null && !campaign.getStayStartDate().isBefore(expiry);
             if (!renewal) {
-                throw new ApiException(HttpStatus.CONFLICT, "Bạn đã có 1 đăng ký KTX đang hoạt động");
+                throw new ApiException(HttpStatus.CONFLICT, "Đã có 1 đăng ký KTX đang hoạt động");
             }
         }
     }
@@ -658,25 +679,31 @@ public class RegistrationService {
         if (now.isBefore(campaign.getRegistrationStart())) {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đăng ký chưa mở");
         }
+        RegistrationCampaignAudience audience = requireAudience(campaign, cohort);
+        if (now.isBefore(audience.getRegistrationStart())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Chưa tới thời gian đăng ký của khóa " + audience.getAudienceCode());
+        }
+        if (!now.isBefore(audience.getRegistrationEnd())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Đã hết thời gian đăng ký của khóa " + audience.getAudienceCode());
+        }
+        return audience;
+    }
+
+    /** Nhóm đối tượng của đợt mà khóa của sinh viên thuộc về (không xét thời gian đăng ký); không thuộc thì 403. */
+    RegistrationCampaignAudience requireAudience(RegistrationCampaign campaign, String cohort) {
         List<RegistrationCampaignAudience> audiences =
                 campaignAudienceRepository.findByCampaign_IdOrderByRegistrationStartAsc(campaign.getId());
         RegistrationCampaignAudience audience = RegistrationCampaignService.matchAudience(audiences, cohort);
         if (audience == null) {
             if (cohort == null) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Hồ sơ của bạn chưa có năm nhập học, vui lòng liên hệ BQL để cập nhật trước khi đăng ký",
+                        "Hồ sơ sinh viên chưa có năm nhập học, vui lòng liên hệ BQL để cập nhật trước khi đăng ký",
                         "COHORT_MISSING", null);
             }
             throw new ApiException(HttpStatus.FORBIDDEN,
                     "Đợt đăng ký này chỉ dành cho khóa " + RegistrationCampaignService.describeCohorts(audiences)
-                            + " (khóa của bạn: " + cohort + ")",
+                            + " (khóa của sinh viên: " + cohort + ")",
                     "COHORT_NOT_ELIGIBLE", null);
-        }
-        if (now.isBefore(audience.getRegistrationStart())) {
-            throw new ApiException(HttpStatus.CONFLICT, "Chưa tới thời gian đăng ký của khóa " + audience.getAudienceCode());
-        }
-        if (!now.isBefore(audience.getRegistrationEnd())) {
-            throw new ApiException(HttpStatus.CONFLICT, "Đã hết thời gian đăng ký của khóa " + audience.getAudienceCode());
         }
         return audience;
     }
@@ -690,7 +717,7 @@ public class RegistrationService {
         Gender studentGender = cohortResolver.genderOf(student);
         if (studentGender == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Hồ sơ của bạn chưa có giới tính, vui lòng liên hệ BQL để cập nhật", "GENDER_MISSING", null);
+                    "Hồ sơ sinh viên chưa có giới tính, vui lòng liên hệ BQL để cập nhật", "GENDER_MISSING", null);
         }
         if (studentGender != floorGender) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -771,7 +798,7 @@ public class RegistrationService {
     }
 
     /** Gửi thông báo về đơn đăng ký cho sinh viên. */
-    private void notifyStudent(Registration registration, String transition, String title, String content,
+    void notifyStudent(Registration registration, String transition, String title, String content,
             NotifyKind kind) {
         notifier.student("REGISTRATION", registration.getId(), transition, registration.studentId(),
                 title, content, kind, NotificationPriority.IMPORTANT, "/student/register-dorm");
@@ -814,7 +841,7 @@ public class RegistrationService {
     }
 
     /** Vd. "Tòa A · Phòng A102 · Giường 03". */
-    private String placeOf(Registration registration) {
+    String placeOf(Registration registration) {
         return locations.building(registration.getLocationSnapshot()).getName() + " · Phòng " + registration.getRoom().getCode()
                 + " · Giường " + registration.getBed().getCode();
     }

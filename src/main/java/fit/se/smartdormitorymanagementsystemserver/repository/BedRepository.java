@@ -4,14 +4,22 @@ import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.BuildingStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 /** Truy cập dữ liệu giường (PostgreSQL). */
 public interface BedRepository extends JpaRepository<Bed, String> {
+    /** Giường theo id, khóa ghi để hai đơn khác đợt không cùng lấy một giường. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select bed from Bed bed where bed.id = :id")
+    Optional<Bed> findByIdForUpdate(@Param("id") String id);
+
     /**
      * Số giường theo trạng thái của từng phòng, tính bằng một truy vấn gộp (không giới hạn số phòng).
      * Mỗi dòng: [roomCode, buildingName, floorName, floorGender, roomType, roomPrice, count].
@@ -21,6 +29,17 @@ public interface BedRepository extends JpaRepository<Bed, String> {
             + "where bed.status = :status "
             + "group by room.id, room.code, building.name, floor.name, floor.gender, room.type, room.price")
     List<Object[]> countBedsByRoomWithStatus(@Param("status") BedStatus status);
+
+    /** Giường theo trạng thái hoặc thuộc danh sách id, trong phòng và tòa dùng được, kèm phòng/tầng/tòa. */
+    @Query("select bed from Bed bed join fetch bed.room room join fetch room.floor floor "
+            + "join fetch floor.building building where (bed.status = :status or bed.id in :ids) "
+            + "and room.status <> :excludedRoomStatus and building.status = :buildingStatus "
+            + "order by building.name, room.code, bed.code")
+    List<Bed> findSelectableBeds(
+            @Param("status") BedStatus status,
+            @Param("ids") Collection<String> ids,
+            @Param("excludedRoomStatus") RoomStatus excludedRoomStatus,
+            @Param("buildingStatus") BuildingStatus buildingStatus);
 
     /** Các bản ghi theo student.id và status. */
     List<Bed> findByStudent_IdAndStatus(String studentId, BedStatus status);

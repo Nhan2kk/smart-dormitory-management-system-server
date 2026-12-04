@@ -15,6 +15,16 @@ public interface StudentRepository
     /** Bản ghi theo username. */
     Optional<Student> findByUsername(String username);
 
+    /** Sinh viên theo mã sinh viên, không phân biệt hoa thường. */
+    Optional<Student> findByStudentCodeIgnoreCase(String studentCode);
+
+    /**
+     * Khóa ghi một sinh viên để không tạo hai đơn đăng ký cùng lúc. Dùng SQL gốc vì Hibernate không sinh lệnh khóa cho
+     * thực thể kế thừa (Student kế thừa User).
+     */
+    @Query(value = "select user_id from students where user_id = :id for no key update", nativeQuery = true)
+    String lockById(@Param("id") String id);
+
     /** Các bản ghi theo building thuộc danh sách. */
     List<Student> findByBuildingIn(Collection<String> buildings);
 
