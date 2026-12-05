@@ -10,4 +10,6 @@ public record BuildingSearchRequest(
         String keyword,
         String status,
         String sortBy,
-        String sortDirection) {}
+        String sortDirection,
+        /** Đợt sinh viên đang đăng ký (chỉ dùng ở API sinh viên): giới tính tòa trả về theo kỳ của đợt. */
+        String campaignId) {}

@@ -54,6 +54,7 @@ public class DeskRegistrationService {
     private final StudentCohortResolver cohortResolver;
     private final BedAvailabilityService bedAvailability;
     private final TermBedPolicy termBedPolicy;
+    private final TermGenderService termGenderService;
     private final CurrentUserService currentUserService;
     private final SnapshotLocationResolver locations;
     private final StudentRepository studentRepository;
@@ -139,6 +140,7 @@ public class DeskRegistrationService {
      */
     private List<Bed> selectableBeds(Student student, RegistrationCampaign campaign, Set<String> preBookableIds) {
         Gender gender = cohortResolver.genderOf(student);
+        TermGenders termGenders = termGenderService.forCampaign(campaign);
         Set<String> bookedBedIds = registrationRepository
                 .findByCampaign_IdAndStatusIn(campaign.getId(), TermBedPolicy.HOLDING_STATUSES).stream()
                 .map(registration -> registration.getBed().getId())
@@ -149,7 +151,8 @@ public class DeskRegistrationService {
                 .stream()
                 .filter(bed -> {
                     Floor floor = bed.getRoom().getFloor();
-                    return (floor.getGender() == null || floor.getGender() == gender)
+                    Gender floorGender = termGenders.of(floor);
+                    return (floorGender == null || floorGender == gender)
                             && RegistrationService.inScope(campaign, floor.getBuilding())
                             && !bookedBedIds.contains(bed.getId())
                             && !bedAvailability.heldByOther(bed.getId(), student.getId());

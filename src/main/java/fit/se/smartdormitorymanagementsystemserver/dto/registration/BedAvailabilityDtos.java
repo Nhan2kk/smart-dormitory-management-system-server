@@ -38,7 +38,13 @@ public final class BedAvailabilityDtos {
             Map<String, Long> buildings,
             OffsetDateTime at,
             /** Giường đang có người nhưng đặt trước được cho kỳ của đợt: [bedId → ngày trống "yyyy-MM-dd"]. */
-            Map<String, LocalDate> preBookableBeds) {}
+            Map<String, LocalDate> preBookableBeds,
+            /**
+             * Kỳ của đợt có tầng đặt giới tính riêng: số giường theo tòa ({@code buildings}) đã tính theo giới tính
+             * của kỳ, còn {@code buildingAvailable} trong sự kiện realtime vẫn theo giới tính hiện tại — client tải
+             * lại ảnh chụp thay vì dùng số đó.
+             */
+            boolean termGenders) {}
 
     /**
      * Phát lên {@code /topic/registration/beds} mỗi khi một giường đổi trạng thái hoặc được giữ/nhả.

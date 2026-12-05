@@ -50,6 +50,22 @@ public interface RegistrationRepository
     /** Các bản ghi theo campaign.id và status thuộc danh sách. */
     List<Registration> findByCampaign_IdAndStatusIn(String campaignId, List<RegistrationStatus> statuses);
 
+    /** Đơn đang giữ chỗ (theo {@code statuses}) của các đợt thuộc kỳ {@code termId}, trên giường của các tầng cho trước. */
+    @Query("select r from Registration r join fetch r.student join fetch r.bed b join fetch b.room rm"
+            + " where r.campaign.stayTerm.id = :termId and rm.floor.id in :floorIds and r.status in :statuses")
+    List<Registration> findInTermOnFloors(
+            @Param("termId") String termId,
+            @Param("floorIds") Collection<String> floorIds,
+            @Param("statuses") Collection<RegistrationStatus> statuses);
+
+    /** Đơn đang giữ chỗ của các kỳ chưa bắt đầu (ngày bắt đầu kỳ sau {@code today}) trên giường của tầng. */
+    @Query("select r from Registration r join fetch r.student join fetch r.campaign c join fetch c.stayTerm t"
+            + " where t.startDate > :today and r.bed.room.floor.id = :floorId and r.status in :statuses")
+    List<Registration> findInUpcomingTermsOnFloor(
+            @Param("floorId") String floorId,
+            @Param("today") LocalDate today,
+            @Param("statuses") Collection<RegistrationStatus> statuses);
+
     /** Đơn theo kỳ đã duyệt, tới ngày bắt đầu ở nhưng chưa bàn giao giường. */
     @Query("select registration from Registration registration where registration.status = :status "
             + "and registration.pricingPeriod is null and registration.stayStartDate is not null "

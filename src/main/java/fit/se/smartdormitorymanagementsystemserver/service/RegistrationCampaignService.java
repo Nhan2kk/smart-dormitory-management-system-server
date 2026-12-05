@@ -94,6 +94,7 @@ public class RegistrationCampaignService {
     private final AuditLogService auditLogService;
     private final StudentCohortResolver cohortResolver;
     private final StayTermService stayTermService;
+    private final TermGenderService termGenderService;
 
     /** Tạo dịch vụ đợt đăng ký. */
     public RegistrationCampaignService(
@@ -107,7 +108,8 @@ public class RegistrationCampaignService {
             CurrentUserService currentUserService,
             AuditLogService auditLogService,
             StudentCohortResolver cohortResolver,
-            StayTermService stayTermService) {
+            StayTermService stayTermService,
+            TermGenderService termGenderService) {
         this.campaignRepository = campaignRepository;
         this.audienceRepository = audienceRepository;
         this.buildingQuotaRepository = buildingQuotaRepository;
@@ -119,6 +121,7 @@ public class RegistrationCampaignService {
         this.auditLogService = auditLogService;
         this.cohortResolver = cohortResolver;
         this.stayTermService = stayTermService;
+        this.termGenderService = termGenderService;
     }
 
     /** Tạo đợt đăng ký (sinh mã, lưu nhóm đối tượng và chỉ tiêu theo tòa). */
@@ -250,6 +253,8 @@ public class RegistrationCampaignService {
                 .collect(Collectors.toMap(
                         quota -> quota.getBuilding().getId(), RegistrationCampaignBuildingQuota::getQuota));
         Map<String, Map<String, Long>> freeByFloor = freeBedsByFloor(buildings.stream().map(Building::getId).toList());
+        // Giới tính tầng theo kỳ của đợt (kỳ chưa bắt đầu có thể đặt khác giới tính hiện tại).
+        TermGenders termGenders = termGenderService.forCampaign(campaign);
 
         List<BuildingUsage> buildingUsages = buildings.stream()
                 .map(building -> {
@@ -257,7 +262,7 @@ public class RegistrationCampaignService {
                     List<FloorUsage> floors = floorRepository.findByBuildingId(building.getId()).stream()
                             .map(floor -> new FloorUsage(
                                     floor.getId(), floor.getName(),
-                                    floor.getGender() != null ? floor.getGender().toWireValue() : null,
+                                    termGenders.of(floor) != null ? termGenders.of(floor).toWireValue() : null,
                                     floorsFree.getOrDefault(floor.getId(), 0L)))
                             .sorted(Comparator.comparing(FloorUsage::floorName))
                             .toList();

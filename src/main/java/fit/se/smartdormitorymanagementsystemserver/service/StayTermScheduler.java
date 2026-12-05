@@ -41,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Tác vụ hệ thống của kỳ lưu trú cố định (chạy mỗi giờ, mọi bước đều
  * idempotent):
  * <ol>
+ * <li>Kỳ tới ngày bắt đầu: giới tính tầng đặt riêng cho kỳ thành giới tính hiện tại của tầng.</li>
  * <li>Bàn giao giường cho đơn tới ngày bắt đầu ở (mục 7.2).</li>
  * <li>Nhắc chưa nhận phòng sau 7 ngày kể từ ngày bắt đầu ở, một lần (mục
  * 8).</li>
@@ -75,6 +76,7 @@ public class StayTermScheduler {
     private final AuditLogService auditLogService;
     private final TransactionTemplate tx;
     private final CampaignReminderConfigurationService reminderConfiguration;
+    private final TermGenderService termGenderService;
 
     /** Tạo bộ lập lịch kỳ lưu trú. */
     public StayTermScheduler(EntityReferenceResolver references,
@@ -92,7 +94,8 @@ public class StayTermScheduler {
             BusinessNotifier notifier,
             AuditLogService auditLogService,
             PlatformTransactionManager transactionManager,
-            CampaignReminderConfigurationService reminderConfiguration) {
+            CampaignReminderConfigurationService reminderConfiguration,
+            TermGenderService termGenderService) {
         this.references = references;
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
@@ -109,6 +112,7 @@ public class StayTermScheduler {
         this.auditLogService = auditLogService;
         this.tx = new TransactionTemplate(transactionManager);
         this.reminderConfiguration = reminderConfiguration;
+        this.termGenderService = termGenderService;
     }
 
     /**
@@ -117,6 +121,7 @@ public class StayTermScheduler {
     @Scheduled(initialDelayString = "${app.stay-term.initial-delay-ms:10000}", fixedDelayString = "${app.stay-term.scan-ms:30000}")
     public void run() {
         LocalDate today = LocalDate.now(VIETNAM_ZONE);
+        step("áp giới tính theo kỳ", () -> termGenderService.applyStartedTerms(today));
         step("bàn giao giường", () -> handOverDueBeds(today));
         step("nhắc nhận phòng", () -> remindPendingCheckIns(today));
         step("nhắc tạo đợt kỳ sau", () -> remindNextCampaigns(today));

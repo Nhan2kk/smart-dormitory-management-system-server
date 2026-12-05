@@ -34,7 +34,8 @@ class FacilityPricingTest {
     private final FloorRepository floors = mock(FloorRepository.class);
     private final RoomRepository rooms = mock(RoomRepository.class);
     private final BedRepository beds = mock(BedRepository.class);
-    private final FloorService floorService = new FloorService(floors, buildings, rooms, beds);
+    private final FloorService floorService =
+            new FloorService(floors, buildings, rooms, beds, mock(TermGenderService.class));
     private final BuildingService buildingService = new BuildingService(buildings, floors, rooms, beds, floorService);
     private Building building;
 

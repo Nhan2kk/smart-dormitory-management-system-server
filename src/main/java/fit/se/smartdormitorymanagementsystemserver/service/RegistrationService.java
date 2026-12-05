@@ -121,6 +121,7 @@ public class RegistrationService {
     private final SepayProperties sepayProperties;
     private final BedAvailabilityService bedAvailability;
     private final TermBedPolicy termBedPolicy;
+    private final TermGenderService termGenderService;
     private final StayTermHandover stayTermHandover;
 
     private final UserRepository userRepository;
@@ -154,6 +155,7 @@ public class RegistrationService {
             SepayProperties sepayProperties,
             BedAvailabilityService bedAvailability,
             TermBedPolicy termBedPolicy,
+            TermGenderService termGenderService,
             StayTermHandover stayTermHandover,
             UserRepository userRepository, RoomUtilityAccountRepository roomUtilityAccountRepository,
             @Value("${app.registration.payment-deadline:${app.registration.payment-deadline-hours:24}h}")
@@ -183,6 +185,7 @@ public class RegistrationService {
         this.sepayProperties = sepayProperties;
         this.bedAvailability = bedAvailability;
         this.termBedPolicy = termBedPolicy;
+        this.termGenderService = termGenderService;
         this.stayTermHandover = stayTermHandover;
     }
 
@@ -254,7 +257,7 @@ public class RegistrationService {
         if (!inScope(campaign, building)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tòa không thuộc phạm vi đợt đăng ký");
         }
-        requireGenderMatch(student, floor);
+        requireGenderMatch(student, floor, campaign);
         // Giường Trống, hoặc (đợt theo kỳ) giường sẽ trống trước ngày bắt đầu kỳ và chưa ai đặt cho đợt này.
         boolean preBooked = bed.getStatus() != BedStatus.AVAILABLE;
         if (preBooked && termBedPolicy.preBookableFrom(bed, campaign) == null) {
@@ -356,7 +359,7 @@ public class RegistrationService {
                         bed.getId(), campaign.getId(), ACTIVE_STATUSES))) {
             throw new ApiException(HttpStatus.CONFLICT, "Giường đã được chọn bởi sinh viên khác", "BED_TAKEN", null);
         }
-        requireGenderMatch(student, bed.getRoom().getFloor());
+        requireGenderMatch(student, bed.getRoom().getFloor(), campaign);
         return bedAvailability.hold(student.getId(), bed.getId(), renew);
     }
 
@@ -371,14 +374,18 @@ public class RegistrationService {
         return availability(null);
     }
 
-    /** Ảnh chụp giường chọn được; với đợt theo kỳ, cộng thêm giường đặt trước được (kèm ngày trống). */
+    /**
+     * Ảnh chụp giường chọn được; với đợt theo kỳ, cộng thêm giường đặt trước được (kèm ngày trống) và đếm giường theo
+     * giới tính của kỳ.
+     */
     @Transactional(readOnly = true)
     public BedAvailabilitySnapshot availability(String campaignId) {
         Student student = currentUserService.getCurrentStudent();
         RegistrationCampaign campaign = campaignId == null || campaignId.isBlank() ? null
                 : campaignRepository.findById(campaignId).orElse(null);
         return bedAvailability.snapshot(
-                student.getId(), cohortResolver.genderOf(student), termBedPolicy.preBookableBeds(campaign));
+                student.getId(), cohortResolver.genderOf(student), termBedPolicy.preBookableBeds(campaign),
+                termGenderService.forCampaign(campaign));
     }
 
     /**
@@ -714,9 +721,12 @@ public class RegistrationService {
         return audience;
     }
 
-    /** Tầng đã phân khu nam/nữ thì chỉ sinh viên đúng giới tính được đặt giường. */
-    private void requireGenderMatch(Student student, Floor floor) {
-        Gender floorGender = floor.getGender();
+    /**
+     * Tầng đã phân khu nam/nữ thì chỉ sinh viên đúng giới tính được đặt giường. Giới tính tính theo kỳ của đợt: kỳ chưa
+     * bắt đầu có thể đặt giới tính riêng cho tầng, khác giới tính hiện tại.
+     */
+    private void requireGenderMatch(Student student, Floor floor, RegistrationCampaign campaign) {
+        Gender floorGender = termGenderService.forCampaign(campaign).of(floor);
         if (floorGender == null) {
             return;
         }

@@ -95,6 +95,36 @@ public class BuildingService {
                 buildingRepository.findAll(plan.specification(), plan.pageable()).map(this::toResponse));
     }
 
+    /** Danh sách tòa như {@link #getBuildings(int, int, String, String, String, String)}, giới tính theo kỳ. */
+    @Transactional(readOnly = true)
+    public PageResponse<BuildingResponse> getBuildings(
+            int page, int size, String keyword, String statusValue, String sortBy, String sortDirection,
+            TermGenders termGenders) {
+        PageResponse<BuildingResponse> result = getBuildings(page, size, keyword, statusValue, sortBy, sortDirection);
+        if (!termGenders.hasOverrides()) {
+            return result;
+        }
+        return new PageResponse<>(
+                result.content().stream().map(response -> withTermGenders(response, termGenders)).toList(),
+                result.page(), result.size(), result.totalElements(), result.totalPages(), result.first(),
+                result.last());
+    }
+
+    /** Giới tính của tòa tính lại theo giới tính các tầng trong kỳ (cùng quy tắc với giới tính hiện tại). */
+    private BuildingResponse withTermGenders(BuildingResponse response, TermGenders termGenders) {
+        List<Gender> genders = floorRepository.findByBuildingId(response.id()).stream()
+                .map(termGenders::of)
+                .toList();
+        if (genders.isEmpty()) {
+            return response;
+        }
+        List<Gender> distinct = genders.stream().distinct().toList();
+        List<Gender> zoned = distinct.stream().filter(Objects::nonNull).toList();
+        String summary = zoned.isEmpty() ? null : zoned.size() > 1 ? "mixed" : zoned.get(0).toWireValue();
+        String gender = distinct.size() == 1 && distinct.get(0) != null ? distinct.get(0).toWireValue() : null;
+        return response.withGenders(summary, gender);
+    }
+
     /** Chi tiết tòa nhà. */
     @Transactional(readOnly = true)
     public BuildingResponse getBuildingById(String id) {

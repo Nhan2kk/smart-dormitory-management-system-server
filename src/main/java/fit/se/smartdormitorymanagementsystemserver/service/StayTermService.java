@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.enums.StayTermType;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.StayTerm;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationCampaignRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.StayTermFloorGenderRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StayTermRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -39,17 +40,20 @@ public class StayTermService {
     private final RegistrationCampaignRepository campaignRepository;
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
+    private final StayTermFloorGenderRepository floorGenderRepository;
 
     /** Tạo dịch vụ kỳ lưu trú. */
     public StayTermService(
             StayTermRepository termRepository,
             RegistrationCampaignRepository campaignRepository,
             CurrentUserService currentUserService,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            StayTermFloorGenderRepository floorGenderRepository) {
         this.termRepository = termRepository;
         this.campaignRepository = campaignRepository;
         this.currentUserService = currentUserService;
         this.auditLogService = auditLogService;
+        this.floorGenderRepository = floorGenderRepository;
     }
 
     /** Tìm kỳ theo từ khóa, năm học, trạng thái; phân trang. */
@@ -161,6 +165,7 @@ public class StayTermService {
         if (campaignRepository.countByStayTerm_Id(id) > 0) {
             throw new ApiException(HttpStatus.CONFLICT, "Kỳ đã có đợt đăng ký, không thể xóa");
         }
+        floorGenderRepository.deleteByTermId(id);
         termRepository.delete(term);
         auditLogService.recordSuccessAfterCommit(
                 AuditLogService.REGISTRATION_CATEGORY, "XOA_KY_LUU_TRU", "Xóa kỳ lưu trú", "STAY_TERM", id,

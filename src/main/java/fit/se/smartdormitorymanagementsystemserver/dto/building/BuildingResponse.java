@@ -24,6 +24,12 @@ public record BuildingResponse(
         /** Thời điểm giá tòa thay đổi lần cuối. */
         OffsetDateTime priceUpdatedAt) {
 
+    /** Bản sao với giới tính khác (vd giới tính các tầng của tòa trong một kỳ lưu trú). */
+    public BuildingResponse withGenders(String summary, String value) {
+        return new BuildingResponse(id, name, floors, rooms, occupiedRooms, occupancyRate, status, baseRoomPrice,
+                summary, value, freeBeds, priceUpdatedAt);
+    }
+
     /** Tòa nhà kèm số tầng, số phòng, số phòng có người (chưa có thống kê giới tính và giường trống). */
     public static BuildingResponse from(Building building, int floors, int rooms, int occupiedRooms) {
         return from(building, floors, rooms, occupiedRooms, null, 0);

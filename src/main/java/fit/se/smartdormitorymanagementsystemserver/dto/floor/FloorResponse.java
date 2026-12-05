@@ -26,6 +26,12 @@ public record FloorResponse(
         /** Thời điểm giá tầng thay đổi lần cuối. */
         OffsetDateTime priceUpdatedAt) {
 
+    /** Bản sao với giới tính khác (vd giới tính của tầng trong một kỳ lưu trú). */
+    public FloorResponse withGender(String value) {
+        return new FloorResponse(id, name, symbol, buildingId, buildingName, rooms, beds, occupancyRate, status,
+                template, baseRoomPrice, value, priceSource, priceUpdatedAt);
+    }
+
     /** Tạo dữ liệu trả về từ Floor. */
     public static FloorResponse from(Floor floor, int rooms, int totalBeds, int occupiedBeds) {
         double occupancyRate = totalBeds == 0

@@ -11,6 +11,7 @@ import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.BuildingService;
 import fit.se.smartdormitorymanagementsystemserver.service.FloorService;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomService;
+import fit.se.smartdormitorymanagementsystemserver.service.TermGenderService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,35 +28,39 @@ public class StudentFacilityController {
     private final BuildingService buildingService;
     private final FloorService floorService;
     private final RoomService roomService;
+    private final TermGenderService termGenderService;
 
     /** Tạo controller dùng các service tòa, tầng, phòng. */
     public StudentFacilityController(
             BuildingService buildingService,
             FloorService floorService,
-            RoomService roomService) {
+            RoomService roomService,
+            TermGenderService termGenderService) {
         this.buildingService = buildingService;
         this.floorService = floorService;
         this.roomService = roomService;
+        this.termGenderService = termGenderService;
     }
 
-    /** Tòa nhà để sinh viên chọn khi đăng ký/chuyển phòng. */
+    /** Tòa nhà để sinh viên chọn khi đăng ký/chuyển phòng; có campaignId thì giới tính theo kỳ của đợt. */
     @ReadRateLimit(key = "studentFacility.getBuildings")
     @PostMapping("/buildings/searchRequest")
     public ResponseEntity<PageResponse<BuildingResponse>> getBuildings(
             @Valid @RequestBody BuildingSearchRequest request) {
         return ResponseEntity.ok(buildingService.getBuildings(
                 request.page(), request.size(), request.keyword(), request.status(),
-                request.sortBy(), request.sortDirection()));
+                request.sortBy(), request.sortDirection(), termGenderService.forCampaignId(request.campaignId())));
     }
 
-    /** Tầng của tòa để sinh viên chọn. */
+    /** Tầng của tòa để sinh viên chọn; có campaignId thì giới tính theo kỳ của đợt. */
     @ReadRateLimit(key = "studentFacility.getFloors")
     @PostMapping("/floors/searchRequest")
     public ResponseEntity<PageResponse<FloorResponse>> getFloors(
             @Valid @RequestBody FloorSearchRequest request) {
-        return ResponseEntity.ok(floorService.getFloors(
+        return ResponseEntity.ok(floorService.getFloorsForTerm(
                 request.page(), request.size(), request.buildingId(), request.status(),
-                request.keyword(), request.sortBy(), request.sortDirection()));
+                request.keyword(), request.sortBy(), request.sortDirection(),
+                termGenderService.forCampaignId(request.campaignId())));
     }
 
     /** Phòng còn chỗ để sinh viên chọn. */

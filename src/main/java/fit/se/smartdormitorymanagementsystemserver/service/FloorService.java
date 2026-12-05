@@ -18,6 +18,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +33,10 @@ import org.springframework.transaction.annotation.Transactional;
 /** Quản lý tầng trong tòa nhà. */
 @Service
 public class FloorService {
+    /** Gợi ý khi không đổi được giới tính hiện tại vì tầng còn người. */
+    private static final String TERM_HINT =
+            ". Muốn đổi cho kỳ sau, hãy đặt giới tính theo kỳ lưu trú (áp dụng khi kỳ đó bắt đầu)";
+
     /** Cột tính toán của bảng tầng: số phòng và số giường của tầng. */
     private static final ComputedSort<Floor> COMPUTED_SORT = new ComputedSort<Floor>()
             .with("rooms", (root, query, cb) -> {
@@ -49,17 +54,20 @@ public class FloorService {
     private final BuildingRepository buildingRepository;
     private final RoomRepository roomRepository;
     private final BedRepository bedRepository;
+    private final TermGenderService termGenderService;
 
     /** Tạo dịch vụ tầng. */
     public FloorService(
             FloorRepository floorRepository,
             BuildingRepository buildingRepository,
             RoomRepository roomRepository,
-            BedRepository bedRepository) {
+            BedRepository bedRepository,
+            TermGenderService termGenderService) {
         this.floorRepository = floorRepository;
         this.buildingRepository = buildingRepository;
         this.roomRepository = roomRepository;
         this.bedRepository = bedRepository;
+        this.termGenderService = termGenderService;
     }
 
     /** Danh sách tầng theo tòa, trạng thái, từ khóa (sắp xếp mặc định). */
@@ -109,6 +117,27 @@ public class FloorService {
                 floorRepository.findAll(plan.specification(), plan.pageable()).map(this::toResponse));
     }
 
+    /** Danh sách tầng như {@link #getFloors(int, int, String, String, String, String, String)}, giới tính theo kỳ. */
+    @Transactional(readOnly = true)
+    public PageResponse<FloorResponse> getFloorsForTerm(
+            int page, int size, String buildingId, String statusValue, String keyword,
+            String sortBy, String sortDirection, TermGenders termGenders) {
+        PageResponse<FloorResponse> result =
+                getFloors(page, size, buildingId, statusValue, keyword, null, sortBy, sortDirection);
+        if (!termGenders.hasOverrides()) {
+            return result;
+        }
+        return new PageResponse<>(
+                result.content().stream()
+                        .map(response -> {
+                            Gender gender = termGenders.of(response.id(), Gender.parse(response.gender()));
+                            return response.withGender(gender == null ? null : gender.toWireValue());
+                        })
+                        .toList(),
+                result.page(), result.size(), result.totalElements(), result.totalPages(), result.first(),
+                result.last());
+    }
+
     /** Chi tiết tầng. */
     @Transactional(readOnly = true)
     public FloorResponse getFloorById(String id) {
@@ -146,6 +175,7 @@ public class FloorService {
                     HttpStatus.CONFLICT,
                     "Không thể xóa tầng đang có phòng, hãy vô hiệu hóa thay thế");
         }
+        termGenderService.deleteForFloor(id);
         floorRepository.delete(floor);
     }
 
@@ -197,14 +227,39 @@ public class FloorService {
     }
 
     /** Gán tầng cho nam/nữ (null = bỏ phân khu). Không cho đổi khi tầng đang có sinh viên ở hoặc giữ chỗ
-     * (tránh ở lẫn giới tính). */
+     * (tránh ở lẫn giới tính), hoặc khi kỳ sau đang theo giới tính mặc định đã có sinh viên khác giới đăng ký. */
     private void assignGender(Floor floor, Gender gender) {
         if (floor.getId() != null && floor.getGender() != gender && inUse(floor)) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
-                    floor.getName() + " đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính");
+                    floor.getName() + " đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính" + TERM_HINT);
+        }
+        if (floor.getGender() != gender) {
+            Map<Floor, Gender> change = new HashMap<>();
+            change.put(floor, gender);
+            requireNoUpcomingConflicts(change);
         }
         floor.setGender(gender);
+    }
+
+    /**
+     * Đổi giới tính mặc định không được làm sai đơn đã có của kỳ chưa bắt đầu mà tầng đang theo mặc định (kỳ không
+     * đặt giới tính riêng cho tầng). Muốn đổi thì đặt giới tính theo kỳ cho kỳ đó trước để giữ phân khu của kỳ.
+     */
+    private void requireNoUpcomingConflicts(Map<Floor, Gender> changes) {
+        List<String> blocked = new ArrayList<>();
+        changes.forEach((floor, gender) -> {
+            List<String> terms = termGenderService.upcomingConflicts(floor, gender);
+            if (!terms.isEmpty()) {
+                blocked.add(floor.getName() + " (" + String.join(", ", terms) + ")");
+            }
+        });
+        if (!blocked.isEmpty()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    String.join(", ", blocked) + " đã có sinh viên khác giới tính đăng ký cho kỳ sau theo giới tính"
+                            + " mặc định. Hãy đặt giới tính theo kỳ cho kỳ đó trước khi đổi giới tính mặc định");
+        }
     }
 
     /** "male" | "female" | "none"/"" (bỏ phân khu). */
@@ -243,8 +298,10 @@ public class FloorService {
         if (!blocked.isEmpty()) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
-                    String.join(", ", blocked) + " đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính");
+                    String.join(", ", blocked) + " đang có sinh viên ở hoặc giữ chỗ, không thể đổi giới tính"
+                            + TERM_HINT);
         }
+        requireNoUpcomingConflicts(changes);
         changes.forEach(Floor::setGender);
         floorRepository.saveAll(changes.keySet());
 
@@ -265,8 +322,11 @@ public class FloorService {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "Không thể áp giới tính cho cả tòa: " + String.join(", ", blocked)
-                            + " đang có sinh viên ở hoặc giữ chỗ với phân khu khác");
+                            + " đang có sinh viên ở hoặc giữ chỗ với phân khu khác" + TERM_HINT);
         }
+        Map<Floor, Gender> changes = new LinkedHashMap<>();
+        floors.stream().filter(floor -> floor.getGender() != gender).forEach(floor -> changes.put(floor, gender));
+        requireNoUpcomingConflicts(changes);
         floors.forEach(floor -> floor.setGender(gender));
         floorRepository.saveAll(floors);
     }

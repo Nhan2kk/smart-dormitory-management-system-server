@@ -13,4 +13,6 @@ public record FloorSearchRequest(
         /** Lọc theo phân khu: "male" | "female" | "none" (chưa phân khu); null = tất cả. */
         String gender,
         String sortBy,
-        String sortDirection) {}
+        String sortDirection,
+        /** Đợt sinh viên đang đăng ký (chỉ dùng ở API sinh viên): giới tính tầng trả về theo kỳ của đợt. */
+        String campaignId) {}

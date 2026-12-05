@@ -238,13 +238,26 @@ public class BedAvailabilityService {
     /** Như {@link #snapshot(String, Gender)} và cộng thêm giường đặt trước được của đợt theo kỳ. */
     public BedAvailabilitySnapshot snapshot(
             String studentId, Gender studentGender, Map<String, LocalDate> preBookable) {
+        return snapshot(studentId, studentGender, preBookable, TermGenders.NONE);
+    }
+
+    /**
+     * Như {@link #snapshot(String, Gender, Map)}, số giường theo tòa đếm theo giới tính tầng của kỳ đang đăng ký
+     * ({@code termGenders}) thay vì giới tính hiện tại.
+     */
+    public BedAvailabilitySnapshot snapshot(
+            String studentId, Gender studentGender, Map<String, LocalDate> preBookable, TermGenders termGenders) {
         OffsetDateTime now = now();
-        List<Object[]> rows = new ArrayList<>(bedRepository.countBedsByRoom(BedStatus.AVAILABLE, RoomStatus.MAINTENANCE));
+        List<Object[]> rows = new ArrayList<>();
+        for (Object[] row : bedRepository.countBedsByRoom(BedStatus.AVAILABLE, RoomStatus.MAINTENANCE)) {
+            rows.add(new Object[] {row[0], row[1], row[2], termGenders.of((String) row[1], (Gender) row[3]), row[4]});
+        }
         if (!preBookable.isEmpty()) {
             for (Object[] row : bedRepository.findLocations(preBookable.keySet())) {
                 Location location = toLocation(row);
                 rows.add(new Object[] {
-                    location.roomId(), location.floorId(), location.buildingId(), location.floorGender(), 1L});
+                    location.roomId(), location.floorId(), location.buildingId(),
+                    termGenders.of(location.floorId(), location.floorGender()), 1L});
             }
         }
         List<Hold> others = new ArrayList<>();
@@ -260,7 +273,7 @@ public class BedAvailabilityService {
                 others.add(hold);
             }
         }
-        Counts counts = Counts.of(rows, others);
+        Counts counts = Counts.of(rows, others, termGenders);
         Map<String, Long> buildings = new HashMap<>();
         counts.byBuildingGender.forEach((buildingId, perGender) -> {
             long value = studentGender == null ? perGender.getOrDefault("all", 0L)
@@ -271,7 +284,8 @@ public class BedAvailabilityService {
         });
         return new BedAvailabilitySnapshot(
                 others.stream().map(hold -> hold.location().bedId()).toList(), mine,
-                positive(counts.byRoom), positive(counts.byFloor), buildings, now, Map.copyOf(preBookable));
+                positive(counts.byRoom), positive(counts.byFloor), buildings, now, Map.copyOf(preBookable),
+                termGenders.hasOverrides());
     }
 
     // ── Phát realtime ──────────────────────────────────────────────────────
@@ -352,6 +366,11 @@ public class BedAvailabilityService {
 
         /** Đếm giường trống theo phòng/tầng/tòa/giới tính, trừ giường đang được giữ. */
         static Counts of(List<Object[]> rows, List<Hold> holds) {
+            return of(rows, holds, TermGenders.NONE);
+        }
+
+        /** Như {@link #of(List, List)}; giới tính tầng của giường đang giữ tính theo {@code termGenders}. */
+        static Counts of(List<Object[]> rows, List<Hold> holds, TermGenders termGenders) {
             Counts counts = new Counts();
             for (Object[] row : rows) {
                 counts.add((String) row[0], (String) row[1], (String) row[2], (Gender) row[3],
@@ -360,8 +379,8 @@ public class BedAvailabilityService {
             for (Hold hold : holds) {
                 Location location = hold.location();
                 if (counts.byRoom.getOrDefault(location.roomId(), 0L) > 0) {
-                    counts.add(location.roomId(), location.floorId(), location.buildingId(), location.floorGender(),
-                            -1);
+                    counts.add(location.roomId(), location.floorId(), location.buildingId(),
+                            termGenders.of(location.floorId(), location.floorGender()), -1);
                 }
             }
             return counts;
