@@ -460,6 +460,12 @@ public class RegistrationService {
                     && active.getCampaign().getId().equals(campaign.getId())) {
                 throw new ApiException(HttpStatus.CONFLICT, "Đã có đăng ký trong đợt này", "ALREADY_REGISTERED", null);
             }
+            if (campaign != null && campaign.getStayTerm() != null && active.getCampaign() != null
+                    && active.getCampaign().getStayTerm() != null
+                    && active.getCampaign().getStayTerm().getId().equals(campaign.getStayTerm().getId())) {
+                throw new ApiException(HttpStatus.CONFLICT, "Đã có đăng ký trong kỳ lưu trú "
+                        + campaign.getStayTerm().getName(), "ALREADY_REGISTERED_IN_TERM", null);
+            }
             LocalDate expiry = TermBedPolicy.expiryOf(active);
             boolean renewal = active.getStatus() == RegistrationStatus.APPROVED
                     && campaign != null && campaign.hasStayTerm()

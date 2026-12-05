@@ -37,4 +37,8 @@ public record RegistrationCampaignResponse(
         /** Trạng thái kỳ: NOT_STARTED | IN_TERM | ENDED; null với đợt cũ. */
         String stayStatus,
         /** Cảnh báo không chặn lưu (vd CB01 ngày bắt đầu kỳ 29–31). */
-        List<String> warnings) {}
+        List<String> warnings,
+        /** Kỳ lưu trú của đợt; null với đợt cũ chưa gắn kỳ. */
+        String stayTermId,
+        String stayTermCode,
+        String stayTermName) {}

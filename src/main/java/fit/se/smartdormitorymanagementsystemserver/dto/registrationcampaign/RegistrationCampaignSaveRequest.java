@@ -10,8 +10,9 @@ import java.util.List;
  * "2026-2027") hoặc "ALL" (mọi khóa), kèm khung giờ đăng ký/nhận phòng và chỉ tiêu riêng của khóa.
  * buildingQuotas: chỉ tiêu theo tòa, bắt buộc khi scopeType = SELECTED_BUILDINGS (selectedBuildingIds có thể bỏ
  * trống — BE lấy theo buildingQuotas).
- * stayStartDate/stayEndDate: kỳ lưu trú cố định của đợt (ngày kết thúc kỳ tính là ngày ở); số tháng N do BE tự tính.
- * confirmOverlap: true khi người dùng đã xác nhận lưu dù kỳ lưu trú trùng đợt khác (RB04_CONFIRM_REQUIRED).
+ * stayTermId: kỳ lưu trú của đợt (bắt buộc); một kỳ có nhiều đợt.
+ * stayStartDate: ngày bắt đầu ở của đợt, nằm trong kỳ; để trống = ngày đầu kỳ. stayEndDate bị bỏ qua: ngày kết thúc
+ * ở luôn là ngày kết thúc kỳ. Số tháng N do BE tự tính.
  */
 public record RegistrationCampaignSaveRequest(
         String name,
@@ -27,4 +28,4 @@ public record RegistrationCampaignSaveRequest(
         List<RegistrationCampaignBuildingQuotaRequest> buildingQuotas,
         LocalDate stayStartDate,
         LocalDate stayEndDate,
-        Boolean confirmOverlap) {}
+        String stayTermId) {}

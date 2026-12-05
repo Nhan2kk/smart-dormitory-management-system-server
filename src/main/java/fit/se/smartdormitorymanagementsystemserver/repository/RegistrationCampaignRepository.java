@@ -59,16 +59,22 @@ public interface RegistrationCampaignRepository
     List<RegistrationCampaign> findClosedBeforeTermEnd(
             @Param("now") OffsetDateTime now, @Param("today") LocalDate today);
 
-    /** Đợt chưa hủy có kỳ lưu trú giao với [start, end] (dùng cho RB04, lọc phạm vi tòa ở service). */
+    /** Các đợt chưa hủy thuộc kỳ lưu trú {@code stayTermId} (kiểm tra trùng khung đăng ký trong cùng kỳ). */
     @Query("""
             select campaign from RegistrationCampaign campaign
-            where campaign.cancelledAt is null
-              and campaign.stayStartDate is not null and campaign.stayEndDate is not null
-              and campaign.stayStartDate <= :end and campaign.stayEndDate >= :start
-            /** Các đợt chưa hủy có kỳ ở giao với khoảng [start, end]. */
+            where campaign.cancelledAt is null and campaign.stayTerm.id = :stayTermId
             """)
-    List<RegistrationCampaign> findStayTermOverlapping(
-            @Param("start") LocalDate start, @Param("end") LocalDate end);
+    List<RegistrationCampaign> findActiveByStayTerm(@Param("stayTermId") String stayTermId);
+
+    /** Số đợt (kể cả đã hủy) thuộc kỳ lưu trú. */
+    long countByStayTerm_Id(String stayTermId);
+
+    /** Ngày bắt đầu ở sớm nhất và ngày kết thúc ở muộn nhất của các đợt chưa hủy thuộc kỳ (null nếu không có). */
+    @Query("""
+            select min(campaign.stayStartDate), max(campaign.stayEndDate) from RegistrationCampaign campaign
+            where campaign.cancelledAt is null and campaign.stayTerm.id = :stayTermId
+            """)
+    List<Object[]> findStayRangeOfTerm(@Param("stayTermId") String stayTermId);
 
     /** Đợt chưa hủy có kỳ bắt đầu từ ngày {@code from} trở đi (ứng viên "đợt kế tiếp"). */
     @Query("""

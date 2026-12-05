@@ -30,6 +30,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Registration;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignAudience;
 import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaignBuildingQuota;
+import fit.se.smartdormitorymanagementsystemserver.models.StayTerm;
 import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.BedRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.BuildingRepository;
@@ -92,6 +93,7 @@ public class RegistrationCampaignService {
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
     private final StudentCohortResolver cohortResolver;
+    private final StayTermService stayTermService;
 
     /** Tạo dịch vụ đợt đăng ký. */
     public RegistrationCampaignService(
@@ -104,7 +106,8 @@ public class RegistrationCampaignService {
             BedRepository bedRepository,
             CurrentUserService currentUserService,
             AuditLogService auditLogService,
-            StudentCohortResolver cohortResolver) {
+            StudentCohortResolver cohortResolver,
+            StayTermService stayTermService) {
         this.campaignRepository = campaignRepository;
         this.audienceRepository = audienceRepository;
         this.buildingQuotaRepository = buildingQuotaRepository;
@@ -115,6 +118,7 @@ public class RegistrationCampaignService {
         this.currentUserService = currentUserService;
         this.auditLogService = auditLogService;
         this.cohortResolver = cohortResolver;
+        this.stayTermService = stayTermService;
     }
 
     /** Tạo đợt đăng ký (sinh mã, lưu nhóm đối tượng và chỉ tiêu theo tòa). */
@@ -458,26 +462,35 @@ public class RegistrationCampaignService {
         if (request.totalQuota() == null || request.totalQuota() < 1) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ tiêu phải lớn hơn 0");
         }
-        BigDecimal stayMonths = validateStayTerm(request);
+        if (request.stayTermId() == null || request.stayTermId().isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn kỳ lưu trú cho đợt");
+        }
+        StayTerm term = stayTermService.findOrThrow(request.stayTermId());
+        LocalDate stayStart = request.stayStartDate() != null ? request.stayStartDate() : term.getStartDate();
+        BigDecimal stayMonths = validateStayTerm(request, term, stayStart);
         Map<Building, Integer> buildingQuotas = validateBuildings(request);
-        validateNoOverlappingTerm(request, buildingQuotas.keySet(), selfId);
         List<RegistrationCampaignAudienceRequest> audiences = validateAudiences(request);
-        return new ValidatedCampaign(buildingQuotas, audiences, stayMonths);
+        validateNoConflictingWindow(request, term, buildingQuotas.keySet(), audiences, selfId);
+        return new ValidatedCampaign(buildingQuotas, audiences, stayMonths, term, stayStart);
     }
 
-    /** RB01–RB03: kỳ ít nhất 1 tháng, kết thúc đăng ký trước ngày cuối kỳ ít nhất 24 giờ. */
-    static BigDecimal validateStayTerm(RegistrationCampaignSaveRequest request) {
-        if (request.stayStartDate() == null || request.stayEndDate() == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng nhập ngày bắt đầu kỳ và ngày kết thúc kỳ");
+    /**
+     * RB01–RB03 theo kỳ: ngày bắt đầu ở của đợt nằm trong kỳ, thời gian ở còn ít nhất 1 tháng; mở đăng ký trước hoặc
+     * trong kỳ, kết thúc đăng ký trước ngày cuối kỳ ít nhất 24 giờ.
+     */
+    static BigDecimal validateStayTerm(RegistrationCampaignSaveRequest request, StayTerm term, LocalDate stayStart) {
+        if (!term.contains(stayStart) || !stayStart.isBefore(term.getEndDate())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Ngày bắt đầu ở của đợt phải nằm trong kỳ " + term.getName() + " ("
+                            + term.getStartDate().format(DATE_FORMAT) + " – " + term.getEndDate().format(DATE_FORMAT)
+                            + ")", "RB01", null);
         }
-        if (!request.stayEndDate().isAfter(request.stayStartDate())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Ngày kết thúc kỳ phải sau ngày bắt đầu kỳ", "RB01", null);
-        }
-        BigDecimal months = StayPeriodCalculator.monthsInclusive(request.stayStartDate(), request.stayEndDate());
+        BigDecimal months = StayPeriodCalculator.monthsInclusive(stayStart, term.getEndDate());
         if (months.compareTo(BigDecimal.ONE) < 0) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Kỳ lưu trú phải dài ít nhất 1 tháng", "RB02", null);
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Từ ngày bắt đầu ở đến hết kỳ phải còn ít nhất 1 tháng", "RB02", null);
         }
-        OffsetDateTime latestRegistrationEnd = request.stayEndDate().atStartOfDay(VIETNAM_ZONE)
+        OffsetDateTime latestRegistrationEnd = term.getEndDate().atStartOfDay(VIETNAM_ZONE)
                 .minusHours(MIN_HOURS_BEFORE_TERM_END).toOffsetDateTime();
         if (request.registrationEnd().isAfter(latestRegistrationEnd)) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -486,24 +499,37 @@ public class RegistrationCampaignService {
         return months;
     }
 
-    /** RB04: kỳ trùng với đợt khác (chưa hủy) có phạm vi tòa giao nhau chỉ cảnh báo; cần confirmOverlap=true để lưu. */
-    private void validateNoOverlappingTerm(
-            RegistrationCampaignSaveRequest request, Collection<Building> selected, String selfId) {
+    /**
+     * Trong cùng một kỳ, hai đợt chưa hủy không được mở đăng ký cùng lúc cho cùng khóa và cùng tòa (khóa "Tất cả" giao
+     * mọi khóa; phạm vi toàn KTX giao mọi tòa) để sinh viên không phải chọn giữa hai đợt.
+     */
+    private void validateNoConflictingWindow(
+            RegistrationCampaignSaveRequest request, StayTerm term, Collection<Building> selected,
+            List<RegistrationCampaignAudienceRequest> audiences, String selfId) {
         Set<String> scope = selected.stream().map(Building::getId).collect(Collectors.toSet());
-        List<String> overlapping = new java.util.ArrayList<>();
-        for (RegistrationCampaign other
-                : campaignRepository.findStayTermOverlapping(request.stayStartDate(), request.stayEndDate())) {
+        Set<String> codes = audiences.stream().map(RegistrationCampaignAudienceRequest::audienceCode)
+                .collect(Collectors.toSet());
+        for (RegistrationCampaign other : campaignRepository.findActiveByStayTerm(term.getId())) {
             if (other.getId().equals(selfId)) {
                 continue;
             }
-            if (scopesIntersect(scope, other)) {
-                overlapping.add(other.getCode());
+            OffsetDateTime otherEnd = other.getClosedEarlyAt() != null
+                    ? other.getClosedEarlyAt() : other.getRegistrationEnd();
+            boolean windowsOverlap = other.getRegistrationStart().isBefore(request.registrationEnd())
+                    && request.registrationStart().isBefore(otherEnd);
+            if (!windowsOverlap || !scopesIntersect(scope, other)) {
+                continue;
             }
-        }
-        if (!overlapping.isEmpty() && !Boolean.TRUE.equals(request.confirmOverlap())) {
-            throw new ApiException(HttpStatus.CONFLICT,
-                    "Kỳ lưu trú trùng với đợt " + String.join(", ", overlapping),
-                    "RB04_CONFIRM_REQUIRED", null, Map.of("overlappingCodes", overlapping));
+            Set<String> otherCodes = other.getAudiences().stream()
+                    .map(RegistrationCampaignAudience::getAudienceCode).collect(Collectors.toSet());
+            boolean audienceOverlap = codes.contains(ALL_AUDIENCE) || otherCodes.contains(ALL_AUDIENCE)
+                    || otherCodes.stream().anyMatch(codes::contains);
+            if (audienceOverlap) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Đợt " + other.getCode() + " cùng kỳ " + term.getName()
+                                + " đang mở đăng ký trùng thời gian cho cùng khóa và tòa",
+                        "CAMPAIGN_WINDOW_CONFLICT", null, Map.of("conflictingCodes", List.of(other.getCode())));
+            }
         }
     }
 
@@ -554,13 +580,15 @@ public class RegistrationCampaignService {
     @Transactional(readOnly = true)
     public NextCampaignSuggestionResponse nextSuggestion(String id) {
         RegistrationCampaign campaign = findOrThrow(id);
-        if (!campaign.hasStayTerm()) {
-            throw new ApiException(HttpStatus.CONFLICT, "Đợt không có kỳ lưu trú để gợi ý đợt kỳ sau");
+        if (campaign.getStayTerm() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "Đợt chưa gắn kỳ lưu trú để gợi ý đợt kỳ sau");
         }
-        LocalDate newStart = campaign.getStayEndDate().plusDays(1);
-        Period length = Period.between(
-                campaign.getStayStartDate(), campaign.getStayEndDate().plusDays(1));
-        LocalDate newEnd = newStart.plus(length).minusDays(1);
+        StayTerm nextTerm = stayTermService.nextOf(campaign.getStayTerm())
+                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT,
+                        "Chưa có kỳ lưu trú sau " + campaign.getStayTerm().getName()
+                                + ", hãy tạo kỳ ở màn hình Kỳ lưu trú trước", "NEXT_STAY_TERM_MISSING", null));
+        LocalDate newStart = nextTerm.getStartDate();
+        LocalDate newEnd = nextTerm.getEndDate();
 
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime registrationStart = newStart.minusDays(30).atStartOfDay(VIETNAM_ZONE).toOffsetDateTime();
@@ -603,12 +631,11 @@ public class RegistrationCampaignService {
                                         quota.getBuilding().getId(), quota.getQuota()))
                                 .toList()
                         : List.of();
-        DateTimeFormatter format = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         RegistrationCampaignSaveRequest suggestion = new RegistrationCampaignSaveRequest(
-                "Đợt đăng ký kỳ " + newStart.format(format) + "–" + newEnd.format(format),
+                "Đợt đăng ký " + nextTerm.getName(),
                 registrationStart, registrationEnd, campaign.getCheckInInstructions(), totalQuota,
                 campaign.getScopeType(), campaign.getSelectedBuildings().stream().map(Building::getId).toList(),
-                audiences, campaign.getDescription(), null, buildingQuotas, newStart, newEnd, null);
+                audiences, campaign.getDescription(), null, buildingQuotas, newStart, newEnd, nextTerm.getId());
         return new NextCampaignSuggestionResponse(
                 campaign.getId(), campaign.getCode(), suggestion, capacity,
                 registrationRepository.countByCampaign_IdAndStatusIn(id, OCCUPYING_STATUSES));
@@ -761,8 +788,9 @@ public class RegistrationCampaignService {
                 ? RegistrationCampaignScopeType.ALL_BUILDINGS : request.scopeType());
         campaign.setSelectedBuildings(new ArrayList<>(validated.buildingQuotas().keySet()));
         campaign.setDescription(request.description());
-        campaign.setStayStartDate(request.stayStartDate());
-        campaign.setStayEndDate(request.stayEndDate());
+        campaign.setStayTerm(validated.stayTerm());
+        campaign.setStayStartDate(validated.stayStart());
+        campaign.setStayEndDate(validated.stayTerm().getEndDate());
         campaign.setStayMonths(validated.stayMonths());
     }
 
@@ -822,7 +850,10 @@ public class RegistrationCampaignService {
                 campaign.getCreatedBy(), campaign.getCreatedAt(), campaign.getUpdatedAt(),
                 campaign.getClosedEarlyAt(), campaign.getCancelledAt(), campaign.getVersion(),
                 buildingQuotas, campaign.getStayStartDate(), campaign.getStayEndDate(), campaign.getStayMonths(),
-                stayStatus(campaign, LocalDate.now(VIETNAM_ZONE)), warningsOf(campaign.getStayStartDate()));
+                stayStatus(campaign, LocalDate.now(VIETNAM_ZONE)), warningsOf(campaign.getStayStartDate()),
+                campaign.getStayTerm() != null ? campaign.getStayTerm().getId() : null,
+                campaign.getStayTerm() != null ? campaign.getStayTerm().getCode() : null,
+                campaign.getStayTerm() != null ? campaign.getStayTerm().getName() : null);
     }
 
     /** Trạng thái đợt tại thời điểm cho trước: CANCELLED, CLOSED, UPCOMING hoặc OPEN. */
@@ -866,7 +897,9 @@ public class RegistrationCampaignService {
     private record ValidatedCampaign(
             Map<Building, Integer> buildingQuotas,
             List<RegistrationCampaignAudienceRequest> audiences,
-            BigDecimal stayMonths) {}
+            BigDecimal stayMonths,
+            StayTerm stayTerm,
+            LocalDate stayStart) {}
 
     /** Các đợt sinh viên hiện tại được tham gia theo khóa và trạng thái từng đợt. */
     @Transactional(readOnly = true)

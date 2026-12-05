@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
@@ -50,11 +51,21 @@ public class RegistrationCampaign {
     @Column(name = "registration_end")
     private OffsetDateTime registrationEnd;
 
-    /** Ngày bắt đầu kỳ lưu trú chung của cả đợt (= bắt đầu nhận phòng, bắt đầu tính tiền). null với đợt cũ. */
+    /** Kỳ lưu trú mà đợt thuộc về (một kỳ có nhiều đợt). null với đợt cũ chưa gắn kỳ. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "stay_term_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private StayTerm stayTerm;
+
+    /**
+     * Ngày bắt đầu ở của đợt (= bắt đầu nhận phòng, bắt đầu tính tiền), nằm trong kỳ; mặc định = ngày đầu kỳ, đợt
+     * tân sinh viên/bổ sung có thể bắt đầu muộn hơn. null với đợt cũ.
+     */
     @Column(name = "stay_start_date")
     private LocalDate stayStartDate;
 
-    /** Ngày kết thúc kỳ = ngày hết hạn ở chung của mọi sinh viên trong đợt, tính là ngày ở. null với đợt cũ. */
+    /** Ngày kết thúc ở của đợt = ngày kết thúc kỳ lưu trú, tính là ngày ở. null với đợt cũ. */
     @Column(name = "stay_end_date")
     private LocalDate stayEndDate;
 
