@@ -75,6 +75,15 @@ public interface UserRepository extends JpaRepository<User, String> {
             @Param("keyword") String keyword,
             Pageable pageable);
 
+    /** Tài khoản đang hoạt động có sinh nhật vào ngày/tháng cho trước. */
+    @Query("""
+        SELECT u FROM User u
+        WHERE u.active = true AND u.deletedAt IS NULL AND u.birthDate IS NOT NULL
+          AND EXTRACT(MONTH FROM u.birthDate) = :month
+          AND EXTRACT(DAY FROM u.birthDate) = :day
+        """)
+    List<User> findActiveByBirthday(@Param("month") int month, @Param("day") int day);
+
     /** Đếm bản ghi theo role và active = true. */
     long countByRoleAndActiveTrue(UserRole role);
 }
