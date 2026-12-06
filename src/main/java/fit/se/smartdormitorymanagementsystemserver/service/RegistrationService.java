@@ -126,6 +126,7 @@ public class RegistrationService {
 
     private final UserRepository userRepository;
     private final RoomUtilityAccountRepository roomUtilityAccountRepository;
+    private final StayTermRepository stayTermRepository;
 
     /** Thời gian giữ chỗ chờ thanh toán sau khi đăng ký (cấu hình app.registration.payment-deadline). */
     public Duration paymentDeadline() {
@@ -158,11 +159,13 @@ public class RegistrationService {
             TermGenderService termGenderService,
             StayTermHandover stayTermHandover,
             UserRepository userRepository, RoomUtilityAccountRepository roomUtilityAccountRepository,
+            StayTermRepository stayTermRepository,
             @Value("${app.registration.payment-deadline:${app.registration.payment-deadline-hours:24}h}")
                     String paymentDeadline) {
         this.locations = locations;
         this.userRepository = userRepository;
         this.roomUtilityAccountRepository = roomUtilityAccountRepository;
+        this.stayTermRepository = stayTermRepository;
         this.registrationRepository = registrationRepository;
         this.campaignRepository = campaignRepository;
         this.campaignAudienceRepository = campaignAudienceRepository;
@@ -921,33 +924,72 @@ public class RegistrationService {
         }
     }
 
-  /** Danh sách đơn cho BQL theo các bộ lọc (đợt, phòng, trạng thái, từ khóa). */
+  /**
+   * Điều kiện lọc danh sách đơn. Từ khóa khớp tên hoặc mã sinh viên. Không chọn đợt = mọi đợt; chọn một đợt (kể cả
+   * đợt đã đóng) thì chỉ đơn của đợt đó. {@code withStatus = false} bỏ lọc trạng thái (dùng cho thống kê).
+   */
+  private Specification<Registration> representativeSpec(Search request, boolean withStatus) {
+    return (root, query, cb) -> {
+      var predicates = new ArrayList<Predicate>();
+      if (has(request.studentName())) {
+        var pattern = like(request.studentName());
+        var sub = query.subquery(String.class);
+        var student = sub.from(Student.class);
+        sub.select(student.get("id"))
+            .where(
+                cb.or(
+                    cb.like(cb.lower(student.get("fullName")), pattern, '\\'),
+                    cb.like(cb.lower(student.get("studentCode")), pattern, '\\')));
+        predicates.add(root.get("student").get("id").in(sub));
+      }
+      if (has(request.campaign()))
+        predicates.add(cb.equal(root.get("campaign").get("id"), request.campaign()));
+      if (has(request.stayTerm()))
+        predicates.add(cb.equal(root.get("campaign").get("stayTerm").get("id"), request.stayTerm()));
+      if (has(request.room()))
+        predicates.add(cb.equal(root.get("bed").get("room").get("id"), request.room()));
+      if (has(request.building()))
+        predicates.add(
+            cb.equal(
+                root.get("bed").get("room").get("floor").get("building").get("id"),
+                request.building()));
+      if (withStatus && has(request.status()))
+        predicates.add(cb.equal(root.get("status"), parseStatus(request.status())));
+      return cb.and(predicates.toArray(Predicate[]::new));
+    };
+  }
+
+  /** Trạng thái đơn từ chuỗi viết thường; sai thì 400. */
+  private static RegistrationStatus parseStatus(String value) {
+    try {
+      return RegistrationStatus.valueOf(value.trim().toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái đơn không hợp lệ: " + value);
+    }
+  }
+
+  /** Số đơn theo từng trạng thái với cùng bộ lọc như danh sách (bỏ lọc trạng thái). */
+  @Transactional(readOnly = true)
+  public Stats stats(Search request) {
+    currentUserService.requireStaff();
+    var spec = representativeSpec(request, false);
+    var byStatus = new LinkedHashMap<String, Long>();
+    long total = 0;
+    for (RegistrationStatus status : RegistrationStatus.values()) {
+      long count =
+          registrationRepository.count(
+              spec.and((root, query, cb) -> cb.equal(root.get("status"), status)));
+      byStatus.put(status.name().toLowerCase(Locale.ROOT), count);
+      total += count;
+    }
+    return new Stats(total, byStatus);
+  }
+
+  /** Danh sách đơn cho BQL theo các bộ lọc (kỳ, đợt, tòa, phòng, trạng thái, từ khóa). */
   @Transactional(readOnly = true)
   public PageResponse<Row> search(Search request) {
     currentUserService.requireStaff();
-    var currentCampaignIds = campaignRepository.findOpen(OffsetDateTime.now(ZoneOffset.UTC))
-        .stream().map(RegistrationCampaign::getId).toList();
-    Specification<Registration> spec =
-        (root, query, cb) -> {
-          var predicates = new ArrayList<Predicate>();
-          // Mặc định chỉ xem các đợt đang mở; chọn một đợt cụ thể (kể cả đợt đã đóng) thì xem đơn của đợt đó.
-          if (!has(request.campaign()))
-            predicates.add(currentCampaignIds.isEmpty() ? cb.disjunction()
-                : root.get("campaign").get("id").in(currentCampaignIds));
-          if (has(request.studentName())) {
-            var sub = query.subquery(String.class);
-            var student = sub.from(Student.class);
-            sub.select(student.get("id"))
-                .where(
-                    cb.like(cb.lower(student.get("fullName")), like(request.studentName()), '\\'));
-            predicates.add(root.get("student").get("id").in(sub));
-          }
-          if (has(request.campaign()))
-            predicates.add(cb.equal(root.get("campaign").get("id"), request.campaign()));
-          if (has(request.room()))
-            predicates.add(cb.equal(root.get("bed").get("room").get("id"), request.room()));
-          return cb.and(predicates.toArray(Predicate[]::new));
-        };
+    Specification<Registration> spec = representativeSpec(request, true);
     var plan =
         REPRESENTATIVE_SORT.plan(
             spec,
@@ -1009,7 +1051,10 @@ public class RegistrationService {
                   r.getStayEndDate(),
                   r.getBilledMonths(),
                   r.getTotalMonths(),
-                  r.isBedHandoverPending());
+                  r.isBedHandoverPending(),
+                  r.getCampaign() == null || r.getCampaign().getStayTerm() == null
+                      ? null
+                      : r.getCampaign().getStayTerm().getName());
             }));
   }
 
@@ -1022,13 +1067,39 @@ public class RegistrationService {
     var closed = campaignRepository.findAll(Sort.by(Sort.Direction.DESC, "registrationStart")).stream()
         .filter(campaign -> campaign.getCancelledAt() == null && !openIds.contains(campaign.getId()))
         .toList();
+    var terms = stayTermRepository.findAll(Sort.by(Sort.Direction.DESC, "startDate"));
     return new FilterOptions(
         java.util.stream.Stream.concat(open.stream(), closed.stream())
-            .map(campaign -> new Option(campaign.getId(), campaign.getCode() + " · " + campaign.getName()))
+            .map(
+                campaign ->
+                    new CampaignOption(
+                        campaign.getId(),
+                        campaign.getCode() + " · " + campaign.getName(),
+                        campaign.getStayTerm() == null ? null : campaign.getStayTerm().getId()))
             .toList(),
         roomRepository.findRepresentativeFilterOptions().stream()
             .map(r -> new Option((String) r[0], (String) r[1]))
+            .toList(),
+        terms.stream().map(term -> new Option(term.getId(), term.getName())).toList(),
+        defaultStayTerm(terms),
+        buildingRepository.findAll(Sort.by("name")).stream()
+            .map(building -> new Option(building.getId(), building.getName()))
             .toList());
+  }
+
+  /**
+   * Kỳ chọn sẵn ở danh sách đăng ký: kỳ đang diễn ra hôm nay; không có thì kỳ đã kết thúc gần nhất; chưa kỳ nào
+   * kết thúc thì kỳ sắp tới gần nhất. {@code terms} đã sắp ngày bắt đầu giảm dần.
+   */
+  private static String defaultStayTerm(List<StayTerm> terms) {
+    LocalDate today = LocalDate.now(VIETNAM_ZONE);
+    return terms.stream()
+        .filter(term -> term.contains(today))
+        .findFirst()
+        .or(() -> terms.stream().filter(term -> term.getEndDate().isBefore(today)).findFirst())
+        .or(() -> terms.stream().reduce((newer, older) -> older))
+        .map(StayTerm::getId)
+        .orElse(null);
   }
 
   /** Chuỗi có nội dung. */

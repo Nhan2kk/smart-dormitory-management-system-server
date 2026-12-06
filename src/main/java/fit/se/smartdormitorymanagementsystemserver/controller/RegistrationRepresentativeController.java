@@ -34,6 +34,14 @@ public class RegistrationRepresentativeController {
     return service.search(request);
   }
 
+  /** Số đơn theo trạng thái với cùng bộ lọc như danh sách (thẻ thống kê). */
+  @ReadRateLimit(key = "registrationRepresentative.stats")
+  @PostMapping("/stats")
+  @PreAuthorize("hasRole('ADMIN') or hasAuthority('dang_ky.xem')")
+  public Stats stats(@Valid @RequestBody Search request) {
+    return service.stats(request);
+  }
+
   /** Chỉ định trưởng phòng cho một phòng. */
   @PostMapping("/assign")
   @PreAuthorize("hasRole('ADMIN') or hasAuthority('dang_ky.xu_ly')")

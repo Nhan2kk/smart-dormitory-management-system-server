@@ -14,8 +14,22 @@ public final class RegistrationRepresentativeDtos {
   /** Một giá trị trong ô lọc. */
   public record Option(String value, String label) {}
 
-  /** Giá trị cho ô lọc đợt đăng ký và phòng. */
-  public record FilterOptions(List<Option> campaigns, List<Option> rooms) {}
+  /** Một đợt trong ô lọc, kèm kỳ lưu trú để lọc đợt theo kỳ đã chọn (null với đợt chưa gắn kỳ). */
+  public record CampaignOption(String value, String label, String stayTermId) {}
+
+  /**
+   * Giá trị cho ô lọc kỳ lưu trú, đợt đăng ký và phòng. {@code defaultStayTerm}: kỳ chọn sẵn khi mở màn hình (kỳ
+   * đang diễn ra, không có thì kỳ đã qua gần nhất; null nếu chưa có kỳ nào).
+   */
+  public record FilterOptions(
+      List<CampaignOption> campaigns,
+      List<Option> rooms,
+      List<Option> stayTerms,
+      String defaultStayTerm,
+      List<Option> buildings) {}
+
+  /** Số đơn theo trạng thái (khóa viết thường, vd "pending_payment") với bộ lọc hiện tại, bỏ qua lọc trạng thái. */
+  public record Stats(long total, java.util.Map<String, Long> byStatus) {}
 
   /** Bộ lọc danh sách phòng chọn trưởng phòng. */
   public record Search(
@@ -25,7 +39,13 @@ public final class RegistrationRepresentativeDtos {
       String campaign,
       String room,
       String sortBy,
-      String sortDirection) {}
+      String sortDirection,
+      /** Id kỳ lưu trú; trống = mọi kỳ. */
+      String stayTerm,
+      /** Trạng thái đơn viết thường (vd "approved"); trống = mọi trạng thái. */
+      String status,
+      /** Id tòa; trống = mọi tòa. */
+      String building) {}
 
   /** Một phòng kèm thành viên và trưởng phòng hiện tại. */
   public record Row(
@@ -49,5 +69,7 @@ public final class RegistrationRepresentativeDtos {
       BigDecimal billedMonths,
       BigDecimal totalMonths,
       /** Tới ngày bắt đầu ở nhưng giường còn người cũ. */
-      boolean bedHandoverPending) {}
+      boolean bedHandoverPending,
+      /** Tên kỳ lưu trú của đợt (null với đợt chưa gắn kỳ). */
+      String stayTermName) {}
 }
