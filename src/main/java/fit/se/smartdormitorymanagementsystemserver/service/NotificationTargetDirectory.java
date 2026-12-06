@@ -3,6 +3,7 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudiencePreviewResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudienceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetOption;
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetResolveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationRecipientGroup;
@@ -71,6 +72,44 @@ public class NotificationTargetDirectory {
             case BUILDINGS -> buildings(keyword);
             case FLOORS -> floors(keyword);
             case ROOMS -> rooms(keyword);
+            case ALL_STUDENTS, ALL_STAFF -> List.of();
+        };
+    }
+
+    /** Nhãn hiển thị của các đối tượng nhận theo id (bỏ qua id không còn tồn tại hoặc tài khoản đã khóa). */
+    @Transactional(readOnly = true)
+    public List<NotificationTargetOption> resolve(NotificationTargetResolveRequest request) {
+        List<String> ids = request.ids().stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return switch (request.type()) {
+            case USERS -> userRepository.findByIdInAndActiveTrue(ids).stream()
+                    .filter(user -> user.getDeletedAt() == null)
+                    .map(user -> new NotificationTargetOption(user.getId(), user.getFullName(), userDetail(user), null))
+                    .toList();
+            case BUILDINGS -> {
+                Map<String, Long> residents = counts(bedRepository.countStudentsByBuilding(BedStatus.OCCUPIED));
+                yield buildingRepository.findAllById(ids).stream()
+                        .map(building -> new NotificationTargetOption(building.getId(), building.getName(), null,
+                                residents.getOrDefault(building.getId(), 0L)))
+                        .toList();
+            }
+            case FLOORS -> {
+                Map<String, Long> residents = counts(bedRepository.countStudentsByFloor(BedStatus.OCCUPIED));
+                yield floorRepository.findAllById(ids).stream()
+                        .map(floor -> new NotificationTargetOption(floor.getId(), floor.getName(),
+                                floor.getBuilding().getName(), residents.getOrDefault(floor.getId(), 0L)))
+                        .toList();
+            }
+            case ROOMS -> {
+                Map<String, Long> residents = counts(bedRepository.countStudentsByRoom(BedStatus.OCCUPIED));
+                yield roomRepository.findAllById(ids).stream()
+                        .map(room -> new NotificationTargetOption(room.getId(), room.getCode(),
+                                room.getBuilding().getName() + " · " + room.getFloor().getName(),
+                                residents.getOrDefault(room.getId(), 0L)))
+                        .toList();
+            }
             case ALL_STUDENTS, ALL_STAFF -> List.of();
         };
     }

@@ -4,6 +4,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudiencePrev
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.AudienceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.DirectNotifyRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetOption;
+import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetResolveRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotificationTargetSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.notification.NotifyDispatchResponse;
 import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
@@ -47,6 +48,15 @@ public class ManagementNotifyController {
     public ResponseEntity<List<NotificationTargetOption>> searchTargets(
             @Valid @RequestBody NotificationTargetSearchRequest request) {
         return ResponseEntity.ok(targetDirectory.search(request));
+    }
+
+    /** Nhãn hiển thị của các đối tượng nhận đã chọn (khi gửi lại / sửa thông báo cũ). */
+    @ReadRateLimit(key = "managementNotify.resolveTargets")
+    @PostMapping("/targets/resolve")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('thong_bao.gui')")
+    public ResponseEntity<List<NotificationTargetOption>> resolveTargets(
+            @Valid @RequestBody NotificationTargetResolveRequest request) {
+        return ResponseEntity.ok(targetDirectory.resolve(request));
     }
 
     /** Số người sẽ nhận với phạm vi đã chọn, để hiển thị trước khi gửi. */
