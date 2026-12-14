@@ -154,6 +154,24 @@ public final class RoomUtilityDtos {
       Instant debtConfirmedAt,
       String debtResolution) {}
 
+  /** Hóa đơn điện nước phòng chưa đóng, rút gọn cho màn gửi yêu cầu chuyển/trả phòng. */
+  public record UnpaidBill(
+      String id,
+      String roomCode,
+      Instant periodFrom,
+      Instant periodTo,
+      Instant dueAt,
+      BigDecimal amount) {}
+
+  /**
+   * Việc điện nước phải xử lý trước khi rời phòng.
+   *
+   * @param needsHandover đang là trưởng phòng và phòng còn người khác
+   * @param account tài khoản điện nước của phòng (thành viên, người được đề nghị); null nếu không ở phòng
+   */
+  public record DepartureIssues(
+      boolean needsHandover, Account account, List<UnpaidBill> unpaidBills) {}
+
   /** Khởi tạo mốc đầu kỳ điện nước cho phòng. */
   public record Initialize(@NotBlank String roomId, @NotNull Instant from) {}
 

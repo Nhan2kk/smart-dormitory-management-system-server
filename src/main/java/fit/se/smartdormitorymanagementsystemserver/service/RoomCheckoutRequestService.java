@@ -109,6 +109,9 @@ public class RoomCheckoutRequestService {
     @Autowired
     private RoomUtilityService roomUtilities;
 
+    @Autowired
+    private DepartureCheckService departureChecks;
+
     /** Tạo dịch vụ yêu cầu trả phòng. */
     public RoomCheckoutRequestService(SnapshotLocationResolver locations,
             RoomCheckoutRequestRepository requestRepository,
@@ -184,7 +187,7 @@ public class RoomCheckoutRequestService {
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.BAD_REQUEST, "Sinh viên chưa có nơi ở hiện tại để yêu cầu trả phòng"));
 
-        roomUtilities.assertDeparture(current.getRoom().getId(), student.getId(), false);
+        departureChecks.requireReady(student.getId(), current.getRoom().getId());
 
         RoomCheckoutRequest request = new RoomCheckoutRequest();
         applyStudentSnapshot(request, student);
@@ -549,7 +552,7 @@ public class RoomCheckoutRequestService {
     public RoomCheckoutRequestResponse approve(String id, RoomCheckoutApproveRequest processRequest) {
         currentUserService.requireStaff();
         RoomCheckoutRequest request = findOrThrow(id);
-        roomUtilities.assertDeparture(request.getRoom().getId(), request.studentId(), true);
+        roomUtilities.assertDeparture(request.getRoom().getId(), request.studentId());
         User actor = currentUserService.getCurrentUser();
         if (request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT) {
             throw new ApiException(
@@ -640,7 +643,7 @@ public class RoomCheckoutRequestService {
     public RoomCheckoutRequestResponse forceComplete(String id, RoomCheckoutForceCompleteRequest processRequest) {
         currentUserService.requireStaff();
         RoomCheckoutRequest request = findOrThrow(id);
-        roomUtilities.assertDeparture(request.getRoom().getId(), request.studentId(), true);
+        roomUtilities.assertDeparture(request.getRoom().getId(), request.studentId());
         boolean waitingSettlement = request.getStatus() == RoomCheckoutStatus.AWAITING_SETTLEMENT;
         boolean scheduledToLeave =
                 request.getStatus() == RoomCheckoutStatus.APPROVED && request.getVacatedAt() == null;
@@ -800,7 +803,7 @@ public class RoomCheckoutRequestService {
     /** Sinh viên thật sự rời phòng: giải phóng giường, INACTIVE, ghi hồ sơ lưu trú, đóng biên bản nhận phòng còn treo.
      * `actor` null nghĩa là hệ thống tự thả giường (đến hạn). */
     private void vacate(RoomCheckoutRequest request, OffsetDateTime now, User actor) {
-        roomUtilities.assertDeparture(request.getRoom().getId(), request.studentId(), true);
+        roomUtilities.assertDeparture(request.getRoom().getId(), request.studentId());
         Bed bed = request.getBed();
         if (request.studentId().equals(bed.studentId())) {
             bed.setStatus(BedStatus.AVAILABLE);

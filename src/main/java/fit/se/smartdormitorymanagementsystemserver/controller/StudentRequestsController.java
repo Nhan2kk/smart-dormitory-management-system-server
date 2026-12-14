@@ -1,9 +1,11 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.myrequests.DepartureCheckResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.myrequests.StudentRequestSearchRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.myrequests.StudentRequestSummaryResponse;
 import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
+import fit.se.smartdormitorymanagementsystemserver.service.DepartureCheckService;
 import fit.se.smartdormitorymanagementsystemserver.service.MyRequestsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,10 +20,19 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('STUDENT') and hasAnyAuthority('chuyen_phong.xem', 'tra_phong.xem', 'bao_tri.xem')")
 public class StudentRequestsController {
     private final MyRequestsService myRequestsService;
+    private final DepartureCheckService departureCheckService;
 
     /** Tạo controller dùng service tổng hợp yêu cầu. */
-    public StudentRequestsController(MyRequestsService myRequestsService) {
+    public StudentRequestsController(
+            MyRequestsService myRequestsService, DepartureCheckService departureCheckService) {
         this.myRequestsService = myRequestsService;
+        this.departureCheckService = departureCheckService;
+    }
+
+    /** Việc còn phải xử lý (bàn giao trưởng phòng, công nợ) trước khi gửi yêu cầu chuyển/trả phòng. */
+    @PostMapping("/departure-check")
+    public ResponseEntity<DepartureCheckResponse> departureCheck() {
+        return ResponseEntity.ok(departureCheckService.mine());
     }
 
     /** Các yêu cầu của sinh viên theo loại, trạng thái; phân trang. */

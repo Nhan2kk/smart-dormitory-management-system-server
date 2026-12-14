@@ -902,7 +902,7 @@ public class RoomUtilityService {
   /** Sinh viên có đủ điều kiện điện nước để rời phòng không. */
   public boolean canDepart(String roomId, String studentId) {
     try {
-      assertDeparture(roomId, studentId, true);
+      assertDeparture(roomId, studentId);
       return true;
     } catch (ApiException e) {
       return false;
@@ -910,9 +910,39 @@ public class RoomUtilityService {
   }
 
   /**
-   * Kiểm tra ràng buộc điện nước khi chuyển/trả phòng (bàn giao đại diện, quyết toán cuối, công nợ); không đạt thì 409.
+   * Việc điện nước sinh viên phải tự xử lý trước khi gửi yêu cầu chuyển/trả phòng: bàn giao vai trò
+   * trưởng phòng (khi phòng còn người khác) và đóng hóa đơn. Phòng còn nhiều người thì chỉ tính hóa đơn
+   * của kỳ sinh viên có ở; thành viên cuối phải đóng hết hóa đơn của phòng.
    */
-  public void assertDeparture(String roomId, String studentId, boolean approval) {
+  @Transactional(readOnly = true)
+  public DepartureIssues departureIssues(String roomId, String studentId) {
+    var residents = members(roomId);
+    if (!residents.contains(studentId)) return new DepartureIssues(false, null, List.of());
+    var room =
+        rooms
+            .findById(roomId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy phòng"));
+    var a = lookupAccount(roomId);
+    boolean last = residents.size() == 1;
+    var unpaid =
+        bills.findByRoom_IdOrderByPeriodToDesc(roomId).stream()
+            .filter(RoomUtilityBill::isUnpaid)
+            .filter(b -> last || directory.billMembers(b).contains(studentId))
+            .map(
+                b ->
+                    new UnpaidBill(
+                        b.getId(), b.getRoomCode(), b.getPeriodFrom(), b.getPeriodTo(), b.getDueAt(),
+                        b.getAmount()))
+            .toList();
+    return new DepartureIssues(
+        !last && studentId.equals(a.representativeId()), accountDto(room, a), unpaid);
+  }
+
+  /**
+   * Kiểm tra ràng buộc điện nước khi BQL duyệt chuyển/trả phòng (bàn giao đại diện, quyết toán cuối, công nợ); không
+   * đạt thì 409. Lúc sinh viên gửi yêu cầu dùng {@link #departureIssues}.
+   */
+  public void assertDeparture(String roomId, String studentId) {
     lock(roomId);
     var a = account(roomId);
     var residents = members(roomId);
@@ -928,19 +958,17 @@ public class RoomUtilityService {
     if (residents.size() == 1) {
       if (!unpaid.isEmpty())
         throw conflict("Thành viên cuối phải thanh toán hết điện nước trước khi rời phòng");
-      if (approval
-          && (a.getLastClosedAt() == null
-              || a.getLastClosedAt()
-                  .isBefore(Instant.now().truncatedTo(ChronoUnit.HOURS))
-              || bills.findByRoom_IdOrderByPeriodToDesc(roomId).stream()
-                  .noneMatch(
-                      b ->
-                          b.isFinalSettlement()
-                              && b.getPeriodTo().equals(a.getLastClosedAt())
-                              && directory.billMembers(b).contains(studentId))))
+      if (a.getLastClosedAt() == null
+          || a.getLastClosedAt().isBefore(Instant.now().truncatedTo(ChronoUnit.HOURS))
+          || bills.findByRoom_IdOrderByPeriodToDesc(roomId).stream()
+              .noneMatch(
+                  b ->
+                      b.isFinalSettlement()
+                          && b.getPeriodTo().equals(a.getLastClosedAt())
+                          && directory.billMembers(b).contains(studentId)))
         throw conflict(
             "Cần chốt và quyết toán điện nước cuối phòng đến giờ hiện tại trước khi hoàn tất");
-    } else if (approval && !unpaid.isEmpty()) {
+    } else if (!unpaid.isEmpty()) {
       member(roomId, a.representativeId());
       if (a.getDebtConfirmedAt() == null
           || unpaid.stream().anyMatch(b -> b.getIssuedAt().isAfter(a.getDebtConfirmedAt())))

@@ -216,7 +216,7 @@ public class RoomService {
         String nextStudentId = status == BedStatus.OCCUPIED ? request.studentId() : null;
         if (bed.getStatus() == BedStatus.OCCUPIED && bed.studentId() != null
                 && !Objects.equals(bed.studentId(), nextStudentId)) {
-            roomUtilities.assertDeparture(roomId,bed.studentId(),true);
+            roomUtilities.assertDeparture(roomId,bed.studentId());
             roomUtilities.afterDeparture(roomId,bed.studentId());
         }
         if (status == BedStatus.OCCUPIED) {
