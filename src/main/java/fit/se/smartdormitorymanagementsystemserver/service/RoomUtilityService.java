@@ -226,7 +226,9 @@ public class RoomUtilityService {
                     h.getId(),
                     h.previousRepresentativeId(),
                     h.representativeId(),
+                    h.getRepresentative().getFullName(),
                     h.actorId(),
+                    h.getActor().getFullName(),
                     h.getAction(),
                     h.getCreatedAt()))
         .toList();

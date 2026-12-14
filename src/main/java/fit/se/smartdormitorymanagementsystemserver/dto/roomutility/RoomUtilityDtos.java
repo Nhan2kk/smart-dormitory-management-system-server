@@ -314,7 +314,9 @@ public final class RoomUtilityDtos {
       String id,
       String previousRepresentativeId,
       String representativeId,
+      String representativeName,
       String actorId,
+      String actorName,
       String action,
       Instant createdAt) {}
 }
