@@ -39,6 +39,6 @@ public class BillController {
         BillSearchRequest filter = request == null ? BillSearchRequest.defaults() : request;
         return ResponseEntity.ok(service.search(
                 filter.page(), filter.size(), filter.studentId(), filter.status(), filter.billType(), filter.keyword(),
-                filter.sortBy(), filter.sortDirection()));
+                filter.stayTermId(), filter.sortBy(), filter.sortDirection()));
     }
 }

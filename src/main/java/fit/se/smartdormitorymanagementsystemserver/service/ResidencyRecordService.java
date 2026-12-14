@@ -17,6 +17,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.Student;
 import fit.se.smartdormitorymanagementsystemserver.repository.RegistrationRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.ResidencyRecordRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.stayterm.StayTermFilterService;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.LocalDate;
@@ -53,13 +54,16 @@ public class ResidencyRecordService {
     private final ResidencyRecordRepository residencyRecordRepository;
     private final StudentRepository studentRepository;
     private final RegistrationRepository registrationRepository;
+    private final StayTermFilterService stayTermFilter;
 
     /** Tạo dịch vụ sổ cư trú. */
     public ResidencyRecordService(SnapshotLocationResolver locations, EntityReferenceResolver references,
             ResidencyRecordRepository residencyRecordRepository,
             StudentRepository studentRepository,
-            RegistrationRepository registrationRepository) {
+            RegistrationRepository registrationRepository,
+            StayTermFilterService stayTermFilter) {
         this.locations = locations;
+        this.stayTermFilter = stayTermFilter;
         this.references = references;
         this.residencyRecordRepository = residencyRecordRepository;
         this.studentRepository = studentRepository;
@@ -212,11 +216,11 @@ public class ResidencyRecordService {
         return prefix + String.format(Locale.ROOT, "%03d", nextSequence);
     }
 
-    /** Danh sách cư trú theo sinh viên, từ khóa, loại; mọi niên khóa. */
+    /** Danh sách cư trú theo sinh viên, từ khóa, loại; mọi niên khóa, mọi kỳ lưu trú. */
     @Transactional(readOnly = true)
     public PageResponse<ResidencyRecordResponse> getRecords(
             int page, int size, String studentId, String keyword, String recordTypeValue) {
-        return getRecords(page, size, studentId, keyword, recordTypeValue, null, null, null);
+        return getRecords(page, size, studentId, keyword, recordTypeValue, null, null, null, null);
     }
 
     /**
@@ -233,6 +237,7 @@ public class ResidencyRecordService {
             String keyword,
             String recordTypeValue,
             String schoolYear,
+            String stayTermId,
             String sortBy,
             String sortDirection) {
         if (page < 0 || size < 1 || size > 100) {
@@ -247,7 +252,7 @@ public class ResidencyRecordService {
                 "effectiveDate", "effectiveDate",
                 "expectedEndDate", "expectedEndDate"), Sort.by(Sort.Direction.DESC, "effectiveDate")));
         Specification<ResidencyRecord> specification =
-                filter(studentId, keyword, schoolYear).and(typeFilter(parseRecordType(recordTypeValue)));
+                filter(studentId, keyword, schoolYear, stayTermId).and(typeFilter(parseRecordType(recordTypeValue)));
         Page<ResidencyRecord> records = residencyRecordRepository.findAll(specification, pageable);
         locations.prefetch(records.getContent().stream().flatMap(record -> java.util.stream.Stream.of(
                 record.getLocationSnapshot(), record.getOldLocationSnapshot())).toList());
@@ -261,16 +266,20 @@ public class ResidencyRecordService {
      * của màn danh sách, thay cho việc gọi tìm kiếm một lần cho mỗi loại.
      */
     @Transactional(readOnly = true)
-    public ResidencyRecordSummary summarize(String studentId, String keyword, String schoolYear) {
-        Specification<ResidencyRecord> base = filter(studentId, keyword, schoolYear);
+    public ResidencyRecordSummary summarize(String studentId, String keyword, String schoolYear, String stayTermId) {
+        Specification<ResidencyRecord> base = filter(studentId, keyword, schoolYear, stayTermId);
         long created = residencyRecordRepository.count(base.and(typeFilter(ResidencyRecordType.NEW)));
         long transferred = residencyRecordRepository.count(base.and(typeFilter(ResidencyRecordType.ROOM_TRANSFER)));
         long checkedOut = residencyRecordRepository.count(base.and(typeFilter(ResidencyRecordType.CHECKOUT)));
         return new ResidencyRecordSummary(created + transferred + checkedOut, created, transferred, checkedOut);
     }
 
-    /** Bộ lọc chung theo sinh viên, từ khóa và niên khóa (bỏ trống = không lọc). */
-    private static Specification<ResidencyRecord> filter(String studentId, String keyword, String schoolYear) {
+    /**
+     * Bộ lọc chung theo sinh viên, từ khóa, niên khóa và kỳ lưu trú (bỏ trống = không lọc). Kỳ lưu trú khớp theo
+     * ngày hiệu lực của hồ sơ: các lần nhận phòng, chuyển phòng, trả phòng diễn ra trong kỳ.
+     */
+    private Specification<ResidencyRecord> filter(
+            String studentId, String keyword, String schoolYear, String stayTermId) {
         Specification<ResidencyRecord> specification = (root, query, cb) -> cb.conjunction();
         if (studentId != null && !studentId.isBlank()) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("student").get("id"), studentId));
@@ -284,6 +293,10 @@ public class ResidencyRecordService {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Niên khóa không hợp lệ, định dạng đúng: 2025-2026");
             }
             specification = specification.and(cohortFilter(startYear));
+        }
+        var term = stayTermFilter.window(stayTermId);
+        if (term.isPresent()) {
+            specification = specification.and(term.get().containsDateTime("effectiveDate"));
         }
         return specification;
     }

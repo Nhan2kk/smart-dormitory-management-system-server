@@ -49,6 +49,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.RoomCheckoutReques
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomTransferRequestRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.refund.RefundEntry;
+import fit.se.smartdormitorymanagementsystemserver.service.stayterm.StayTermFilterService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -103,6 +104,7 @@ public class RoomCheckoutRequestService {
     private final DormSettlementService dormSettlementService;
     private final RefundRecordingSupport refundRecordingSupport;
     private final AuditLogService auditLogService;
+    private final StayTermFilterService stayTermFilter;
 
     @Autowired
     private RoomUtilityService roomUtilities;
@@ -128,8 +130,10 @@ public class RoomCheckoutRequestService {
             DormSettlementService dormSettlementService,
             RefundRecordingSupport refundRecordingSupport,
             AuditLogService auditLogService,
-            StayBasisResolver stayBasisResolver) {
+            StayBasisResolver stayBasisResolver,
+            StayTermFilterService stayTermFilter) {
         this.locations = locations;
+        this.stayTermFilter = stayTermFilter;
         this.stayBasisResolver = stayBasisResolver;
         this.requestRepository = requestRepository;
         this.assetEvaluationRepository = assetEvaluationRepository;
@@ -292,11 +296,12 @@ public class RoomCheckoutRequestService {
     @Transactional
     public PageResponse<RoomCheckoutRequestResponse> search(
             int page, int size, String keyword, String status, String buildingId, String roomId) {
-        return search(page, size, keyword, status, buildingId, roomId, null, null, null);
+        return search(page, size, keyword, status, buildingId, roomId, null, null, null, null);
     }
 
     /**
-     * {@code requestType}: normal | term_end | all/null. Không có {@code sortBy} thì xếp theo mức ưu
+     * {@code requestType}: normal | term_end | all/null. {@code stayTermId}: kỳ lưu trú theo ngày gửi, bỏ trống =
+     * mọi kỳ. Không có {@code sortBy} thì xếp theo mức ưu
      * tiên trạng thái; có thì theo cột bảng (cột trạng thái vẫn theo mức ưu tiên, xuôi hoặc ngược).
      */
     @Transactional
@@ -308,6 +313,7 @@ public class RoomCheckoutRequestService {
             String buildingId,
             String roomId,
             String requestType,
+            String stayTermId,
             String sortBy,
             String sortDirection) {
         currentUserService.requireStaff();
@@ -318,6 +324,10 @@ public class RoomCheckoutRequestService {
         RoomCheckoutRequestType type = parseRequestType(requestType);
         if (type != null) {
             specification = specification.and((root, query, cb) -> cb.equal(root.get("requestType"), type));
+        }
+        var term = stayTermFilter.window(stayTermId);
+        if (term.isPresent()) {
+            specification = specification.and(term.get().containsDateTime("submittedAt"));
         }
         specification = specification.and(order(sortBy, sortDirection));
         var result = requestRepository.findAll(specification, pageable);

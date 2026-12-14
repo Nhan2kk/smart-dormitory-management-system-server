@@ -33,7 +33,7 @@ public class ResidencyRecordController {
             @RequestBody(required = false) ResidencyRecordSearchRequest request) {
         ResidencyRecordSearchRequest filter = request == null ? ResidencyRecordSearchRequest.defaults() : request;
         return ResponseEntity.ok(residencyRecordService.getRecords(
-                filter.page(), filter.size(), filter.studentId(), filter.keyword(), filter.recordType(), filter.schoolYear(),
+                filter.page(), filter.size(), filter.studentId(), filter.keyword(), filter.recordType(), filter.schoolYear(), filter.stayTermId(),
                 filter.sortBy(), filter.sortDirection()));
     }
 
@@ -44,6 +44,6 @@ public class ResidencyRecordController {
             @RequestBody(required = false) ResidencyRecordSummaryRequest request) {
         ResidencyRecordSummaryRequest filter = request == null ? ResidencyRecordSummaryRequest.defaults() : request;
         return ResponseEntity.ok(
-                residencyRecordService.summarize(filter.studentId(), filter.keyword(), filter.schoolYear()));
+                residencyRecordService.summarize(filter.studentId(), filter.keyword(), filter.schoolYear(), filter.stayTermId()));
     }
 }

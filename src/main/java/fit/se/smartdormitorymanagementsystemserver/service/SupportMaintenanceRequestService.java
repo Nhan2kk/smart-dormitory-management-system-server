@@ -25,6 +25,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceFeed
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
 import fit.se.smartdormitorymanagementsystemserver.repository.SupportMaintenanceFeedbackRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.SupportMaintenanceRequestRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.stayterm.StayTermFilterService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -54,6 +55,7 @@ public class SupportMaintenanceRequestService {
     private final BillService billService;
     private final SupportMaintenanceFeedbackRepository feedbackRepository;
     private final BusinessNotifier notifier;
+    private final StayTermFilterService stayTermFilter;
     private final long autoConfirmDays;
 
     /** Số ngày sau khi xử lý xong thì yêu cầu bảo trì tự xác nhận hoàn tất (app.support-maintenance.auto-confirm-days). */
@@ -71,7 +73,9 @@ public class SupportMaintenanceRequestService {
             BillService billService,
             SupportMaintenanceFeedbackRepository feedbackRepository,
             BusinessNotifier notifier,
+            StayTermFilterService stayTermFilter,
             @Value("${app.support-maintenance.auto-confirm-days:7}") long autoConfirmDays) {
+        this.stayTermFilter = stayTermFilter;
         this.locations = locations;
         this.requestRepository = requestRepository;
         this.currentUserService = currentUserService;
@@ -190,6 +194,7 @@ public class SupportMaintenanceRequestService {
             String priority,
             String issueType,
             String buildingId,
+            String stayTermId,
             String sortBy,
             String sortDirection) {
         currentUserService.requireStaff();
@@ -198,6 +203,10 @@ public class SupportMaintenanceRequestService {
         Specification<SupportMaintenanceRequest> specification = buildSpecification(
                 normalize(keyword), parseStatus(status), parsePriorityOrNull(priority),
                 parseIssueTypeOrNull(issueType), normalize(buildingId));
+        var term = stayTermFilter.window(stayTermId);
+        if (term.isPresent()) {
+            specification = specification.and(term.get().containsDateTime("submittedAt"));
+        }
         specification = specification.and(order(sortBy, sortDirection));
         return PageResponse.from(
                 requestRepository.findAll(specification, pageable).map(this::toResponseWithAutoConfirm));

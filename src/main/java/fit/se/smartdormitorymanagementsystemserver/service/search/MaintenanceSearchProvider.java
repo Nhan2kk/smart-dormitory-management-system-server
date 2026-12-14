@@ -34,7 +34,7 @@ public class MaintenanceSearchProvider implements GlobalSearchProvider {
 
     @Override
     public GlobalSearchGroup search(String keyword, int limit) {
-        var page = service.search(0, limit, keyword, null, null, null, null, null, null);
+        var page = service.search(0, limit, keyword, null, null, null, null, null, null, null);
         return new GlobalSearchGroup(type(), page.totalElements(), page.content().stream().map(this::toItem).toList());
     }
 

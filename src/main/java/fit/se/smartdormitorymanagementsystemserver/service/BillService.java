@@ -11,6 +11,7 @@ import fit.se.smartdormitorymanagementsystemserver.models.RoomCheckoutRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomTransferRequest;
 import fit.se.smartdormitorymanagementsystemserver.models.SupportMaintenanceRequest;
 import fit.se.smartdormitorymanagementsystemserver.repository.BillRepository;
+import fit.se.smartdormitorymanagementsystemserver.service.stayterm.StayTermFilterService;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -33,14 +34,17 @@ public class BillService {
     private final CurrentUserService currentUserService;
     private final AuditLogService auditLogService;
     private final BusinessNotifier notifier;
+    private final StayTermFilterService stayTermFilter;
 
     /** Tạo dịch vụ hóa đơn. */
     public BillService(
             BillRepository billRepository,
             CurrentUserService currentUserService,
             AuditLogService auditLogService,
-            BusinessNotifier notifier) {
+            BusinessNotifier notifier,
+            StayTermFilterService stayTermFilter) {
         this.billRepository = billRepository;
+        this.stayTermFilter = stayTermFilter;
         this.currentUserService = currentUserService;
         this.auditLogService = auditLogService;
         this.notifier = notifier;
@@ -171,6 +175,7 @@ public class BillService {
             String status,
             String billType,
             String keyword,
+            String stayTermId,
             String sortBy,
             String sortDirection) {
         currentUserService.requireStaff();
@@ -186,6 +191,10 @@ public class BillService {
                 "status", "status"), Sort.by(Sort.Direction.DESC, "createdAt")));
         Specification<Bill> specification =
                 buildSpecification(normalize(studentId), parseStatusOrNull(status), parseBillTypeOrNull(billType), normalize(keyword));
+        var term = stayTermFilter.window(stayTermId);
+        if (term.isPresent()) {
+            specification = specification.and(term.get().containsDateTime("createdAt"));
+        }
         return PageResponse.from(billRepository.findAll(specification, pageable).map(BillResponse::from));
     }
 

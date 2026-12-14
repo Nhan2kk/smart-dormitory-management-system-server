@@ -1,6 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.dto.bill;
 
-/** Bộ lọc danh sách hóa đơn (quản lý). */
+/** Bộ lọc danh sách hóa đơn (quản lý); stayTermId: kỳ lưu trú theo ngày tạo, bỏ trống/"all" = mọi kỳ. */
 public record BillSearchRequest(
         Integer page,
         Integer size,
@@ -8,6 +8,7 @@ public record BillSearchRequest(
         String status,
         String billType,
         String keyword,
+        String stayTermId,
         String sortBy,
         String sortDirection) {
     public BillSearchRequest {
@@ -17,6 +18,6 @@ public record BillSearchRequest(
 
     /** Body rỗng: dùng giá trị mặc định như query string của GET trước đây. */
     public static BillSearchRequest defaults() {
-        return new BillSearchRequest(null, null, null, null, null, null, null, null);
+        return new BillSearchRequest(null, null, null, null, null, null, null, null, null);
     }
 }
