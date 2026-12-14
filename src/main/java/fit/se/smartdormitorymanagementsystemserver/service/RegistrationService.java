@@ -1062,7 +1062,8 @@ public class RegistrationService {
   @Transactional(readOnly = true)
   public FilterOptions options() {
     currentUserService.requireStaff();
-    var open = campaignRepository.findOpen(OffsetDateTime.now(ZoneOffset.UTC));
+    var now = OffsetDateTime.now(ZoneOffset.UTC);
+    var open = campaignRepository.findOpen(now);
     var openIds = open.stream().map(RegistrationCampaign::getId).collect(java.util.stream.Collectors.toSet());
     var closed = campaignRepository.findAll(Sort.by(Sort.Direction.DESC, "registrationStart")).stream()
         .filter(campaign -> campaign.getCancelledAt() == null && !openIds.contains(campaign.getId()))
@@ -1082,9 +1083,23 @@ public class RegistrationService {
             .toList(),
         terms.stream().map(term -> new Option(term.getId(), term.getName())).toList(),
         defaultStayTerm(terms),
+        defaultCampaign(open, closed, now),
         buildingRepository.findAll(Sort.by("name")).stream()
             .map(building -> new Option(building.getId(), building.getName()))
             .toList());
+  }
+
+  /**
+   * Đợt chọn sẵn ở danh sách đăng ký: đợt đang mở (hạn đăng ký gần nhất trước); không có thì đợt đã kết thúc gần
+   * nhất. Đợt chưa tới ngày mở không được chọn sẵn. {@code closed} đã sắp ngày mở đăng ký giảm dần.
+   */
+  private static String defaultCampaign(
+      List<RegistrationCampaign> open, List<RegistrationCampaign> closed, OffsetDateTime now) {
+    return open.stream()
+        .findFirst()
+        .or(() -> closed.stream().filter(campaign -> !campaign.getRegistrationStart().isAfter(now)).findFirst())
+        .map(RegistrationCampaign::getId)
+        .orElse(null);
   }
 
   /**

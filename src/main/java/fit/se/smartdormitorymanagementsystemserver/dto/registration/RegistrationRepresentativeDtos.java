@@ -19,13 +19,15 @@ public final class RegistrationRepresentativeDtos {
 
   /**
    * Giá trị cho ô lọc kỳ lưu trú, đợt đăng ký và phòng. {@code defaultStayTerm}: kỳ chọn sẵn khi mở màn hình (kỳ
-   * đang diễn ra, không có thì kỳ đã qua gần nhất; null nếu chưa có kỳ nào).
+   * đang diễn ra, không có thì kỳ đã qua gần nhất; null nếu chưa có kỳ nào). {@code defaultCampaign}: đợt chọn sẵn
+   * (đợt đang mở, không có thì đợt đã kết thúc gần nhất; null nếu chưa có đợt nào kết thúc).
    */
   public record FilterOptions(
       List<CampaignOption> campaigns,
       List<Option> rooms,
       List<Option> stayTerms,
       String defaultStayTerm,
+      String defaultCampaign,
       List<Option> buildings) {}
 
   /** Số đơn theo trạng thái (khóa viết thường, vd "pending_payment") với bộ lọc hiện tại, bỏ qua lọc trạng thái. */
