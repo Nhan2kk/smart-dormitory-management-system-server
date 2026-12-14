@@ -22,6 +22,7 @@ import fit.se.smartdormitorymanagementsystemserver.repository.FloorRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotDeviceRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.IotIncidentRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomRepository;
+import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityAccountRepository;
 import fit.se.smartdormitorymanagementsystemserver.repository.StudentRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy.Deletability;
 import fit.se.smartdormitorymanagementsystemserver.service.room.RoomDeletionPolicy;
@@ -61,6 +62,7 @@ public class RoomService {
     private final FloorRepository floorRepository;
     private final BedRepository bedRepository;
     private final StudentRepository studentRepository;
+    private final RoomUtilityAccountRepository utilityAccountRepository;
     private final IotDeviceRepository iotDeviceRepository;
     private final IotIncidentRepository iotIncidentRepository;
 
@@ -83,8 +85,10 @@ public class RoomService {
             FloorRepository floorRepository,
             BedRepository bedRepository,
             StudentRepository studentRepository,
-            IotDeviceRepository iotDeviceRepository, IotIncidentRepository iotIncidentRepository) {
+            IotDeviceRepository iotDeviceRepository, IotIncidentRepository iotIncidentRepository,
+            RoomUtilityAccountRepository utilityAccountRepository) {
         this.references = references;
+        this.utilityAccountRepository = utilityAccountRepository;
         this.roomRepository = roomRepository;
         this.buildingRepository = buildingRepository;
         this.floorRepository = floorRepository;
@@ -466,14 +470,17 @@ public class RoomService {
         Map<String, Student> students = studentRepository
                 .findAllById(beds.stream().map(Bed::studentId).toList()).stream()
                 .collect(Collectors.toMap(Student::getId, Function.identity()));
+        String representativeId = utilityAccountRepository.findById(roomId)
+                .map(account -> account.representativeId())
+                .orElse(null);
         return beds.stream()
                 .filter(bed -> students.containsKey(bed.studentId()))
-                .map(bed -> toResponse(bed, students.get(bed.studentId())))
+                .map(bed -> toResponse(bed, students.get(bed.studentId()), representativeId))
                 .toList();
     }
 
-    /** Thông tin người ở kèm giường. */
-    private RoomResidentResponse toResponse(Bed bed, Student student) {
+    /** Thông tin người ở kèm giường; {@code representativeId} là trưởng phòng hiện tại (có thể null). */
+    private RoomResidentResponse toResponse(Bed bed, Student student, String representativeId) {
         return new RoomResidentResponse(
                 student.getId(),
                 student.getStudentCode(),
@@ -485,7 +492,8 @@ public class RoomService {
                 student.getClassName(),
                 bed.getCode(),
                 student.getStartDate(),
-                student.getEndDate());
+                student.getEndDate(),
+                student.getId().equals(representativeId));
     }
 
     /** Giới tính chuẩn hóa: male, female hoặc other. */
