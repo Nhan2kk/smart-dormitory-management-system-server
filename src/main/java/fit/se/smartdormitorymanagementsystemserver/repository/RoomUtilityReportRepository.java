@@ -1,6 +1,7 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityReport;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,10 @@ public interface RoomUtilityReportRepository extends JpaRepository<RoomUtilityRe
   /** Các bản ghi theo bill.id, sắp theo createdAt tăng dần. */
   @EntityGraph(attributePaths = "bill")
   List<RoomUtilityReport> findByBill_IdOrderByCreatedAtAsc(String billId);
+
+  /** Báo cáo của nhiều hóa đơn một lần (dựng một trang danh sách), sắp theo createdAt tăng dần. */
+  @EntityGraph(attributePaths = "bill")
+  List<RoomUtilityReport> findByBill_IdInOrderByCreatedAtAsc(Collection<String> billIds);
 
   /** Báo cáo (duy nhất) của một người cho một hóa đơn. */
   @EntityGraph(attributePaths = "bill")

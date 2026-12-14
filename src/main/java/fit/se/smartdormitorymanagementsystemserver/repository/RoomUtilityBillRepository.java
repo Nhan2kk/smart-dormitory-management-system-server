@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.repository;
 
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -12,7 +13,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 /** Truy cập dữ liệu hóa đơn điện nước của phòng (PostgreSQL). */
-public interface RoomUtilityBillRepository extends JpaRepository<RoomUtilityBill, String> {
+public interface RoomUtilityBillRepository
+    extends JpaRepository<RoomUtilityBill, String>, JpaSpecificationExecutor<RoomUtilityBill> {
   /** Các bản ghi theo room.id, sắp theo periodTo giảm dần. */
   List<RoomUtilityBill> findByRoom_IdOrderByPeriodToDesc(String roomId);
 

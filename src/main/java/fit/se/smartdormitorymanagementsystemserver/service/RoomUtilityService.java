@@ -2,6 +2,7 @@ package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.common.persistence.EntityReferenceResolver;
 import fit.se.smartdormitorymanagementsystemserver.config.SepayProperties;
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.BillPaymentQrResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.payment.RoomUtilityPaymentEvent;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityAccountEvent;
@@ -21,11 +22,13 @@ import fit.se.smartdormitorymanagementsystemserver.service.payment.PaymentCodeGe
 import fit.se.smartdormitorymanagementsystemserver.service.payment.RegistrationPaymentPublisher;
 import fit.se.smartdormitorymanagementsystemserver.service.payment.VietQrUrlBuilder;
 import fit.se.smartdormitorymanagementsystemserver.service.roomutility.*;
+import fit.se.smartdormitorymanagementsystemserver.service.stayterm.StayTermFilterService;
 import java.math.BigDecimal;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +70,7 @@ public class RoomUtilityService {
   private final CheckInRecordRepository checkIns;
   private final RoomUtilityRealtimePublisher realtime;
   private final DormSettlementService dormSettlement;
+  private final StayTermFilterService stayTermFilter;
 
   /**
    * Báo realtime cho phòng rằng trưởng phòng/đề nghị bàn giao vừa đổi (gửi sau commit), kèm tài khoản
@@ -722,6 +726,19 @@ public class RoomUtilityService {
         throw new ApiException(HttpStatus.FORBIDDEN, "Bạn không thuộc hóa đơn phòng này");
     } else current.requireStaff();
     return assembler.toDto(b);
+  }
+
+  /**
+   * Một trang hóa đơn điện nước cho BQL: lọc và phân trang trong cơ sở dữ liệu, dựng DTO theo lô cho cả trang.
+   */
+  @Transactional(readOnly = true)
+  public PageResponse<Bill> searchPage(ManagementSearch req) {
+    current.requireStaff();
+    var query = new RoomUtilityBillQuery(req, stayTermFilter.window(req.stayTermId()), Instant.now());
+    var pageable = query.pageable();
+    var page = bills.findAll(query.specification(), pageable);
+    return PageResponse.from(
+        new PageImpl<>(assembler.toDtos(page.getContent()), pageable, page.getTotalElements()));
   }
 
   /** Hóa đơn điện nước theo phòng/bộ lọc; sinh viên chỉ thấy hóa đơn mình thuộc. */

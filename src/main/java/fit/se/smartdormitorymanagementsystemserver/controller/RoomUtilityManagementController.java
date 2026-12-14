@@ -1,5 +1,6 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
+import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDtos.*;
 import fit.se.smartdormitorymanagementsystemserver.ratelimit.ReadRateLimit;
 import fit.se.smartdormitorymanagementsystemserver.service.RoomUtilityService;
@@ -94,11 +95,11 @@ public class RoomUtilityManagementController {
     return service.issue(r);
   }
 
-  /** Tìm hóa đơn: lọc phòng, quá hạn còn nợ, giai đoạn, trạng thái dịch vụ, còn báo cáo chờ xét. */
+  /** Tìm hóa đơn theo trang: lọc phòng, quá hạn còn nợ, trạng thái, còn báo cáo chờ xét, kỳ lưu trú. */
   @ReadRateLimit(key = "roomUtilityManagement.search")
   @PostMapping("/search")
-  public List<Bill> search(@RequestBody Search r) {
-    return service.search(r);
+  public PageResponse<Bill> search(@Valid @RequestBody ManagementSearch r) {
+    return service.searchPage(r);
   }
 
   /** Chi tiết một hóa đơn. */

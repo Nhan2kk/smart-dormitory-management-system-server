@@ -196,6 +196,34 @@ public final class RoomUtilityDtos {
     }
   }
 
+  /**
+   * Tìm hóa đơn ở màn BQL, phân trang ở máy chủ. Các bộ lọc đều có thể bỏ trống.
+   *
+   * @param debtOnly chỉ hóa đơn chưa trả đã qua ngày thanh toán
+   * @param stages chỉ các trạng thái này
+   * @param pendingReportsOnly chỉ hóa đơn còn báo cáo chờ xét
+   * @param stayTermId kỳ lưu trú chứa ngày bắt đầu kỳ hóa đơn; bỏ trống hoặc "all" = mọi kỳ
+   * @param page trang, tính từ 0 (mặc định 0)
+   * @param size số dòng mỗi trang, 1–100 (mặc định 20)
+   * @param sortBy khóa cột: roomCode | period | amount | dueAt; bỏ trống = kỳ mới nhất trước
+   * @param sortDirection asc | desc
+   */
+  public record ManagementSearch(
+      String roomId,
+      boolean debtOnly,
+      List<RoomUtilityBillStage> stages,
+      Boolean pendingReportsOnly,
+      String stayTermId,
+      @Min(0) Integer page,
+      @Min(1) @Max(100) Integer size,
+      String sortBy,
+      String sortDirection) {
+    public ManagementSearch {
+      page = page == null ? 0 : page;
+      size = size == null ? 20 : size;
+    }
+  }
+
   /** Một mốc thời gian của hóa đơn; reached = đã tới mốc (theo giờ máy chủ). */
   public record Milestone(BillMilestoneKey key, Instant at, boolean reached) {}
 

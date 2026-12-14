@@ -5,6 +5,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.roomutility.RoomUtilityDt
 import fit.se.smartdormitorymanagementsystemserver.enums.*;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
 import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityBill;
+import fit.se.smartdormitorymanagementsystemserver.models.RoomUtilityReport;
 import fit.se.smartdormitorymanagementsystemserver.repository.RoomUtilityReportRepository;
 import fit.se.smartdormitorymanagementsystemserver.service.AttachmentService;
 import fit.se.smartdormitorymanagementsystemserver.service.CurrentUserService;
@@ -12,6 +13,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -38,9 +40,49 @@ public class RoomUtilityBillAssembler {
 
   /** Hóa đơn điện nước trả về: giai đoạn, các mốc, thành viên, phản ánh và quyền thanh toán theo người xem. */
   public Bill toDto(RoomUtilityBill b) {
-    var now = clock.now();
+    return toDtos(List.of(b)).get(0);
+  }
+
+  /**
+   * Dựng DTO cho cả một trang hóa đơn: người xem xác định một lần, báo cáo của mọi hóa đơn đọc bằng một truy vấn,
+   * thành viên đang ở của mỗi phòng đọc một lần cho cả trang.
+   */
+  public List<Bill> toDtos(List<RoomUtilityBill> bills) {
+    if (bills.isEmpty()) return List.of();
     String viewer = viewerId();
-    boolean staff = viewer != null && isStaff();
+    var view = new View(clock.now(), viewer, viewer != null && isStaff(), reportsOf(bills), new HashMap<>());
+    return bills.stream().map(b -> toDto(b, view)).toList();
+  }
+
+  /** Báo cáo của các hóa đơn theo id hóa đơn, cũ nhất trước. */
+  private Map<String, List<RoomUtilityReport>> reportsOf(List<RoomUtilityBill> bills) {
+    var ids = bills.stream().map(RoomUtilityBill::getId).toList();
+    return reports.findByBill_IdInOrderByCreatedAtAsc(ids).stream()
+        .collect(Collectors.groupingBy(RoomUtilityReport::billId));
+  }
+
+  /**
+   * Dữ liệu dùng chung khi dựng DTO cho một lượt xem.
+   *
+   * @param membersByRoom thành viên đang ở theo phòng, đọc khi cần lần đầu
+   */
+  private record View(
+      Instant now,
+      String viewer,
+      boolean staff,
+      Map<String, List<RoomUtilityReport>> reportsByBill,
+      Map<String, List<String>> membersByRoom) {
+    /** Báo cáo của hóa đơn, cũ nhất trước. */
+    List<RoomUtilityReport> reportsOf(RoomUtilityBill b) {
+      return reportsByBill.getOrDefault(b.getId(), List.of());
+    }
+  }
+
+  /** DTO của một hóa đơn trong lượt xem {@code view}. */
+  private Bill toDto(RoomUtilityBill b, View view) {
+    var now = view.now();
+    String viewer = view.viewer();
+    boolean staff = view.staff();
     String representative = directory.representativeOf(b.roomId());
     if (representative == null) representative = b.representativeId();
     var billMembers = directory.billMembers(b);
@@ -52,10 +94,13 @@ public class RoomUtilityBillAssembler {
         unpaid ? milestones.stream().filter(m -> !m.reached()).findFirst().orElse(null) : null;
 
     // Thành viên nào đang ở phòng cũng được đóng thay cả phòng.
-    boolean canPay = unpaid && viewer != null && directory.members(b.roomId()).contains(viewer);
+    boolean canPay =
+        unpaid
+            && viewer != null
+            && view.membersByRoom().computeIfAbsent(b.roomId(), directory::members).contains(viewer);
 
     // Báo cáo.
-    var billReports = reports.findByBill_IdOrderByCreatedAtAsc(b.getId());
+    var billReports = view.reportsOf(b);
     var mine =
         billReports.stream()
             .filter(r -> viewer != null && r.reporterId().equals(viewer))
