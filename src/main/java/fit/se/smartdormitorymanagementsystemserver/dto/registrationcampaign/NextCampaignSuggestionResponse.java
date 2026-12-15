@@ -8,7 +8,7 @@ public record NextCampaignSuggestionResponse(
         String sourceCampaignId,
         String sourceCampaignCode,
         RegistrationCampaignSaveRequest suggestion,
-        /** Số giường không bảo trì trong phạm vi tòa (gợi ý chỉ tiêu). */
+        /** Số giường còn trống cho kỳ sau trong phạm vi tòa (mức tối đa của chỉ tiêu). */
         long bedCapacity,
         /** Số đơn đang chiếm suất của đợt hiện tại, để tham khảo. */
         long currentRegisteredCount) {}

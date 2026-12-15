@@ -1,6 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.service;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.CampaignFreeBedsResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.CampaignFreeBedsResponse.BuildingFreeBeds;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.NextCampaignSuggestionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignAudienceRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignBuildingQuotaRequest;
@@ -95,6 +97,7 @@ public class RegistrationCampaignService {
     private final StudentCohortResolver cohortResolver;
     private final StayTermService stayTermService;
     private final TermGenderService termGenderService;
+    private final TermBedPolicy termBedPolicy;
 
     /** Tạo dịch vụ đợt đăng ký. */
     public RegistrationCampaignService(
@@ -109,7 +112,8 @@ public class RegistrationCampaignService {
             AuditLogService auditLogService,
             StudentCohortResolver cohortResolver,
             StayTermService stayTermService,
-            TermGenderService termGenderService) {
+            TermGenderService termGenderService,
+            TermBedPolicy termBedPolicy) {
         this.campaignRepository = campaignRepository;
         this.audienceRepository = audienceRepository;
         this.buildingQuotaRepository = buildingQuotaRepository;
@@ -122,6 +126,7 @@ public class RegistrationCampaignService {
         this.cohortResolver = cohortResolver;
         this.stayTermService = stayTermService;
         this.termGenderService = termGenderService;
+        this.termBedPolicy = termBedPolicy;
     }
 
     /** Tạo đợt đăng ký (sinh mã, lưu nhóm đối tượng và chỉ tiêu theo tòa). */
@@ -473,7 +478,7 @@ public class RegistrationCampaignService {
         StayTerm term = stayTermService.findOrThrow(request.stayTermId());
         LocalDate stayStart = request.stayStartDate() != null ? request.stayStartDate() : term.getStartDate();
         BigDecimal stayMonths = validateStayTerm(request, term, stayStart);
-        Map<Building, Integer> buildingQuotas = validateBuildings(request);
+        Map<Building, Integer> buildingQuotas = validateBuildings(request, stayStart, selfId);
         List<RegistrationCampaignAudienceRequest> audiences = validateAudiences(request);
         validateNoConflictingWindow(request, term, buildingQuotas.keySet(), audiences, selfId);
         return new ValidatedCampaign(buildingQuotas, audiences, stayMonths, term, stayStart);
@@ -609,8 +614,21 @@ public class RegistrationCampaignService {
         List<String> buildingIds = campaign.getScopeType() == RegistrationCampaignScopeType.SELECTED_BUILDINGS
                 ? campaign.getSelectedBuildings().stream().map(Building::getId).toList()
                 : activeBuildingIds();
-        long capacity = capacityByBuilding(buildingIds).values().stream().mapToLong(Long::longValue).sum();
-        int totalQuota = (int) Math.max(1, capacity);
+        Map<String, Long> freeBeds = freeBedsByBuilding(buildingIds, null, newStart);
+        long capacity = freeBeds.values().stream().mapToLong(Long::longValue).sum();
+        List<RegistrationCampaignBuildingQuotaRequest> buildingQuotas =
+                campaign.getScopeType() == RegistrationCampaignScopeType.SELECTED_BUILDINGS
+                        ? buildingQuotaRepository.findByCampaign_Id(id).stream()
+                                .map(quota -> new RegistrationCampaignBuildingQuotaRequest(
+                                        quota.getBuilding().getId(),
+                                        (int) Math.min(quota.getQuota(),
+                                                freeBeds.getOrDefault(quota.getBuilding().getId(), 0L))))
+                                .toList()
+                        : List.of();
+        // Chọn tòa: chỉ tiêu đợt không được vượt tổng chỉ tiêu các tòa.
+        long suggested = buildingQuotas.isEmpty() ? capacity
+                : buildingQuotas.stream().mapToLong(RegistrationCampaignBuildingQuotaRequest::quota).sum();
+        int totalQuota = (int) Math.max(1, suggested);
 
         Duration shift = Duration.between(campaign.getRegistrationStart(), registrationStart);
         OffsetDateTime windowStart = registrationStart;
@@ -629,13 +647,6 @@ public class RegistrationCampaignService {
                             Math.min(audience.getQuota() != null ? audience.getQuota() : totalQuota, totalQuota));
                 })
                 .toList();
-        List<RegistrationCampaignBuildingQuotaRequest> buildingQuotas =
-                campaign.getScopeType() == RegistrationCampaignScopeType.SELECTED_BUILDINGS
-                        ? buildingQuotaRepository.findByCampaign_Id(id).stream()
-                                .map(quota -> new RegistrationCampaignBuildingQuotaRequest(
-                                        quota.getBuilding().getId(), quota.getQuota()))
-                                .toList()
-                        : List.of();
         RegistrationCampaignSaveRequest suggestion = new RegistrationCampaignSaveRequest(
                 "Đợt đăng ký " + nextTerm.getName(),
                 registrationStart, registrationEnd, campaign.getCheckInInstructions(), totalQuota,
@@ -664,15 +675,40 @@ public class RegistrationCampaignService {
                 .toList();
     }
 
-    /** Sức chứa của một kỳ theo tòa: giường không bảo trì, kể cả giường đang có người (sẽ trống trước kỳ). */
-    Map<String, Long> capacityByBuilding(Collection<String> buildingIds) {
+    /** Số giường còn trống theo tòa đang hoạt động cho đợt bắt đầu ở ngày {@code stayStart} (null = hiện tại). */
+    @Transactional(readOnly = true)
+    public CampaignFreeBedsResponse freeBeds(LocalDate stayStart) {
+        List<Building> buildings = buildingRepository.findAll().stream()
+                .filter(building -> building.getStatus() == BuildingStatus.ACTIVE)
+                .sorted(Comparator.comparing(Building::getName))
+                .toList();
+        Map<String, Long> freeBeds =
+                freeBedsByBuilding(buildings.stream().map(Building::getId).toList(), null, stayStart);
+        return new CampaignFreeBedsResponse(buildings.stream()
+                .map(building -> new BuildingFreeBeds(
+                        building.getId(), building.getName(), freeBeds.getOrDefault(building.getId(), 0L)))
+                .toList());
+    }
+
+    /**
+     * Giường còn trống cho đợt theo [buildingId → số giường], cùng định nghĩa với giường sinh viên chọn được khi đăng
+     * ký: giường Trống ở phòng không bảo trì, cộng giường đang có người/giữ chỗ nhưng hết hạn ở trước ngày bắt đầu ở
+     * ({@link TermBedPolicy}). Không trừ chỉ tiêu của đợt khác, chỉ trừ giường đã có đơn.
+     */
+    private Map<String, Long> freeBedsByBuilding(
+            Collection<String> buildingIds, String campaignId, LocalDate stayStart) {
         Map<String, Long> result = new HashMap<>();
-        if (buildingIds.isEmpty()) {
-            return result;
-        }
-        for (Object[] row : bedRepository.countCapacityByBuilding(
-                BedStatus.MAINTENANCE, RoomStatus.MAINTENANCE, buildingIds)) {
-            result.put((String) row[0], ((Number) row[1]).longValue());
+        freeBedsByFloor(buildingIds).forEach((buildingId, floors) ->
+                result.put(buildingId, floors.values().stream().mapToLong(Long::longValue).sum()));
+        Set<String> preBookable = stayStart == null
+                ? Set.of() : termBedPolicy.preBookableBeds(campaignId, stayStart).keySet();
+        if (!preBookable.isEmpty()) {
+            for (Object[] row : bedRepository.findLocations(preBookable)) {
+                String buildingId = (String) row[4];
+                if (buildingIds.contains(buildingId)) {
+                    result.merge(buildingId, 1L, Long::sum);
+                }
+            }
         }
         return result;
     }
@@ -681,7 +717,8 @@ public class RegistrationCampaignService {
      * Phạm vi toàn KTX: tổng chỉ tiêu ≤ số giường trống của mọi tòa đang hoạt động. Phạm vi chọn tòa: mỗi tòa có
      * chỉ tiêu riêng (1..số giường trống của tòa) và tổng chỉ tiêu các tòa phải đủ cho tổng chỉ tiêu của đợt.
      */
-    private Map<Building, Integer> validateBuildings(RegistrationCampaignSaveRequest request) {
+    private Map<Building, Integer> validateBuildings(
+            RegistrationCampaignSaveRequest request, LocalDate stayStart, String selfId) {
         RegistrationCampaignScopeType scope = request.scopeType() == null
                 ? RegistrationCampaignScopeType.ALL_BUILDINGS : request.scopeType();
         List<RegistrationCampaignBuildingQuotaRequest> items =
@@ -690,11 +727,11 @@ public class RegistrationCampaignService {
             if (!items.isEmpty() || (request.selectedBuildingIds() != null && !request.selectedBuildingIds().isEmpty())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Phạm vi toàn KTX không cần danh sách tòa");
             }
-            // Kỳ sau mở đăng ký khi sinh viên kỳ này còn ở: chỉ tiêu so với số giường dùng được, không phải giường trống.
-            long capacity = capacityByBuilding(activeBuildingIds()).values().stream().mapToLong(Long::longValue).sum();
-            if (request.totalQuota() > capacity) {
-                throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Chỉ tiêu (" + request.totalQuota() + ") vượt quá số giường của KTX (" + capacity + ")");
+            long freeBeds = freeBedsByBuilding(activeBuildingIds(), selfId, stayStart).values().stream()
+                    .mapToLong(Long::longValue).sum();
+            if (request.totalQuota() > freeBeds) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ tiêu (" + request.totalQuota()
+                        + ") vượt quá số giường còn trống của KTX (" + freeBeds + ")");
             }
             return Map.of();
         }
@@ -712,18 +749,18 @@ public class RegistrationCampaignService {
                 || buildings.values().stream().anyMatch(building -> building.getStatus() != BuildingStatus.ACTIVE)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tòa được chọn không tồn tại hoặc đã ngừng hoạt động");
         }
-        Map<String, Long> capacities = capacityByBuilding(ids);
+        Map<String, Long> freeBedsByBuilding = freeBedsByBuilding(ids, selfId, stayStart);
         Map<Building, Integer> result = new LinkedHashMap<>();
         long sum = 0;
         for (RegistrationCampaignBuildingQuotaRequest item : items) {
             Building building = buildings.get(item.buildingId());
-            long capacity = capacities.getOrDefault(building.getId(), 0L);
+            long freeBeds = freeBedsByBuilding.getOrDefault(building.getId(), 0L);
             if (item.quota() == null || item.quota() < 1) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ tiêu của " + building.getName() + " phải lớn hơn 0");
             }
-            if (item.quota() > capacity) {
+            if (item.quota() > freeBeds) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Chỉ tiêu của " + building.getName() + " ("
-                        + item.quota() + ") vượt quá số giường của tòa (" + capacity + ")");
+                        + item.quota() + ") vượt quá số giường còn trống của tòa (" + freeBeds + ")");
             }
             sum += item.quota();
             result.put(building, item.quota());

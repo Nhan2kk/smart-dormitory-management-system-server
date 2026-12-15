@@ -45,15 +45,23 @@ public class TermBedPolicy {
 
     /** Giường đặt trước được cho đợt {@code campaign}: [bedId → ngày trống (ngày hết hạn ở muộn nhất + 1)]. */
     public Map<String, LocalDate> preBookableBeds(RegistrationCampaign campaign) {
-        Map<String, LocalDate> result = new HashMap<>();
         if (campaign == null || !campaign.hasStayTerm()) {
-            return result;
+            return new HashMap<>();
         }
+        return preBookableBeds(campaign.getId(), campaign.getStayStartDate());
+    }
+
+    /**
+     * Như {@link #preBookableBeds(RegistrationCampaign)} cho đợt bắt đầu ở ngày {@code stayStart}; đợt chưa lưu thì
+     * {@code campaignId} là null.
+     */
+    public Map<String, LocalDate> preBookableBeds(String campaignId, LocalDate stayStart) {
+        Map<String, LocalDate> result = new HashMap<>();
         Map<String, List<Registration>> byBed = registrationRepository.findByStatusIn(HOLDING_STATUSES).stream()
                 .collect(Collectors.groupingBy(registration -> registration.getBed().getId()));
         byBed.forEach((bedId, holders) -> {
             Bed bed = holders.get(0).getBed();
-            LocalDate freeFrom = freeFrom(bed, holders, campaign);
+            LocalDate freeFrom = freeFrom(bed, holders, campaignId, stayStart);
             if (freeFrom != null) {
                 result.put(bedId, freeFrom);
             }
@@ -66,11 +74,13 @@ public class TermBedPolicy {
         if (campaign == null || !campaign.hasStayTerm()) {
             return null;
         }
-        return freeFrom(bed, registrationRepository.findByBedIdAndStatusIn(bed.getId(), HOLDING_STATUSES), campaign);
+        return freeFrom(bed, registrationRepository.findByBedIdAndStatusIn(bed.getId(), HOLDING_STATUSES),
+                campaign.getId(), campaign.getStayStartDate());
     }
 
     /** Ngày giường đang có người/giữ chỗ sẽ trống trước kỳ của đợt; không đặt trước được thì null. */
-    private static LocalDate freeFrom(Bed bed, List<Registration> holders, RegistrationCampaign campaign) {
+    private static LocalDate freeFrom(
+            Bed bed, List<Registration> holders, String campaignId, LocalDate stayStart) {
         if (bed.getStatus() != BedStatus.OCCUPIED && bed.getStatus() != BedStatus.RESERVED) {
             return null;
         }
@@ -82,11 +92,11 @@ public class TermBedPolicy {
         }
         LocalDate latest = null;
         for (Registration holder : holders) {
-            if (holder.getCampaign() != null && holder.getCampaign().getId().equals(campaign.getId())) {
+            if (holder.getCampaign() != null && holder.getCampaign().getId().equals(campaignId)) {
                 return null;
             }
             LocalDate expiry = expiryOf(holder);
-            if (expiry == null || !expiry.isBefore(campaign.getStayStartDate())) {
+            if (expiry == null || !expiry.isBefore(stayStart)) {
                 return null;
             }
             latest = latest == null || expiry.isAfter(latest) ? expiry : latest;

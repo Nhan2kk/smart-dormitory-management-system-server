@@ -1,6 +1,8 @@
 package fit.se.smartdormitorymanagementsystemserver.controller;
 
 import fit.se.smartdormitorymanagementsystemserver.dto.common.PageResponse;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.CampaignFreeBedsRequest;
+import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.CampaignFreeBedsResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.NextCampaignSuggestionResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignDetailsRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.registrationcampaign.RegistrationCampaignResponse;
@@ -69,6 +71,14 @@ public class RegistrationCampaignController {
     @PostMapping("/{id}/stats")
     public ResponseEntity<RegistrationCampaignStatsResponse> stats(@PathVariable String id) {
         return ResponseEntity.ok(service.stats(id));
+    }
+
+    /** Số giường còn trống theo tòa cho đợt đang tạo/sửa, để giới hạn chỉ tiêu. */
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('dot_dang_ky.quan_ly')")
+    @PostMapping("/free-beds")
+    public ResponseEntity<CampaignFreeBedsResponse> freeBeds(
+            @RequestBody(required = false) CampaignFreeBedsRequest request) {
+        return ResponseEntity.ok(service.freeBeds(request == null ? null : request.stayStartDate()));
     }
 
     /** Tham số gợi ý để điền sẵn form "Tạo đợt kỳ sau" (không lưu). */
