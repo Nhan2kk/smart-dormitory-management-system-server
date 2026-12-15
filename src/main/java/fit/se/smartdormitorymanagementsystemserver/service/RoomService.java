@@ -8,6 +8,7 @@ import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomRequest;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResidentResponse;
 import fit.se.smartdormitorymanagementsystemserver.dto.room.RoomResponse;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
+import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.enums.PriceSource;
 import fit.se.smartdormitorymanagementsystemserver.enums.RoomStatus;
 import fit.se.smartdormitorymanagementsystemserver.exception.ApiException;
@@ -110,13 +111,29 @@ public class RoomService {
     public PageResponse<RoomResponse> getRooms(
             int page, int size, String keyword, String buildingId, String floorId, String statusValue,
             String sortBy, String sortDirection) {
+        return getRooms(page, size, keyword, buildingId, floorId, statusValue, sortBy, sortDirection,
+                (root, query, cb) -> cb.conjunction());
+    }
+
+    /** Phòng sinh viên chuyển tới được: như danh sách phòng, chỉ lấy tầng hợp giới tính (xem {@link TransferGenderPolicy}). */
+    @Transactional(readOnly = true)
+    public PageResponse<RoomResponse> getRoomsForTransfer(
+            int page, int size, String keyword, String buildingId, String floorId, String statusValue,
+            String sortBy, String sortDirection, Gender studentGender) {
+        return getRooms(page, size, keyword, buildingId, floorId, statusValue, sortBy, sortDirection,
+                (root, query, cb) -> TransferGenderPolicy.allowed(cb, root.get("floor"), studentGender));
+    }
+
+    private PageResponse<RoomResponse> getRooms(
+            int page, int size, String keyword, String buildingId, String floorId, String statusValue,
+            String sortBy, String sortDirection, Specification<Room> scope) {
         validatePage(page, size);
         String normalizedKeyword = normalize(keyword);
         String normalizedBuildingId = normalize(buildingId);
         String normalizedFloorId = normalize(floorId);
         RoomStatus status = parseStatus(statusValue);
         Specification<Room> specification = buildSpecification(
-                normalizedKeyword, normalizedBuildingId, normalizedFloorId, status);
+                normalizedKeyword, normalizedBuildingId, normalizedFloorId, status).and(scope);
         var plan = COMPUTED_SORT.plan(specification, page, size, sortBy, sortDirection,
                 () -> FacilitySort.resolve(sortBy, sortDirection, Map.of(
                         "code", "code", "type", "type", "capacity", "capacity",

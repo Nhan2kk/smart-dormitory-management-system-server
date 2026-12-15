@@ -17,6 +17,9 @@ public interface FloorRepository
     /** Các bản ghi theo buildingId. */
     List<Floor> findByBuildingId(String buildingId);
 
+    /** Còn tầng chưa phân khu nam/nữ. */
+    boolean existsByGenderIsNull();
+
     /** Đếm bản ghi theo buildingId. */
     long countByBuildingId(String buildingId);
 

@@ -12,4 +12,6 @@ public record BuildingSearchRequest(
         String sortBy,
         String sortDirection,
         /** Đợt sinh viên đang đăng ký (chỉ dùng ở API sinh viên): giới tính tòa trả về theo kỳ của đợt. */
-        String campaignId) {}
+        String campaignId,
+        /** API sinh viên: chỉ lấy tòa có phòng thuộc tầng hợp giới tính của sinh viên, dùng cho chuyển phòng. */
+        Boolean forTransfer) {}

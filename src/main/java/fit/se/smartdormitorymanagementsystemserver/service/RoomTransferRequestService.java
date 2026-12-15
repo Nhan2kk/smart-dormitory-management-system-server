@@ -24,7 +24,6 @@ import fit.se.smartdormitorymanagementsystemserver.enums.BillStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.CheckInType;
 import fit.se.smartdormitorymanagementsystemserver.enums.CostResponsibility;
-import fit.se.smartdormitorymanagementsystemserver.enums.Gender;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverAssetStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.HandoverIssueType;
 import fit.se.smartdormitorymanagementsystemserver.enums.NotificationPriority;
@@ -117,6 +116,9 @@ public class RoomTransferRequestService {
 
     @Autowired
     private DepartureCheckService departureChecks;
+
+    @Autowired
+    private TransferGenderPolicy genderPolicy;
 
     /** Số ngày phải tất toán chênh lệch/đền bù sau khi duyệt chuyển phòng (app.room-transfer.settlement-deadline-days). */
     public long settlementDeadlineDays() {
@@ -301,13 +303,7 @@ public class RoomTransferRequestService {
             throw new ApiException(HttpStatus.CONFLICT, "Giường mong muốn hiện không còn trống");
         }
         // Tầng đã phân khu nam/nữ: chỉ chuyển tới tầng đúng giới tính của sinh viên.
-        Gender floorGender = desiredRoom.getFloor() != null ? desiredRoom.getFloor().getGender() : null;
-        if (floorGender != null && floorGender != Gender.parse(student.getGender())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    desiredRoom.getFloor().getName() + " của " + desiredBuilding.getName() + " chỉ dành cho sinh viên "
-                            + (floorGender == Gender.MALE ? "nam" : "nữ"),
-                    "GENDER_MISMATCH", null);
-        }
+        genderPolicy.requireForSubmit(student, desiredRoom);
 
         ResidencyRecord current = residencyRecordService
                 .findCurrent(student.getId())
@@ -564,6 +560,8 @@ public class RoomTransferRequestService {
         if (desiredBed.getStatus() != BedStatus.AVAILABLE) {
             throw new ApiException(HttpStatus.CONFLICT, "Giường mong muốn hiện không còn trống");
         }
+        // Phân khu của tầng hoặc giới tính trong hồ sơ có thể đã đổi sau khi gửi yêu cầu: kiểm tra trước mọi thao tác ghi.
+        genderPolicy.requireForApproval(request.getStudent(), request.getDesiredRoom());
 
         String staffUsername = currentUserService.getCurrentUser().getUsername();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);

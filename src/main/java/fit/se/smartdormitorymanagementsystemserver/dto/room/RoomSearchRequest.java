@@ -14,4 +14,6 @@ public record RoomSearchRequest(
         String floorId,
         String status,
         String sortBy,
-        String sortDirection) {}
+        String sortDirection,
+        /** API sinh viên: chỉ lấy phòng thuộc tầng hợp giới tính của sinh viên, dùng cho chuyển phòng. */
+        Boolean forTransfer) {}

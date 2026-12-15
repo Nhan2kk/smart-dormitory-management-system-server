@@ -29,4 +29,4 @@ Các thao tác bổ sung:
 | `/management/assets/maintenance-history/searchRequest` | `{"id":"asset-id"}` |
 | `/management/assets/maintenance-history/create` | `{"id":"asset-id","data":{"maintenanceDate":"2026-09-30","description":"Kiểm tra"}}` |
 
-Sinh viên xem danh sách qua `POST /student/facilities/buildings/searchRequest`, `/student/facilities/floors/searchRequest`, `/student/facilities/rooms/searchRequest`, với cùng body tìm kiếm.
+Sinh viên xem danh sách qua `POST /student/facilities/buildings/searchRequest`, `/student/facilities/floors/searchRequest`, `/student/facilities/rooms/searchRequest`, với cùng body tìm kiếm. Màn chuyển phòng gửi thêm `"forTransfer":true` cho `buildings` và `rooms`: server chỉ trả tòa/phòng thuộc tầng không phân khu hoặc hợp giới tính của sinh viên đang đăng nhập.

@@ -84,10 +84,32 @@ public class BuildingService {
     @Transactional(readOnly = true)
     public PageResponse<BuildingResponse> getBuildings(
             int page, int size, String keyword, String statusValue, String sortBy, String sortDirection) {
+        return getBuildings(page, size, keyword, statusValue, sortBy, sortDirection,
+                (root, query, cb) -> cb.conjunction());
+    }
+
+    /** Tòa sinh viên chuyển tới được: có ít nhất một phòng ở tầng hợp giới tính (xem {@link TransferGenderPolicy}). */
+    @Transactional(readOnly = true)
+    public PageResponse<BuildingResponse> getBuildingsForTransfer(
+            int page, int size, String keyword, String statusValue, String sortBy, String sortDirection,
+            Gender studentGender) {
+        return getBuildings(page, size, keyword, statusValue, sortBy, sortDirection, (root, query, cb) -> {
+            var sub = query.subquery(String.class);
+            var room = sub.from(Room.class);
+            sub.select(room.get("id")).where(
+                    cb.equal(room.get("floor").get("building"), root),
+                    TransferGenderPolicy.allowed(cb, room.get("floor"), studentGender));
+            return cb.exists(sub);
+        });
+    }
+
+    private PageResponse<BuildingResponse> getBuildings(
+            int page, int size, String keyword, String statusValue, String sortBy, String sortDirection,
+            Specification<Building> scope) {
         validatePage(page, size);
         String normalizedKeyword = normalize(keyword);
         BuildingStatus status = parseStatus(statusValue);
-        var plan = COMPUTED_SORT.plan(buildSpecification(normalizedKeyword, status), page, size, sortBy,
+        var plan = COMPUTED_SORT.plan(buildSpecification(normalizedKeyword, status).and(scope), page, size, sortBy,
                 sortDirection, () -> FacilitySort.resolve(sortBy, sortDirection, Map.of(
                         "name", "name", "baseRoomPrice", "baseRoomPrice", "status", "status",
                         "gender", "gender")));
