@@ -33,7 +33,7 @@ public class RegistrationCampaignController {
         this.service = service;
     }
 
-    /** Tìm đợt đăng ký theo trạng thái, thời gian, từ khóa; phân trang. */
+    /** Tìm đợt đăng ký theo trạng thái, kỳ lưu trú, thời gian, từ khóa; phân trang. */
     @ReadRateLimit(key = "registrationCampaign.search")
     @PostMapping("/search")
     public ResponseEntity<PageResponse<RegistrationCampaignResponse>> search(

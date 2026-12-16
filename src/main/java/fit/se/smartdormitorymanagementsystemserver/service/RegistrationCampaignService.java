@@ -314,6 +314,10 @@ public class RegistrationCampaignService {
                 OffsetDateTime to = request.toDate().plusDays(1).atStartOfDay(VIETNAM_ZONE).toOffsetDateTime();
                 spec = spec.and((root, query, cb) -> cb.lessThan(root.get("registrationStart"), to));
             }
+            if (request.stayTermId() != null && !request.stayTermId().isBlank()) {
+                String stayTermId = request.stayTermId().trim();
+                spec = spec.and((root, query, cb) -> cb.equal(root.get("stayTerm").get("id"), stayTermId));
+            }
             if (request.status() != null && !request.status().isBlank()
                     && !"ALL".equalsIgnoreCase(request.status())) {
                 String filterStatus = request.status().trim().toUpperCase(Locale.ROOT);
