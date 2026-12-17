@@ -28,12 +28,17 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.SQLRestriction;
 
-/** Đợt đăng ký (bảng registration_campaigns). */
+/**
+ * Đợt đăng ký (bảng registration_campaigns). Đợt đã xóa chỉ bị đánh dấu {@code is_deleted}; {@link SQLRestriction}
+ * loại các đợt đó khỏi mọi truy vấn JPA nên phần còn lại của hệ thống không bao giờ thấy chúng.
+ */
 @Getter
 @Setter
 @Entity
 @Table(name = "registration_campaigns")
+@SQLRestriction("is_deleted = false")
 public class RegistrationCampaign {
     @Id
     @Column(length = 36, nullable = false, updatable = false)
@@ -101,8 +106,9 @@ public class RegistrationCampaign {
     @Column(name = "closed_early_at")
     private OffsetDateTime closedEarlyAt;
 
-    @Column(name = "cancelled_at")
-    private OffsetDateTime cancelledAt;
+    /** Đã xóa (xóa mềm): dòng vẫn còn trong DB nhưng không hiện và không chặn tạo đợt mới. */
+    @Column(name = "is_deleted", nullable = false, columnDefinition = "boolean default false")
+    private boolean deleted;
 
     @Column(columnDefinition = "TEXT")
     private String description;

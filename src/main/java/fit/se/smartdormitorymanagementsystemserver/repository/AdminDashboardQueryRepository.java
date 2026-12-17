@@ -204,7 +204,7 @@ public class AdminDashboardQueryRepository {
                 .getResultList();
     }
 
-    /** Đợt có thời gian đăng ký bao trùm {@code now}; trạng thái đóng sớm/hủy được lọc ở service. */
+    /** Đợt có thời gian đăng ký bao trùm {@code now}; trạng thái đóng sớm được lọc ở service. */
     public List<RegistrationCampaign> findCampaignsInWindow(OffsetDateTime now) {
         return entityManager.createQuery("""
                         select c from RegistrationCampaign c

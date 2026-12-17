@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
-/** Công cụ chat AI: tra cứu đợt đăng ký theo trạng thái OPEN/UPCOMING/CLOSED/CANCELLED. */
+/** Công cụ chat AI: tra cứu đợt đăng ký theo trạng thái OPEN/UPCOMING/CLOSED. */
 @Component
 public class RegistrationCampaignsTool extends ManagementChatAiTool {
     private static final int LIMIT = 20;
@@ -47,7 +47,7 @@ public class RegistrationCampaignsTool extends ManagementChatAiTool {
     /** Mô tả công cụ gửi cho model (khi nào dùng, trả về gì). */
     @Override
     public String description() {
-        return "Tra cứu đợt đăng ký theo trạng thái OPEN/UPCOMING/CLOSED/CANCELLED; số đã đăng ký (đơn đang giữ "
+        return "Tra cứu đợt đăng ký theo trạng thái OPEN/UPCOMING/CLOSED; số đã đăng ký (đơn đang giữ "
                 + "chỉ tiêu: chờ thanh toán, đã thanh toán, đã duyệt), số đã thanh toán, chỉ tiêu theo tòa. "
                 + "Tổng tính trước khi cắt danh sách 20 đợt.";
     }
@@ -68,7 +68,7 @@ public class RegistrationCampaignsTool extends ManagementChatAiTool {
     @Override
     public List<ChatAiToolParameter> parameters() {
         return List.of(ChatAiToolParameter.oneOf(
-                "trang_thai", "Trạng thái đợt", List.of("OPEN", "UPCOMING", "CLOSED", "CANCELLED")));
+                "trang_thai", "Trạng thái đợt", List.of("OPEN", "UPCOMING", "CLOSED")));
     }
 
     /** Khóa câu hỏi gợi ý hiển thị ở màn chat khi người dùng có công cụ này. */
@@ -77,7 +77,7 @@ public class RegistrationCampaignsTool extends ManagementChatAiTool {
         return List.of("chatDatabase.questions." + name());
     }
 
-    /** Thực thi công cụ: tra cứu đợt đăng ký theo trạng thái OPEN/UPCOMING/CLOSED/CANCELLED. */
+    /** Thực thi công cụ: tra cứu đợt đăng ký theo trạng thái OPEN/UPCOMING/CLOSED. */
     @Override
     public ChatAiToolOutput execute(ChatAiToolArguments arguments) {
         String status = arguments.text("trang_thai");
@@ -133,7 +133,7 @@ public class RegistrationCampaignsTool extends ManagementChatAiTool {
                 .collect(Collectors.joining(", "));
     }
 
-    /** Trạng thái hiển thị của đợt (sắp mở, đang mở, đã đóng, đã hủy). */
+    /** Trạng thái hiển thị của đợt (sắp mở, đang mở, đã đóng). */
     private static String statusOf(RegistrationCampaign campaign) {
         return CampaignPhase.of(campaign, OffsetDateTime.now(VIETNAM)).name();
     }

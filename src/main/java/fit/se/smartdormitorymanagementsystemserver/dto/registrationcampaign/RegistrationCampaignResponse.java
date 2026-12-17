@@ -26,7 +26,6 @@ public record RegistrationCampaignResponse(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
         OffsetDateTime closedEarlyAt,
-        OffsetDateTime cancelledAt,
         long version,
         /** Chỉ tiêu theo tòa (rỗng khi phạm vi toàn KTX). */
         List<RegistrationCampaignBuildingQuotaResponse> buildingQuotas,

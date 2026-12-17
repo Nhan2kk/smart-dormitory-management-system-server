@@ -165,6 +165,7 @@ public class StayTermService {
         if (campaignRepository.countByStayTerm_Id(id) > 0) {
             throw new ApiException(HttpStatus.CONFLICT, "Kỳ đã có đợt đăng ký, không thể xóa");
         }
+        campaignRepository.detachDeletedFromStayTerm(id);
         floorGenderRepository.deleteByTermId(id);
         termRepository.delete(term);
         auditLogService.recordSuccessAfterCommit(

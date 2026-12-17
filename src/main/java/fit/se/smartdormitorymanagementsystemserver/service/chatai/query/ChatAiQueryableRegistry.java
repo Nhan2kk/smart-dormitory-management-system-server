@@ -42,7 +42,7 @@ public class ChatAiQueryableRegistry {
 
     /** Phạm vi bắt buộc áp khi sinh viên tra cứu; {@code null} trong {@link Entity} = sinh viên không được xem. */
     public enum StudentScope {
-        /** Dữ liệu công khai (tòa, tầng, đợt đăng ký chưa hủy). */
+        /** Dữ liệu công khai (tòa, tầng, đợt đăng ký). */
         PUBLIC,
         /** Chính hồ sơ của sinh viên. */
         SELF,
@@ -216,7 +216,7 @@ public class ChatAiQueryableRegistry {
         catalog.add(new EntityBuilder("campaigns", "Đợt đăng ký", RegistrationCampaign.class, management)
                 .authority(PermissionCodes.REGISTRATION_READ).student(StudentScope.PUBLIC)
                 .text("id").text("code").text("name").number("totalQuota").date("registrationStart")
-                .date("registrationEnd").date("closedEarlyAt").date("cancelledAt").build());
+                .date("registrationEnd").date("closedEarlyAt").build());
         return catalog;
     }
 

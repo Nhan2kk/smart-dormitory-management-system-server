@@ -210,7 +210,7 @@ public class CurrentPoliciesTool extends PublicDataChatAiTool {
     private Map<String, Object> registrationCampaigns(List<Map<String, Object>> rows) {
         OffsetDateTime now = OffsetDateTime.now(VIETNAM);
         List<RegistrationCampaign> campaigns = entityManager
-                .createQuery("select c from RegistrationCampaign c where c.cancelledAt is null "
+                .createQuery("select c from RegistrationCampaign c "
                         + "order by c.registrationStart", RegistrationCampaign.class)
                 .setHint("jakarta.persistence.query.timeout", QUERY_TIMEOUT_MS)
                 .getResultList();

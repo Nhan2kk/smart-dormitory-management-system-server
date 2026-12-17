@@ -3,7 +3,6 @@ package fit.se.smartdormitorymanagementsystemserver.service.chatai.query;
 import fit.se.smartdormitorymanagementsystemserver.enums.BedStatus;
 import fit.se.smartdormitorymanagementsystemserver.enums.UserRole;
 import fit.se.smartdormitorymanagementsystemserver.models.Bed;
-import fit.se.smartdormitorymanagementsystemserver.models.RegistrationCampaign;
 import fit.se.smartdormitorymanagementsystemserver.models.User;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiCaller;
 import fit.se.smartdormitorymanagementsystemserver.service.chatai.ChatAiToolException;
@@ -204,9 +203,7 @@ public class StructuredQueryExecutor {
         ChatAiQueryableRegistry.StudentScope scope = entity.studentScope();
         if (scope == null) throw new ChatAiToolException("Không có quyền tra cứu dữ liệu này");
         return switch (scope) {
-            case PUBLIC -> entity.entityClass() == RegistrationCampaign.class
-                    ? List.of(cb.isNull(root.get("cancelledAt")))
-                    : List.of();
+            case PUBLIC -> List.of();
             case SELF -> List.of(cb.equal(root.get("id"), caller.userId()));
             case OWN_ROOM -> List.of(root.get("id").in(currentRoomOf(caller, query)));
             case IN_OWN_ROOM -> List.of(root.get("room").get("id").in(currentRoomOf(caller, query)));

@@ -7,12 +7,10 @@ import java.time.OffsetDateTime;
 enum CampaignPhase {
     OPEN,
     UPCOMING,
-    CLOSED,
-    CANCELLED;
+    CLOSED;
 
-    /** Giai đoạn của đợt đăng ký tại thời điểm cho trước (sắp mở, đang mở, đã đóng, đã hủy...). */
+    /** Giai đoạn của đợt đăng ký tại thời điểm cho trước (sắp mở, đang mở, đã đóng). */
     static CampaignPhase of(RegistrationCampaign campaign, OffsetDateTime now) {
-        if (campaign.getCancelledAt() != null) return CANCELLED;
         boolean ended = campaign.getRegistrationEnd() != null && !campaign.getRegistrationEnd().isAfter(now);
         if (campaign.getClosedEarlyAt() != null || ended) return CLOSED;
         if (campaign.getRegistrationStart() == null

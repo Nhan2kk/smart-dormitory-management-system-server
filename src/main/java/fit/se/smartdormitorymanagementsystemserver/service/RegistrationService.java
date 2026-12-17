@@ -685,9 +685,6 @@ public class RegistrationService {
      * giờ đăng ký riêng của khóa đó. Không thuộc khóa nào → 403 kèm danh sách khóa được phép.
      */
     private RegistrationCampaignAudience requireOpenAudience(RegistrationCampaign campaign, String cohort) {
-        if (campaign.getCancelledAt() != null) {
-            throw new ApiException(HttpStatus.CONFLICT, "Đợt đăng ký đã bị hủy");
-        }
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         if (campaign.getClosedEarlyAt() != null || !now.isBefore(campaign.getRegistrationEnd())) {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đăng ký đã đóng");
@@ -1058,7 +1055,7 @@ public class RegistrationService {
             }));
   }
 
-  /** Lựa chọn bộ lọc: các đợt đang mở trước, sau đó các đợt đã đóng (mới nhất trước, bỏ đợt đã hủy); các phòng. */
+  /** Lựa chọn bộ lọc: các đợt đang mở trước, sau đó các đợt đã đóng (mới nhất trước); các phòng. */
   @Transactional(readOnly = true)
   public FilterOptions options() {
     currentUserService.requireStaff();
@@ -1066,7 +1063,7 @@ public class RegistrationService {
     var open = campaignRepository.findOpen(now);
     var openIds = open.stream().map(RegistrationCampaign::getId).collect(java.util.stream.Collectors.toSet());
     var closed = campaignRepository.findAll(Sort.by(Sort.Direction.DESC, "registrationStart")).stream()
-        .filter(campaign -> campaign.getCancelledAt() == null && !openIds.contains(campaign.getId()))
+        .filter(campaign -> !openIds.contains(campaign.getId()))
         .toList();
     var terms = stayTermRepository.findAll(Sort.by(Sort.Direction.DESC, "startDate"));
     return new FilterOptions(

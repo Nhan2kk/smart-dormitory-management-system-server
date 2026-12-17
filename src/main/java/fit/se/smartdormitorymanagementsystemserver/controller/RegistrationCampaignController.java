@@ -95,10 +95,14 @@ public class RegistrationCampaignController {
         return ResponseEntity.ok(service.closeEarly(id));
     }
 
-    /** Hủy đợt đăng ký. */
+    /** Xóa đợt đăng ký chưa từng có đơn (xóa mềm); đã có đơn trả 409. */
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('dot_dang_ky.quan_ly')")
-    @PostMapping("/{id}/cancel")
-    public ResponseEntity<RegistrationCampaignResponse> cancel(@PathVariable String id) {
-        return ResponseEntity.ok(service.cancel(id));
+    @PostMapping("/delete")
+    public ResponseEntity<Void> delete(@RequestBody RegistrationCampaignDetailsRequest request) {
+        if (request == null || request.id() == null || request.id().isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Thiếu mã đợt đăng ký");
+        }
+        service.delete(request.id());
+        return ResponseEntity.noContent().build();
     }
 }

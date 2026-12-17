@@ -70,7 +70,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Quản lý đợt đăng ký KTX: tạo, sửa, đóng sớm, hủy, tra cứu chỉ tiêu và các đợt sinh viên được tham gia. */
+/** Quản lý đợt đăng ký KTX: tạo, sửa, đóng sớm, xóa, tra cứu chỉ tiêu và các đợt sinh viên được tham gia. */
 @Service
 public class RegistrationCampaignService {
     /** Mã nhóm đối tượng áp dụng cho mọi khóa (dữ liệu cũ / đợt không giới hạn khóa). */
@@ -155,9 +155,8 @@ public class RegistrationCampaignService {
         RegistrationCampaign campaign = findForUpdate(id);
         requireVersion(campaign, request);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        if (campaign.getCancelledAt() != null || campaign.getClosedEarlyAt() != null
-                || !now.isBefore(campaign.getRegistrationEnd())) {
-            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể sửa đợt chưa hủy và chưa đóng");
+        if (campaign.getClosedEarlyAt() != null || !now.isBefore(campaign.getRegistrationEnd())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Chỉ có thể sửa đợt chưa đóng");
         }
         if (registrationRepository.existsByCampaign_Id(id)) {
             throw new ApiException(HttpStatus.CONFLICT, "Đợt đã có đơn đăng ký, không thể sửa cấu hình");
@@ -201,26 +200,24 @@ public class RegistrationCampaignService {
         return response;
     }
 
-    /** Hủy đợt chưa có đơn đăng ký. */
+    /**
+     * Xóa đợt chưa từng có đơn đăng ký (xóa mềm: chỉ đánh dấu {@code is_deleted}). Đơn đã hủy/hết hạn vẫn tính là có
+     * đơn vì còn gắn hồ sơ và thanh toán. Khóa đợt trước khi kiểm tra nên không lọt đơn vừa được tạo cùng lúc.
+     */
     @Transactional
-    public RegistrationCampaignResponse cancel(String id) {
+    public void delete(String id) {
         RegistrationCampaign campaign = findForUpdate(id);
         if (registrationRepository.existsByCampaign_Id(id)) {
-            throw new ApiException(HttpStatus.CONFLICT, "Đợt đã có đơn; cần xử lý đơn và tiền trước khi hủy");
+            throw new ApiException(HttpStatus.CONFLICT, "Đợt đã có sinh viên đăng ký, không thể xóa");
         }
         String oldStatus = status(campaign, OffsetDateTime.now(ZoneOffset.UTC));
-        if ("CANCELLED".equals(oldStatus)) {
-            throw new ApiException(HttpStatus.CONFLICT, "Đợt đã hủy");
-        }
-        campaign.setCancelledAt(OffsetDateTime.now(ZoneOffset.UTC));
+        campaign.setDeleted(true);
         campaignRepository.saveAndFlush(campaign);
-        RegistrationCampaignResponse response = toResponse(campaign);
         auditLogService.recordSuccessAfterCommit(
-                AuditLogService.REGISTRATION_CATEGORY, "HUY_DOT_DANG_KY_KTX",
-                "Hủy đợt đăng ký KTX", "REGISTRATION_CAMPAIGN", id, campaign.getName(),
-                Map.of("status", oldStatus), Map.of("status", "CANCELLED"),
+                AuditLogService.REGISTRATION_CATEGORY, "XOA_DOT_DANG_KY_KTX",
+                "Xóa đợt đăng ký KTX", "REGISTRATION_CAMPAIGN", id, campaign.getName(),
+                Map.of("code", campaign.getCode(), "status", oldStatus), null,
                 currentUserService.getCurrentUser(), Map.of());
-        return response;
     }
 
     /** Chi tiết đợt kèm chỉ tiêu đã dùng. */
@@ -339,7 +336,7 @@ public class RegistrationCampaignService {
 
     /**
      * Cột tính toán của bảng đợt đăng ký: số lượt đang chiếm suất và trạng thái suy ra tại {@code now}
-     * (sắp mở → đang mở → đã đóng → đã hủy).
+     * (sắp mở → đang mở → đã đóng).
      */
     private ComputedSort<RegistrationCampaign> computedSort(OffsetDateTime now) {
         return new ComputedSort<RegistrationCampaign>()
@@ -351,7 +348,6 @@ public class RegistrationCampaignService {
                             registration.get("status").in(OCCUPYING_STATUSES));
                 })
                 .with("status", (root, query, cb) -> cb.<Integer>selectCase()
-                        .when(cb.isNotNull(root.get("cancelledAt")), 3)
                         .when(cb.or(cb.isNotNull(root.get("closedEarlyAt")),
                                 cb.lessThanOrEqualTo(root.get("registrationEnd"), now)), 2)
                         .when(cb.greaterThan(root.get("registrationStart"), now), 0)
@@ -433,18 +429,16 @@ public class RegistrationCampaignService {
     /** Điều kiện lọc đợt theo trạng thái tính tại thời điểm hiện tại. */
     private Specification<RegistrationCampaign> statusSpecification(String status, OffsetDateTime now) {
         return switch (status) {
-            case "CANCELLED" -> (root, query, cb) -> cb.isNotNull(root.get("cancelledAt"));
             case "UPCOMING" -> (root, query, cb) -> cb.and(
-                    cb.isNull(root.get("cancelledAt")), cb.isNull(root.get("closedEarlyAt")),
+                    cb.isNull(root.get("closedEarlyAt")),
                     cb.greaterThan(root.get("registrationStart"), now));
             case "OPEN" -> (root, query, cb) -> cb.and(
-                    cb.isNull(root.get("cancelledAt")), cb.isNull(root.get("closedEarlyAt")),
+                    cb.isNull(root.get("closedEarlyAt")),
                     cb.lessThanOrEqualTo(root.get("registrationStart"), now),
                     cb.greaterThan(root.get("registrationEnd"), now));
-            case "CLOSED" -> (root, query, cb) -> cb.and(
-                    cb.isNull(root.get("cancelledAt")),
-                    cb.or(cb.isNotNull(root.get("closedEarlyAt")),
-                            cb.lessThanOrEqualTo(root.get("registrationEnd"), now)));
+            case "CLOSED" -> (root, query, cb) -> cb.or(
+                    cb.isNotNull(root.get("closedEarlyAt")),
+                    cb.lessThanOrEqualTo(root.get("registrationEnd"), now));
             default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái lọc không hợp lệ");
         };
     }
@@ -514,7 +508,7 @@ public class RegistrationCampaignService {
     }
 
     /**
-     * Trong cùng một kỳ, hai đợt chưa hủy không được mở đăng ký cùng lúc cho cùng khóa và cùng tòa (khóa "Tất cả" giao
+     * Trong cùng một kỳ, hai đợt (chưa xóa) không được mở đăng ký cùng lúc cho cùng khóa và cùng tòa (khóa "Tất cả" giao
      * mọi khóa; phạm vi toàn KTX giao mọi tòa) để sinh viên không phải chọn giữa hai đợt.
      */
     private void validateNoConflictingWindow(
@@ -572,7 +566,7 @@ public class RegistrationCampaignService {
         return today.isAfter(campaign.getStayEndDate()) ? "ENDED" : "IN_TERM";
     }
 
-    /** Đợt kế tiếp của {@code campaign}: kỳ bắt đầu từ ngày kết thúc kỳ hiện tại trở đi, phạm vi tòa trùng, chưa hủy. */
+    /** Đợt kế tiếp của {@code campaign}: kỳ bắt đầu từ ngày kết thúc kỳ hiện tại trở đi, phạm vi tòa trùng. */
     public Optional<RegistrationCampaign> findNextCampaign(RegistrationCampaign campaign) {
         if (!campaign.hasStayTerm()) {
             return Optional.empty();
@@ -894,7 +888,7 @@ public class RegistrationCampaignService {
                 registrationRepository.countByCampaign_IdAndStatusIn(campaign.getId(), OCCUPYING_STATUSES),
                 registrationRepository.existsByCampaign_Id(campaign.getId()),
                 campaign.getCreatedBy(), campaign.getCreatedAt(), campaign.getUpdatedAt(),
-                campaign.getClosedEarlyAt(), campaign.getCancelledAt(), campaign.getVersion(),
+                campaign.getClosedEarlyAt(), campaign.getVersion(),
                 buildingQuotas, campaign.getStayStartDate(), campaign.getStayEndDate(), campaign.getStayMonths(),
                 stayStatus(campaign, LocalDate.now(VIETNAM_ZONE)), warningsOf(campaign.getStayStartDate()),
                 campaign.getStayTerm() != null ? campaign.getStayTerm().getId() : null,
@@ -902,9 +896,8 @@ public class RegistrationCampaignService {
                 campaign.getStayTerm() != null ? campaign.getStayTerm().getName() : null);
     }
 
-    /** Trạng thái đợt tại thời điểm cho trước: CANCELLED, CLOSED, UPCOMING hoặc OPEN. */
+    /** Trạng thái đợt tại thời điểm cho trước: CLOSED, UPCOMING hoặc OPEN. */
     static String status(RegistrationCampaign campaign, OffsetDateTime now) {
-        if (campaign.getCancelledAt() != null) return "CANCELLED";
         if (campaign.getClosedEarlyAt() != null || !now.isBefore(campaign.getRegistrationEnd())) return "CLOSED";
         return now.isBefore(campaign.getRegistrationStart()) ? "UPCOMING" : "OPEN";
     }
